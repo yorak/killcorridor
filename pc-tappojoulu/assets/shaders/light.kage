@@ -1,0 +1,46 @@
+//kage:unit pixels
+
+package main
+
+// One light per quad, added up. color: rgb, a = casts shadows.
+// custom: x, y, radius in game pixels; w: 0 = round, else 10 + beam direction.
+// Source 0: normals + height. Source 1: solid cells.
+var Scale float
+
+func Fragment(dst vec4, src vec2, color vec4, custom vec4) vec4 {
+	pix := dst.xy - imageDstOrigin()
+	n4 := imageSrc0UnsafeAt(pix + imageSrc0Origin())
+	h := n4.z * 40
+	p := pix/Scale + vec2(0, 0.8*h)
+	d := custom.xy - p
+	l := length(d)
+	if l > custom.z {
+		return vec4(0)
+	}
+	k := 1 - l/custom.z
+	att := k * k * (1 + 2/(1+l*0.12))
+	if custom.w > 0 {
+		a := custom.w - 10
+		beam := dot(-d/(l+0.001), vec2(cos(a), sin(a)))
+		att *= smoothstep(0.80, 0.96, beam) * smoothstep(2, 14, l)
+	}
+	if att < 0.003 {
+		return vec4(0)
+	}
+	n := vec3(n4.xy*2-1, 0)
+	n.z = sqrt(max(0, 1-dot(n.xy, n.xy)))
+	diff := max(0, dot(n, normalize(vec3(d, 11-h*0.6)))*0.85+0.15)
+	lit := 1.0
+	if color.a > 0.5 {
+		j := fract(sin(dot(pix, vec2(12.9898, 78.233))) * 43758.5453)
+		o := imageSrc1Origin()
+		in := imageSrc1UnsafeAt(o + clamp(p/8, vec2(0.5), vec2(59.5, 29.5))).r
+		st := d / 22
+		for i := 0; i < 22; i++ {
+			c := imageSrc1UnsafeAt(o + clamp((p+st*(float(i)+j))/8, vec2(0.5), vec2(59.5, 29.5))).r
+			in = min(in, c)
+			lit = min(lit, 1-(c-in)*0.93)
+		}
+	}
+	return vec4(color.rgb*att*diff*lit*0.5, 0)
+}

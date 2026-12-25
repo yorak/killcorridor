@@ -37,10 +37,19 @@ type Player struct {
 	ShotT    int
 	HurtT    int
 
-	Kills  int
-	Deaths int
-	FF     int // damage dealt to other Santas
-	Claws  int // damage dealt to Santas by this player's squad
+	Kills     int
+	Deaths    int
+	FF        int // damage dealt to other Santas
+	Weapon    int
+	Ammo      int
+	Burn      int
+	CarryFuse int
+	VX, VY    float64 // knockback and sliding
+	stuck     int
+	spiked    int // ticks of grace to climb out of the spikes
+	pushedBy  int
+
+	Claws int // damage dealt to Santas by this player's squad
 
 	Flag  int // cell the squad is ordered to, or -1
 	field Field
@@ -64,7 +73,7 @@ func (w *World) AddPlayer() *Player {
 	if len(w.Players) >= MaxPlayers {
 		return nil
 	}
-	p := &Player{Idx: len(w.Players), HP: 100, Grenades: 3, Flag: -1, lastCell: -1,
+	p := &Player{Idx: len(w.Players), HP: 100, Grenades: 3, Flag: -1, lastCell: -1, pushedBy: -1,
 		pRd: true} // the press that started the game is not a "ready"
 	w.Players = append(w.Players, p)
 	if w.Phase == Day {
@@ -88,6 +97,8 @@ func (w *World) revive(p *Player) {
 	p.Heat, p.Overheat = 0, false
 	p.Blood = 0
 	p.Flag = -1
+	p.Burn, p.CarryFuse, p.VX, p.VY, p.stuck, p.pushedBy = 0, 0, 0, 0, 0, -1
+	p.Weapon, p.Ammo = WGun, 0
 	p.lastCell = -1
 	w.setBox(p)
 	w.dirty = true
@@ -174,7 +185,7 @@ func (w *World) updatePlayer(p *Player, in Input) {
 	if !in.Use {
 		p.useLock = false
 	}
-	for _, t := range []*int{&p.fireCD, &p.actCD, &p.safe, &p.ShotT, &p.HurtT, &p.RageT} {
+	for _, t := range []*int{&p.fireCD, &p.actCD, &p.safe, &p.ShotT, &p.HurtT, &p.RageT, &p.stuck, &p.spiked} {
 		if *t > 0 {
 			*t--
 		}
@@ -196,8 +207,20 @@ func (w *World) updatePlayer(p *Player, in Input) {
 		if p.Carry > 0 {
 			v = 0.9
 		}
-		if w.Map[c] == Water {
+		if p.Burn > 0 {
+			v *= 1.25
+		}
+		if t := w.Map[c]; p.stuck > 0 {
+			v = 0
+		} else if t == Water {
 			v *= 0.5
+		} else if t == Pit || t == Spike {
+			v *= 0.45
+		} else if t == Ice { // no grip: steering only bends the slide
+			p.VX += in.MX * 0.055
+			p.VY += in.MY * 0.055
+			v = 0.25
+			p.Walk += 0.8
 		}
 		if in.MX != 0 {
 			w.slide(p, in.MX*v, 0)
@@ -207,6 +230,7 @@ func (w *World) updatePlayer(p *Player, in Input) {
 		}
 		p.Walk += v
 	}
+	w.glide(p, c)
 	switch {
 	case in.Pointer:
 		p.Aim = math.Atan2(in.PY-p.Y, in.PX-p.X)
@@ -217,9 +241,14 @@ func (w *World) updatePlayer(p *Player, in Input) {
 	}
 	w.setBox(p)
 	c = At(p.X, p.Y)
-	if c != p.lastCell {
+	was := p.lastCell
+	if c != was {
 		p.lastCell = c
 		w.dirty = true
+	}
+	w.hazards(p, c, was)
+	if p.Dead {
+		return
 	}
 	if w.Map[c] == Water {
 		p.Blood = max(0, p.Blood-0.004) // the ice hole washes the suit
@@ -231,6 +260,8 @@ func (w *World) updatePlayer(p *Player, in Input) {
 	case PickCane:
 		p.HP = min(100, p.HP+30)
 		w.ev(EvPick, p.X, p.Y, p.Idx, 2)
+	case PickWeapon, PickWeapon + 1, PickWeapon + 2:
+		w.pickWeapon(p, int(w.Pick[c]-PickWeapon)+1)
 	}
 	w.Pick[c] = PickNone
 
@@ -245,9 +276,14 @@ func (w *World) updatePlayer(p *Player, in Input) {
 	if gren {
 		w.throw(p)
 	}
-	if p.Carry > 0 && fire {
+	if p.Carry == int(KParcel)+1 && fire {
+		w.toss(p)
+		p.fireLock = true
+	} else if p.Carry > 0 && fire {
 		w.dropCarry(p)
 		p.fireLock = true
+	} else if in.Fire && p.Carry == 0 && !p.fireLock && p.fireCD == 0 && p.Weapon != WGun {
+		w.special(p)
 	} else if in.Fire && p.Carry == 0 && !p.fireLock && !p.Overheat && p.fireCD == 0 {
 		w.shoot(p, in.Assist)
 	}
@@ -263,6 +299,47 @@ func (w *World) updatePlayer(p *Player, in Input) {
 	if p.Overheat && p.Heat < 30 {
 		p.Overheat = false
 	}
+}
+
+// glide applies knockback and ice.
+func (w *World) glide(p *Player, c int) {
+	if w.Map[c] == Ice {
+		p.VX *= 0.985
+		p.VY *= 0.985
+		if l := math.Hypot(p.VX, p.VY); l > 2 {
+			p.VX *= 2 / l
+			p.VY *= 2 / l
+		}
+	} else {
+		p.VX *= 0.86
+		p.VY *= 0.86
+		if math.Hypot(p.VX, p.VY) < 0.08 {
+			p.VX, p.VY = 0, 0
+			if p.Burn == 0 {
+				p.pushedBy = -1
+			}
+		}
+	}
+	w.drift(p, p.VX, p.VY)
+}
+
+// drift moves a Santa who has no say in it; walls stop it.
+func (w *World) drift(p *Player, dx, dy float64) {
+	if dx != 0 {
+		if w.free(p.X+dx, p.Y) {
+			p.X += dx
+		} else {
+			p.VX *= -0.3
+		}
+	}
+	if dy != 0 {
+		if w.free(p.X, p.Y+dy) {
+			p.Y += dy
+		} else {
+			p.VY *= -0.3
+		}
+	}
+	w.setBox(p)
 }
 
 func (w *World) throw(p *Player) {
@@ -302,11 +379,18 @@ func (w *World) shoot(p *Player, assist float64) {
 		w.ev(EvHot, p.X, p.Y, p.Idx, 0)
 	}
 	p.ShotT = 4
+	w.ray(p, a, gunRange, dmg, 3, bulletDmgFriend*dmg, 0)
+}
+
+// ray fires one bullet: it passes through pierce zombies and stops at the first Santa or wall.
+func (w *World) ray(p *Player, a, reach float64, dmg, pierce, friend, knock int) {
 	s, c := math.Sincos(a)
+	w.aimAt(c, s)
 	x, y := p.X, p.Y
 	var hits [3]*Zombie
 	n := 0
-	for d := 0.0; d < gunRange && n < 3; d++ {
+fly:
+	for d := 0.0; d < reach && n < pierce; d++ {
 		x, y = p.X+c*d, p.Y+s*d
 		cell := At(x, y)
 		if t := w.Map[cell]; t >= Solid {
@@ -320,27 +404,55 @@ func (w *World) shoot(p *Player, assist float64) {
 			continue
 		}
 		if q := w.santaAt(x, y, p); q != nil {
-			w.hurtPlayer(q, bulletDmgFriend*dmg, p.Idx, -1)
+			q.pushedBy = p.Idx
+			q.push(c*0.5, s*0.5)
+			w.hurtPlayer(q, friend, p.Idx, -1)
+			if !q.Dead {
+				w.lightCarried(q)
+			}
 			break
 		}
-		// Zombies glide between cells, so the one under the bullet is registered here or next door.
-		for _, o := range [5]int{0, 1, -1, W, -W} {
+		if d > 12 { // parcels lying about do not like bullets
+			if b := w.bundleAt(cell); b != nil && b.Kind == KParcel && b.Fuse == 0 {
+				b.by = p.Idx
+				w.light(b, fuseShot)
+				break
+			}
+		}
+		// Zombies glide between cells, so the one under the bullet is registered here or nearby.
+		for i, o := range near21 {
 			if cell+o < 0 || cell+o >= NC {
 				continue
 			}
 			z := w.Occ[cell+o]
-			if z == nil || z == hits[0] || z == hits[1] || math.Abs(z.X-x) > 4 || math.Abs(z.Y-y) > 4.5 {
+			if z == nil || z == hits[0] || z == hits[1] {
+				continue
+			}
+			rx, ry := 4.0, 4.5
+			if z.Type == Boss {
+				rx, ry = 8, 9
+			} else if i > 4 {
+				continue
+			}
+			if math.Abs(z.X-x) > rx || math.Abs(z.Y-y) > ry {
 				continue
 			}
 			w.hurtZombie(z, dmg, p.Idx, dmg > 1)
+			if knock > 0 && !z.Dead {
+				w.shove(z, c, s, knock)
+			}
 			hits[n] = z
-			if n++; n == 3 {
-				break
+			if n++; n == pierce {
+				break fly
 			}
 		}
 	}
-	w.Events = append(w.Events, Event{Kind: EvShot, X: p.X + c*6, Y: p.Y + s*6, X2: x, Y2: y, Who: p.Idx})
+	w.Events = append(w.Events, Event{Kind: EvShot, X: p.X + c*8, Y: p.Y + s*8, X2: x, Y2: y, Who: p.Idx, N: knock})
 }
+
+// near21 is a round neighbourhood, closest first.
+var near21 = [21]int{0, 1, -1, W, -W, W + 1, W - 1, -W + 1, -W - 1, 2, -2, 2 * W, -2 * W,
+	2*W + 1, 2*W - 1, -2*W + 1, -2*W - 1, W + 2, W - 2, -W + 2, -W - 2}
 
 func (w *World) santaAt(x, y float64, not *Player) *Player {
 	for _, q := range w.Players {
@@ -368,7 +480,7 @@ func (w *World) hurtPlayer(p *Player, dmg, by, squad int) {
 		return
 	}
 	if p.RageT > 0 {
-		dmg /= 2
+		dmg = (dmg + 1) / 2
 	}
 	p.HP -= dmg
 	p.HurtT = 8
@@ -383,8 +495,18 @@ func (w *World) hurtPlayer(p *Player, dmg, by, squad int) {
 	if p.HP > 0 {
 		return
 	}
-	w.dropCarry(p)
+	fuse := p.CarryFuse
+	p.CarryFuse = 0
+	if b := w.dropCarry(p); b != nil {
+		b.Fuse = fuse
+	}
 	p.HP = 0
+	p.Burn = 0
+	p.VX, p.VY = 0, 0
+	if p.Weapon != WGun { // someone else may have it
+		w.Pick[w.openNear(At(p.X, p.Y), func(c int) bool { return w.Map[c] == Snow || w.Map[c] == Rubble })] = PickWeapon + uint8(p.Weapon) - 1
+		p.Weapon = WGun
+	}
 	p.Dead = true
 	p.Deaths++
 	p.Ready = false
@@ -399,6 +521,8 @@ func (w *World) hurtPlayer(p *Player, dmg, by, squad int) {
 		}
 	}
 	switch {
+	case w.killMsg != "" && by < 0:
+		w.say(w.killMsg, 3*TPS)
 	case by == p.Idx:
 		w.say("PUKKI "+Names[p.Idx]+" RÄJÄYTTI ITSENSÄ!", 3*TPS)
 	case by >= 0:
@@ -447,15 +571,16 @@ func (w *World) updateGhost(p *Player, in Input, fire, use, gren bool) {
 
 // ---------------- digging, carrying, building ----------------
 
-func (w *World) dropCarry(p *Player) {
+func (w *World) dropCarry(p *Player) *Bundle {
 	if p.Carry == 0 {
-		return
+		return nil
 	}
-	b := &Bundle{Kind: uint8(p.Carry - 1), N: p.CarryN, X: p.X, Y: p.Y}
+	b := &Bundle{Kind: uint8(p.Carry - 1), N: p.CarryN, X: p.X, Y: p.Y, by: p.Idx}
 	w.settle(b)
 	w.Bundles = append(w.Bundles, b)
 	p.Carry, p.CarryN = 0, 0
 	w.ev(EvLand, b.X, b.Y, p.Idx, 0)
+	return b
 }
 
 // stepBack moves the builder's toes out of the cell being built in.
@@ -484,7 +609,7 @@ func (w *World) CanPlace(kind uint8, c int) bool {
 	if kind == KSpike {
 		return w.Map[c] == Pit
 	}
-	return w.Map[c] == Snow || w.Map[c] == Rubble
+	return w.Map[c] == Snow || w.Map[c] == Rubble || w.Map[c] == Ice
 }
 
 // CanDig tells whether "use" does something to cell c with empty hands.
@@ -508,7 +633,11 @@ func (w *World) use(p *Player, pressed bool) {
 			}
 			return
 		}
-		w.Map[c], w.HP[c] = KindTile[k], MaxHP[KindTile[k]]
+		w.Map[c], w.HP[c], w.Fire[c] = KindTile[k], MaxHP[KindTile[k]], 0
+		if p.CarryFuse > 0 { // too late to put it down nicely
+			w.booms = append(w.booms, boom{c, 2, p.CarryFuse, p.Idx})
+			p.CarryFuse = 0
+		}
 		if p.CarryN--; p.CarryN == 0 {
 			p.Carry = 0
 			p.useLock = true
@@ -528,7 +657,7 @@ func (w *World) use(p *Player, pressed bool) {
 		}
 		if best != nil {
 			w.removeBundle(best)
-			p.Carry, p.CarryN = int(best.Kind)+1, best.N
+			p.Carry, p.CarryN, p.CarryFuse = int(best.Kind)+1, best.N, best.Fuse
 			p.useLock = true
 			w.ev(EvPick, p.X, p.Y, p.Idx, 0)
 			return
@@ -570,6 +699,9 @@ func (w *World) use(p *Player, pressed bool) {
 			return
 		}
 		w.Map[c] = Snow
+		w.ev(EvDig, x, y, p.Idx, int(t))
+	case Ice: // nothing under it but water
+		w.Map[c] = Water
 		w.ev(EvDig, x, y, p.Idx, int(t))
 	default:
 		w.Map[c], w.Pick[c] = Pit, PickNone

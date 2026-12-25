@@ -1,812 +1,605 @@
 package main
 
 import (
-	"fmt"
-	"image/color"
 	"math"
 	"math/rand/v2"
+	"sort"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"tappojoulu/sim"
 )
 
-type flake struct{ x, y, v, s float64 }
-
-type gib struct {
-	x, y, z, vx, vy, vz float64
-	c                   rgb
-	life, size          int
+// item is one standing thing of the battlefield, sorted by depth before drawing.
+type item struct {
+	d     float64
+	f     frame
+	x, y  float64
+	l     look
+	x2    float64 // a rope from x to x2 instead of a sprite
+	rope  bool
+	shade f32 // strength of its shadow
 }
 
-type tracer struct {
-	x, y, x2, y2 float64
-	t            int
-	c            rgb
+// scene collects one picture's worth of quads.
+type scene struct {
+	items                             []item
+	under, shadows, body, over, light batch
+	add                               batch
+	lights                            batch
 }
 
-type blast struct {
-	x, y, r float64
-	t       int
-}
+var sc scene
 
-// view keeps everything that is only for the eyes: blood on the snow, gibs, flakes, shake.
-type view struct {
-	sp      sprites
-	world   *ebiten.Image
-	decal   *ebiten.Image
-	pix     []byte
-	tiles   [sim.NC]uint8 // to notice cells whose blood has been dug or built over
-	dirty   bool
-	flakes  []flake
-	gibs    []gib
-	tracers []tracer
-	blasts  []blast
-	shake   float64
-	dark    float64 // 0 day .. 1 night
-}
-
-const pw, ph = sim.W * sim.Cell, sim.H * sim.Cell
-
-func (v *view) init() {
-	v.sp.init()
-	v.world = ebiten.NewImage(pw, ph)
-	v.decal = ebiten.NewImage(pw, ph)
-	v.pix = make([]byte, pw*ph*4)
-	for range 260 {
-		v.flakes = append(v.flakes, flake{rand.Float64() * screenW, rand.Float64() * screenH, 0.25 + rand.Float64()*0.5, rand.Float64() * 7})
+func (s *scene) put(f frame, x, y, d float64, l look, shade f32) {
+	if l.alpha == 0 {
+		l.alpha = 1
 	}
+	s.items = append(s.items, item{d: d, f: f, x: x, y: y, l: l, shade: shade})
 }
 
-func (v *view) reset(w *sim.World) {
-	clear(v.pix)
-	v.dirty = true
-	v.gibs, v.tracers, v.blasts = nil, nil, nil
-	v.tiles = w.Map
-	v.shake, v.dark = 0, 0
+func sector(a float64, n int) int {
+	return ((int(math.Round(a/(2*math.Pi)*float64(n)))%n + n) % n)
 }
 
-func (v *view) updateSnow(storm bool) {
-	for i := range v.flakes {
-		f := &v.flakes[i]
-		f.s += 0.03
-		f.y += f.v
-		f.x += math.Sin(f.s) * 0.2
-		if storm {
-			f.x -= f.v * 1.3
-			f.y += f.v * 0.5
-		}
-		if f.y > screenH {
-			f.y -= screenH
-		}
-		if f.x < 0 {
-			f.x += screenW
-		} else if f.x > screenW {
-			f.x -= screenW
+func (v *view) marker(x, y, r float64, name string, c rgb, a f32) {
+	sc.under.streak(v.g.frame(name, 0), x-r, y, x+r, y, r*1.6, v.b.S, c, a)
+}
+
+func (v *view) lit(x, y, r float64, c rgb, shadow bool, beam float64) {
+	S := v.b.S
+	x0, y0, x1, y1 := f32((x-r)*S), f32((y-r-16)*S), f32((x+r)*S), f32((y+r)*S)
+	a := f32(0)
+	if shadow {
+		a = 1
+	}
+	sc.lights.push([4][2]f32{{x0, y0}, {x1, y0}, {x0, y1}, {x1, y1}}, [4][2]f32{}, [4]f32{c.r, c.g, c.b, a}, [4]f32{f32(x), f32(y), f32(r), f32(beam)})
+}
+
+// paintGround refreshes the snowfield after digging or building.
+func (v *view) paintGround(w *sim.World) {
+	b := v.b
+	set := func(p []byte, c, ch int) { p[c*4+ch] = 255 }
+	for _, p := range [][]byte{b.pixA, b.pixB, b.pixO} {
+		clear(p)
+		for c := range sim.NC {
+			p[c*4+3] = 255
 		}
 	}
-}
-
-func (v *view) stainPx(x, y int, c rgb) {
-	if x < 0 || y < 0 || x >= pw || y >= ph {
-		return
-	}
-	switch v.tiles[y/sim.Cell*sim.W+x/sim.Cell] {
-	case sim.Water, sim.Spawn, sim.Border:
-		return
-	}
-	o := (y*pw + x) * 4
-	v.pix[o], v.pix[o+1], v.pix[o+2], v.pix[o+3] = c.R, c.G, c.B, 255
-	v.dirty = true
-}
-
-// blood splatters n double-wide pixels around a point.
-func (v *view) blood(x, y, spread float64, n int) {
-	for range n {
-		a, d := rand.Float64()*2*math.Pi, rand.Float64()*rand.Float64()*spread
-		px, py := int(x+math.Cos(a)*d)&^1, int(y+math.Sin(a)*d*0.8)
-		c := cBlood
-		if rand.IntN(4) == 0 {
-			c = cBlood2
-		}
-		v.stainPx(px, py, c)
-		v.stainPx(px+1, py, c)
-	}
-}
-
-func (v *view) spill(x, y float64, n int, big bool, cs ...rgb) {
-	for range n {
-		a, s := rand.Float64()*2*math.Pi, 0.2+rand.Float64()*0.7
-		if big {
-			s *= 1.7
-		}
-		v.gibs = append(v.gibs, gib{x, y, 3, math.Cos(a) * s, math.Sin(a) * s, 0.8 + rand.Float64()*1.4,
-			cs[rand.IntN(len(cs))], 60 + rand.IntN(60), 1 + rand.IntN(2)})
-	}
-	if len(v.gibs) > 500 {
-		v.gibs = v.gibs[len(v.gibs)-500:]
-	}
-}
-
-var tileDust = map[int][]rgb{
-	int(sim.Rock): {cGrey, cDark, cWhite}, int(sim.Tree): {cGreen, cBrown, cWhite}, int(sim.Wood): {cBrown, cBrownD, cOrange},
-	int(sim.Parcel): {hex(0xd02c38), cYellow}, int(sim.Snow): {cWhite, cLight},
-}
-
-// consume turns the simulation's events into sound, blood and debris.
-func (v *view) consume(g *game) {
-	w := g.w
-	v.updateSnow(w.Phase != sim.Day)
-	for _, e := range w.Events {
-		pan := e.X/pw*2 - 1
-		snd := func(n string) { g.snd.effect(n, pan) }
-		switch e.Kind {
-		case sim.EvShot:
-			v.tracers = append(v.tracers, tracer{e.X, e.Y, e.X2, e.Y2, 4, cYellow})
-			snd("shot")
-		case sim.EvSpark:
-			d := tileDust[e.N]
-			if d == nil {
-				d = tileDust[int(sim.Rock)]
-			}
-			v.spill(e.X, e.Y, 2, false, d...)
-			snd("spark")
-		case sim.EvHit:
-			v.blood(e.X, e.Y+2, 7, 4)
-			v.spill(e.X, e.Y, 1, false, cBlood)
-			snd("hit")
-		case sim.EvKill:
-			big := e.N >= 10
-			n := 28
-			if big || e.N%10 >= sim.Troll {
-				n = 60
-			}
-			v.blood(e.X, e.Y+2, 9+float64(n)/8, n)
-			v.spill(e.X, e.Y, n/6, big, cBlood, cBlood, cRed, cWhite)
-			snd("splat")
-		case sim.EvBoom:
-			v.blasts = append(v.blasts, blast{e.X, e.Y, float64(e.N)*sim.Cell + 6, 18})
-			v.shake = max(v.shake, 3+float64(e.N)*1.5)
-			v.spill(e.X, e.Y, 14, true, cYellow, cOrange, cDark)
-			snd("boom")
-		case sim.EvHurt:
-			v.blood(e.X, e.Y+3, 8, 3+e.N/2)
-			v.spill(e.X, e.Y, 2, false, cBlood)
-			v.shake = max(v.shake, 1.2)
-			snd("hurt")
-		case sim.EvDie:
-			v.blood(e.X, e.Y+2, 24, 200)
-			v.spill(e.X, e.Y, 26, true, cBlood, cRed, cWhite, suits[e.Who])
-			v.shake = max(v.shake, 5)
-			snd("die")
-		case sim.EvBreak:
-			v.spill(e.X, e.Y, 8, false, append([]rgb{cDark}, tileDust[e.N]...)...)
-			snd("break")
-		case sim.EvDig:
-			d := tileDust[e.N]
-			if d == nil {
-				d = tileDust[int(sim.Snow)]
-			}
-			v.spill(e.X, e.Y, 5, false, d...)
-			snd("dig")
-		case sim.EvPlace:
-			snd("place")
-		case sim.EvPick:
-			snd("pick")
-		case sim.EvDeny:
-			snd("deny")
-		case sim.EvHot:
-			snd("hot")
-		case sim.EvRage:
-			snd("rage")
-		case sim.EvThrow:
-			snd("throw")
-		case sim.EvSleigh:
-			g.snd.effect("bells", 0)
-		case sim.EvLand:
-			v.spill(e.X, e.Y+3, 6, false, cWhite, cLight)
-			snd("land")
-		case sim.EvThud:
-			snd("thud")
-		case sim.EvFlag:
-			snd("flag")
-		case sim.EvNight:
-			g.snd.play(songNight)
-			if e.N >= 5 {
-				g.snd.setSpeed(3)
-			}
-			g.snd.effect("night", 0)
-		case sim.EvDawn:
-			g.snd.play(songDawn)
-			for o := 0; o < len(v.pix); o += 4 { // fresh snow covers most of the night's blood
-				if rand.IntN(5) < 3 {
-					clear(v.pix[o : o+4])
-				}
-			}
-			v.dirty = true
-		case sim.EvOver:
-			g.snd.play(songDeath)
-		}
-	}
-	// Digging and building bury the blood of that cell.
 	for c, t := range w.Map {
-		if t == v.tiles[c] {
-			continue
+		switch t {
+		case sim.Pit, sim.Spike:
+			set(b.pixA, c, 0)
+		case sim.Water:
+			set(b.pixA, c, 1)
+		case sim.Ice:
+			set(b.pixA, c, 2)
+		case sim.Rubble:
+			set(b.pixB, c, 0)
+		case sim.Rock, sim.Wood, sim.Parcel, sim.Border:
+			set(b.pixO, c, 0)
+		case sim.Tree:
+			b.pixO[c*4] = 150
 		}
-		v.tiles[c] = t
-		if t == sim.Rubble {
-			continue
+	}
+	for _, c := range w.Spawners[:w.NSpawners] {
+		set(b.pixB, c, 1)
+	}
+	b.mapA.WritePixels(b.pixA)
+	b.mapB.WritePixels(b.pixB)
+	b.occ.WritePixels(b.pixO)
+	for i, dst := range []*ebiten.Image{b.groundA, b.groundN} {
+		v.g.full(dst, "ground", map[string]any{"Scale": f32(b.S), "Mode": f32(i)}, b.mapA, b.mapB)
+	}
+}
+
+func (v *view) paintDecals() {
+	b, g := v.b, v.g
+	if v.wipe {
+		b.decalA.Clear()
+		b.decalN.Clear()
+		v.wipe = false
+	}
+	var q batch
+	if v.thaw { // the night's blood sinks under new snow
+		v.thaw = false
+		op := &ebiten.DrawImageOptions{Blend: ebiten.BlendDestinationOut}
+		op.GeoM.Scale(pw*b.S, ph*b.S)
+		op.ColorScale.ScaleAlpha(0.6)
+		b.decalA.DrawImage(white, op)
+		b.decalN.DrawImage(white, op)
+	}
+	if len(v.stamps) > 0 {
+		for _, d := range v.stamps {
+			if d.l.tint == (rgb{}) {
+				d.l.tint = cWhite
+			}
+			q.sprite(d.f, d.x, d.y, b.S, d.l)
 		}
-		for y := range sim.Cell {
-			o := ((c/sim.W*sim.Cell+y)*pw + c%sim.W*sim.Cell) * 4
-			clear(v.pix[o : o+sim.Cell*4])
+		q.draw(b.decalA, g.sh["albedo"], g.albedo, g.mask, ebiten.BlendSourceOver, nil)
+		q.draw(b.decalN, g.sh["normal"], g.albedo, g.normal, ebiten.BlendSourceOver, nil)
+		v.stamps = v.stamps[:0]
+	}
+	if len(v.cleared) > 0 {
+		q.reset()
+		for _, c := range v.cleared {
+			x, y := sim.XY(c)
+			q.streak(g.frame("dot", 0), x-6, y, x+6, y, 12, b.S, cWhite, 1)
 		}
-		v.dirty = true
+		q.draw(b.decalA, g.sh["shadow"], g.albedo, nil, ebiten.BlendDestinationOut, nil)
+		q.draw(b.decalN, g.sh["shadow"], g.albedo, nil, ebiten.BlendDestinationOut, nil)
+		v.cleared = v.cleared[:0]
+	}
+}
+
+// drawWorld renders the battlefield into v.b.final.
+func (v *view) drawWorld(w *sim.World, frame int) {
+	b, g, S := v.b, v.g, v.b.S
+	if v.ground {
+		v.ground = false
+		v.paintGround(w)
+	}
+	v.paintDecals()
+
+	sc.items = sc.items[:0]
+	for _, q := range []*batch{&sc.under, &sc.shadows, &sc.body, &sc.over, &sc.add, &sc.lights} {
+		q.reset()
+	}
+	n := f32(v.night)
+	pulse := f32(0.5 + 0.5*math.Sin(v.clock*5))
+	v.queueTiles(w, frame)
+	v.queueThings(w, frame)
+	for _, p := range w.Players {
+		if p.Dead {
+			v.queueGhost(w, p, frame)
+		} else {
+			v.queueSanta(w, p, frame)
+		}
 	}
 	for _, z := range w.Zombies {
-		if z.HP*2 <= sim.ZombHP[z.Type] && w.Tick%12 == 0 {
-			v.blood(z.X, z.Y+3, 3, 1)
-		}
+		v.queueZombie(w, z)
 	}
-	for _, p := range w.Players {
-		if !p.Dead && p.Moving && p.Blood > 0.5 && w.Tick%14 == 0 {
-			v.blood(p.X, p.Y+4, 3, 1) // soaked boots leave tracks
-		}
+	if w.Sleigh.On {
+		v.queueSleigh(w, frame)
 	}
-	gs := v.gibs[:0]
-	for _, b := range v.gibs {
-		b.vz -= 0.09
-		b.x, b.y, b.z = b.x+b.vx, b.y+b.vy, b.z+b.vz
-		if b.z < 0 {
-			if b.vz < -0.6 && b.c == cBlood {
-				v.blood(b.x, b.y, 2, 2)
-			}
-			b.z, b.vz, b.vx, b.vy = 0, -b.vz*0.35, b.vx*0.5, b.vy*0.5
-		}
-		if b.life--; b.life > 0 {
-			gs = append(gs, b)
-		}
-	}
-	v.gibs = gs
-	ts := v.tracers[:0]
-	for _, t := range v.tracers {
-		if t.t--; t.t > 0 {
-			ts = append(ts, t)
-		}
-	}
-	v.tracers = ts
-	bs := v.blasts[:0]
-	for _, b := range v.blasts {
-		if b.t--; b.t > 0 {
-			bs = append(bs, b)
-		}
-	}
-	v.blasts = bs
-	v.shake *= 0.86
-	to := 0.0
-	if w.Phase != sim.Day {
-		to = 1
-	}
-	v.dark += max(-0.015, min(0.015, to-v.dark))
-}
-
-// ---------------- drawing ----------------
-
-func put(dst, img *ebiten.Image, x, y float64) {
-	op := &ebiten.DrawImageOptions{}
-	op.GeoM.Translate(math.Round(x), math.Round(y))
-	dst.DrawImage(img, op)
-}
-
-func putA(dst, img *ebiten.Image, x, y float64, a float32) {
-	op := &ebiten.DrawImageOptions{}
-	op.GeoM.Translate(math.Round(x), math.Round(y))
-	op.ColorScale.ScaleAlpha(a)
-	dst.DrawImage(img, op)
-}
-
-func (v *view) rect(dst *ebiten.Image, x, y, w, h float64, c color.Color) {
-	op := &ebiten.DrawImageOptions{}
-	op.GeoM.Scale(w, h)
-	op.GeoM.Translate(x, y)
-	op.ColorScale.ScaleWithColor(c)
-	dst.DrawImage(v.sp.white, op)
-}
-
-func (v *view) frameRect(dst *ebiten.Image, x, y, w, h float64, c color.Color) {
-	v.rect(dst, x, y, w, 1, c)
-	v.rect(dst, x, y+h-1, w, 1, c)
-	v.rect(dst, x, y, 1, h, c)
-	v.rect(dst, x+w-1, y, 1, h, c)
-}
-
-func (v *view) line(dst *ebiten.Image, x, y, x2, y2 float64, c color.Color) {
-	n := max(math.Abs(x2-x), math.Abs(y2-y), 1)
-	for i := 0.0; i <= n; i++ {
-		v.rect(dst, math.Round(x+(x2-x)*i/n), math.Round(y+(y2-y)*i/n), 1, 1, c)
-	}
-}
-
-func (v *view) light(dst *ebiten.Image, x, y, r float64, c rgb, a float32) {
-	op := &ebiten.DrawImageOptions{Blend: ebiten.BlendLighter}
-	op.GeoM.Scale(r/32, r/32)
-	op.GeoM.Translate(math.Round(x-r), math.Round(y-r))
-	op.ColorScale.ScaleWithColor(c)
-	op.ColorScale.ScaleAlpha(a)
-	dst.DrawImage(v.sp.glow, op)
-}
-
-func mix(a, b rgb, k float64) rgb {
-	m := func(x, y uint8) uint8 { return uint8(float64(x) + (float64(y)-float64(x))*k) }
-	return rgb{m(a.R, b.R), m(a.G, b.G), m(a.B, b.B), 255}
-}
-
-func fade(c rgb, a float64) color.Color {
-	return color.NRGBA{c.R, c.G, c.B, uint8(a * 255)}
-}
-
-func (g *game) Draw(screen *ebiten.Image) {
-	if g.lobby {
-		g.drawLobby(screen)
-		return
-	}
-	v := &g.v
-	screen.Fill(cBlack)
-	g.drawWorld(v.world)
-	op := &ebiten.DrawImageOptions{}
-	op.GeoM.Translate(0, hudH)
-	if v.shake > 0.5 && !g.paused {
-		op.GeoM.Translate(math.Round((rand.Float64()*2-1)*v.shake), math.Round((rand.Float64()*2-1)*v.shake))
-	}
-	screen.DrawImage(v.world, op)
-	v.rect(screen, 0, 0, screenW, hudH, cBlack)
-	g.drawHUD(screen)
-	if g.w.Phase == sim.Over && g.overT > 60 {
-		g.drawOver(screen)
-	} else if g.w.MsgT > 0 {
-		w := float64(textW(g.w.Msg))
-		y := float64(screenH - 20)
-		v.rect(screen, screenW/2-w/2-5, y-4, w+10, 15, cBlack)
-		textMid(screen, g.w.Msg, screenW/2, y, cYellow)
-	}
-	if g.paused {
-		v.rect(screen, 0, hudH, screenW, screenH-hudH, fade(cBlack, 0.8))
-		textScaled(screen, "TAUKO", screenW/2-43, 44, 3, cWhite)
-		textMid(screen, "ESC JATKA   F10 LOPETA PELI   F11 KOKO RUUTU", screenW/2, 76, cYellow)
-		g.drawHelp(screen, 100)
-	}
-}
-
-func (g *game) drawWorld(dst *ebiten.Image) {
-	v, w := &g.v, g.w
-	sp := &v.sp
-	dst.Fill(mix(cLight, hex(0x06070c), v.dark))
-	night := 0
-	if v.dark > 0.5 {
-		night = 1
-	}
-	// ground
-	for c, t := range w.Map {
-		x, y := float64(c%sim.W*sim.Cell), float64(c/sim.W*sim.Cell)
-		switch t {
-		case sim.Pit:
-			put(dst, sp.pit, x, y)
-		case sim.Spike:
-			put(dst, sp.pit, x, y)
-			put(dst, sp.spike, x, y)
-		case sim.Water:
-			put(dst, sp.water[(g.frame/30+c)&1], x, y)
-		case sim.Spawn:
-		default:
-			put(dst, sp.snow[night][(c*7+c/sim.W*5)%3], x, y)
-			if t == sim.Rubble {
-				put(dst, sp.rubble, x, y)
-			}
-		}
-	}
-	if v.dirty {
-		v.decal.WritePixels(v.pix)
-		v.dirty = false
-	}
-	dst.DrawImage(v.decal, nil)
-	for _, s := range w.Spawners[:w.NSpawners] {
-		x, y := sim.XY(s)
-		put(dst, sp.hole, x-4, y-4)
-		if w.Phase == sim.Day && g.frame/20%2 == 0 {
-			v.frameRect(dst, x-6, y-6, 12, 12, cRed)
-		}
-	}
+	v.queueParticles()
 	for _, c := range w.Route {
-		if x, y := sim.XY(c); w.Map[c] < sim.Solid {
-			v.rect(dst, x-1, y-1, 2, 2, cRed)
-		}
-	}
-	for c, k := range w.Pick {
-		if x, y := sim.XY(c); k == sim.PickBaubles {
-			put(dst, sp.bauble, x-4, y-4)
-		} else if k == sim.PickCane {
-			put(dst, sp.cane, x-4, y-4)
-		}
-	}
-	// solid tiles
-	for c, t := range w.Map {
-		if t < sim.Solid {
+		x, y := sim.XY(c)
+		if w.Map[c] >= sim.Solid { // it would rather break this than walk around
+			y -= 5
+			for _, d := range [2]float64{-3, 3} {
+				sc.over.streak(g.frame("dot", 0), x-3, y-d, x+3, y+d, 1.8, S, cGold, 0.4+0.6*pulse)
+			}
 			continue
 		}
-		hurt := 0
-		if w.HP[c]*2 < sim.MaxHP[t] {
-			hurt = 1
-		}
-		put(dst, sp.solid[t][hurt], float64(c%sim.W*sim.Cell), float64(c/sim.W*sim.Cell))
+		v.marker(x, y, 2.2, "dot", rgb{1, 0.12, 0.1}, 0.35+0.45*pulse)
 	}
-	if g.frame/16%2 == 0 {
-		for _, c := range w.Route {
-			if w.Map[c] >= sim.Solid {
-				put(dst, sp.routeX, float64(c%sim.W*sim.Cell), float64(c/sim.W*sim.Cell))
+
+	sort.SliceStable(sc.items, func(i, j int) bool { return sc.items[i].d < sc.items[j].d })
+	for i := range sc.items {
+		it := &sc.items[i]
+		if it.rope {
+			sc.body.streak(g.frame("dot", 0), it.x, it.y, it.x2, it.y, 0.8, S, rgb{0.35, 0.05, 0.05}, 1)
+			continue
+		}
+		if it.l.tint == (rgb{}) {
+			it.l.tint = cWhite
+		}
+		if it.shade > 0 && it.l.sink == 0 {
+			k := it.shade * (0.42 - 0.2*n)
+			dx, dy := 0.75*(1-v.night)-0.35*v.night, 0.3*(1-v.night)+0.3*v.night
+			sc.shadows.shadow(it.f, it.x, it.y, S, dx, dy, k, it.l.scale)
+		}
+		sc.body.sprite(it.f, it.x, it.y, S, it.l)
+	}
+
+	cp := &ebiten.DrawImageOptions{Blend: ebiten.BlendCopy}
+	b.colour.DrawImage(b.groundA, cp)
+	b.colour.DrawImage(b.decalA, nil)
+	sc.under.draw(b.colour, g.sh["shadow"], g.albedo, nil, ebiten.BlendSourceOver, nil)
+	sc.shadows.draw(b.colour, g.sh["shadow"], g.albedo, nil, ebiten.BlendSourceOver, nil)
+	sc.body.draw(b.colour, g.sh["albedo"], g.albedo, g.mask, ebiten.BlendSourceOver, nil)
+	sc.over.draw(b.colour, g.sh["shadow"], g.albedo, nil, ebiten.BlendSourceOver, nil)
+
+	b.normal.DrawImage(b.groundN, cp)
+	b.normal.DrawImage(b.decalN, nil)
+	sc.body.draw(b.normal, g.sh["normal"], g.albedo, g.normal, ebiten.BlendSourceOver, nil)
+
+	b.glow.Clear()
+	for i := range sc.under.v {
+		sc.under.v[i].ColorA *= 0.12 + 0.38*n
+	}
+	sc.under.draw(b.glow, g.sh["shadow"], g.albedo, nil, ebiten.BlendSourceOver, nil)
+	sc.body.draw(b.glow, g.sh["glow"], g.albedo, g.glow, ebiten.BlendSourceOver, nil)
+	sc.add.draw(b.glow, g.sh["shadow"], g.albedo, nil, ebiten.BlendLighter, nil)
+
+	v.queueLights(w)
+	b.light.Clear()
+	sc.lights.draw(b.light, g.sh["light"], b.normal, b.occ, ebiten.BlendLighter, map[string]any{"Scale": f32(S)})
+
+	sh := make([]f32, 24)
+	for i, s := range v.shocks {
+		if k := len(v.shocks) - 1 - i; k < 6 {
+			copy(sh[k*4:], []f32{f32(s.x), f32(s.y), f32(s.r), f32(s.s)})
+		}
+	}
+	g.full(b.final, "final", map[string]any{"Scale": f32(S), "Night": n, "Time": f32(math.Mod(v.clock, 3600)), "Storm": f32(v.storm),
+		"Wind": []f32{f32(v.windX), f32(v.windY)}, "Shock": sh}, b.colour, b.normal, b.light, b.glow)
+
+	src := b.glow
+	for _, d := range b.bloom {
+		scaleTo(d, src, 1, ebiten.BlendCopy)
+		src = d
+	}
+	for i := len(b.bloom) - 1; i > 0; i-- {
+		scaleTo(b.bloom[i-1], b.bloom[i], 0.75, ebiten.BlendLighter)
+	}
+	scaleTo(b.final, b.bloom[0], 0.24+0.14*n, ebiten.BlendLighter)
+}
+
+func (v *view) queueTiles(w *sim.World, frame int) {
+	g := v.g
+	behind := func(x, y, tall float64) bool { // somebody is hidden by something this tall
+		for _, p := range w.Players {
+			if !p.Dead && math.Abs(p.X-x) < 8 && p.Y < y && p.Y > y-tall {
+				return true
 			}
 		}
+		return false
 	}
-	for _, b := range w.Bundles {
-		if b.Z == 0 {
-			v.drawBundle(dst, int(b.Kind), b.N, b.X-4, b.Y-4+math.Round(math.Sin(float64(g.frame)/14+b.X)), cWhite)
-		} else {
-			putA(dst, sp.shadow, b.X-5, b.Y+2, 0.35)
+	for c, t := range w.Map {
+		x, y := sim.XY(c)
+		hp := 1.0
+		if m := sim.MaxHP[t]; m > 0 {
+			hp = float64(w.HP[c]) / float64(m)
+		}
+		r := c*7 + c/sim.W*5
+		l := look{}
+		if w.Fire[c] > 0 && t >= sim.Solid {
+			l.char = f32(1 - 0.7*hp)
+		}
+		switch t {
+		case sim.Spike:
+			l.blood = f32(0.75 * (1 - hp))
+			sc.put(g.frame("spikes", r), x, y+2.5, y+1, l, 0)
+		case sim.Rock:
+			sc.put(g.frame("rock", r), x, y+2, y+2, l, 1)
+		case sim.Wood:
+			n := "crate"
+			if hp < 0.6 {
+				n = "cratebad"
+			}
+			l.scale = 1.06
+			sc.put(g.frame(n, r), x, y+0.6, y+2, l, 1)
+		case sim.Parcel:
+			sc.put(g.frame("parcel", r), x, y+1.5, y+2, l, 1)
+		case sim.Tree, sim.Border:
+			n := "tree"
+			l.scale = 0.74 + 0.12*float64(r%4)/3
+			if t == sim.Border {
+				n = "pine"
+				if c/sim.W >= sim.H-1 {
+					l.scale = 0.42
+				}
+			}
+			if t == sim.Tree && behind(x, y, 17) {
+				l.alpha = 0.5
+			}
+			sc.put(g.frame(n, r), x, y+2.5, y+2, l, 1)
+		}
+		if k := w.Pick[c]; k != 0 {
+			bob := math.Sin(v.clock*3+float64(c)) * 0.8
+			n, i := "bauble", 0
+			switch {
+			case k == sim.PickCane:
+				n = "cane"
+			case k >= sim.PickWeapon:
+				n, i = "pickup", int(k-sim.PickWeapon)
+			}
+			v.marker(x, y+1, 5, "ring", cGold, 0.7)
+			sc.put(g.frame(n, i), x, y+1-bob, y+1, look{}, 0.8)
 		}
 	}
-	for _, p := range w.Players {
+}
+
+func (v *view) queueThings(w *sim.World, frame int) {
+	g := v.g
+	for _, b := range w.Bundles {
+		y := b.Y - b.Z
+		d := b.Y
+		if b.Z > 0 {
+			d += 500
+			sway := math.Sin(b.Z/9) * 3
+			sc.put(g.frame("chute", 0), b.X+sway, y-4, d+0.1, look{}, 0)
+			v.marker(b.X, b.Y, 6, "soft", rgb{0.05, 0.05, 0.12}, 0.6)
+			v.bundle(b.Kind, b.X+sway, y, d, b.Fuse, 0)
+			continue
+		}
+		v.marker(b.X, b.Y, 6.5, "ring", cGold, 0.75)
+		v.bundle(b.Kind, b.X, y+1, d, b.Fuse, 1)
+	}
+	for i, p := range w.Players {
+		if p.Dead && p.Flag >= 0 {
+			if sq := w.Squad(i); len(sq) > 0 {
+				for k, c := range w.Trace(p.FlagField(), sq[0].Cell) {
+					if (k-frame/6)%4 == 0 {
+						x, y := sim.XY(c)
+						v.marker(x, y, 2.4, "dot", suits[i], 0.9)
+					}
+				}
+			}
+			x, y := sim.XY(p.Flag)
+			sc.put(g.frame("flag", 0), x, y, y+3, look{tint: suits[i]}, 1)
+		}
 		if !p.Dead && (w.Phase == sim.Day || p.Carry > 0) {
 			c := p.Target()
 			ok := w.CanDig(c)
-			if p.Carry > 0 {
+			if p.Carry > 0 && p.Carry <= 3 {
 				ok = w.CanPlace(uint8(p.Carry-1), c)
 			}
 			x, y := sim.XY(c)
-			col := fade(suits[p.Idx], 1)
-			if !ok {
-				col = fade(suits[p.Idx], 0.3)
+			a := f32(0.28)
+			if ok {
+				a = 0.95
 			}
-			v.frameRect(dst, x-5, y-5, 10, 10, col)
-		}
-	}
-	// orders of the dead
-	for i, p := range w.Players {
-		if !p.Dead || p.Flag < 0 {
-			continue
-		}
-		if sq := w.Squad(i); len(sq) > 0 {
-			for k, c := range w.Trace(p.FlagField(), sq[0].Cell) {
-				if (k+g.frame/8)%3 == 0 {
-					x, y := sim.XY(c)
-					v.rect(dst, x-1, y-1, 2, 2, suits[i])
-				}
+			for _, e := range [4][4]float64{{-4, -4, 4, -4}, {-4, 4, 4, 4}, {-4, -4, -4, 4}, {4, -4, 4, 4}} {
+				sc.under.streak(g.frame("dot", 0), x+e[0], y+e[1], x+e[2], y+e[3], 1.1, v.b.S, suits[p.Idx], a)
 			}
-		}
-		x, y := sim.XY(p.Flag)
-		v.rect(dst, x-1, y-11, 1, 14, cWhite)
-		v.rect(dst, x, y-11, 7, 5, suits[i])
-		v.rect(dst, x, y-10+float64(g.frame/10%2), 7, 1, cWhite)
-	}
-	for _, z := range w.Zombies {
-		x, y := z.X-4, z.Y-4
-		if z.Owner >= 0 {
-			v.rect(dst, math.Round(x)-1, math.Round(y)+7, 10, 2, suits[z.Owner])
-			v.rect(dst, math.Round(x)+3, math.Round(y)-3, 2, 2, suits[z.Owner])
-		}
-		if z.Flash > 0 {
-			put(dst, sp.zombW[z.Type], x, y)
-			continue
-		}
-		wound, left := 0, 0
-		if z.HP*2 <= sim.ZombHP[z.Type] {
-			wound = 1
-		}
-		if z.Left {
-			left = 1
-		}
-		put(dst, sp.zomb[z.Type][wound][left][z.Frame], x, y)
-	}
-	for _, p := range w.Players {
-		if !p.Dead {
-			g.drawSanta(dst, p)
 		}
 	}
 	for _, b := range w.Grenades {
 		h := float64(b.Fly*(26-b.Fly)) / 12
-		put(dst, sp.bauble, b.X-4, b.Y-5-h)
+		l := look{rot: float64(b.Fuse) * 0.2 * math.Min(1, float64(b.Fly)), scale: 0.95}
 		if b.Fuse < 20 && b.Fuse/3%2 == 0 {
-			v.rect(dst, math.Round(b.X)-1, math.Round(b.Y-h)-7, 2, 2, cWhite)
+			l.flash = 0.8
 		}
+		sc.put(g.frame("bauble", 0), b.X, b.Y-h, b.Y+1, l, 0.8)
 	}
-	for _, b := range v.gibs {
-		s := float64(b.size)
-		v.rect(dst, math.Round(b.x), math.Round(b.y-b.z), s+1, s, b.c)
-	}
-	for _, t := range v.tracers {
-		op := &ebiten.DrawImageOptions{}
-		op.GeoM.Scale(math.Hypot(t.x2-t.x, t.y2-t.y), 1)
-		op.GeoM.Rotate(math.Atan2(t.y2-t.y, t.x2-t.x))
-		op.GeoM.Translate(t.x, t.y)
-		op.ColorScale.ScaleWithColor(t.c)
-		op.ColorScale.ScaleAlpha(float32(t.t) / 4)
-		dst.DrawImage(sp.white, op)
-		v.light(dst, t.x, t.y, 20, cOrange, float32(0.12+0.25*v.dark))
-	}
-	for _, b := range v.blasts {
-		k := float64(b.t) / 18
-		v.light(dst, b.x, b.y, b.r*2.6, cOrange, float32(k*0.9))
-		v.light(dst, b.x, b.y, b.r*(1.6-k*0.6), cYellow, float32(k))
-	}
-	// falling deliveries and the sleigh fly above everything
-	for _, b := range w.Bundles {
-		if b.Z > 0 {
-			sway := math.Sin(b.Z/6) * 2
-			put(dst, sp.chute, b.X-6+sway, b.Y-b.Z-12)
-			put(dst, sp.bundle[b.Kind], b.X-4+sway, b.Y-b.Z-4)
-		}
-	}
-	if w.Sleigh.On {
-		g.drawSleigh(dst)
-	}
-	for _, p := range w.Players {
-		if p.Dead {
-			bob := math.Sin(float64(g.frame)/12) * 1.5
-			putA(dst, sp.ghost, p.X-5, p.Y-16+bob, 0.75)
-			x, y := math.Round(p.X), math.Round(p.Y)
-			for _, d := range [4][4]float64{{-6, 0, 4, 1}, {3, 0, 4, 1}, {0, -6, 1, 4}, {0, 3, 1, 4}} {
-				v.rect(dst, x+d[0], y+d[1], d[2], d[3], suits[p.Idx])
-			}
-		}
-	}
-	for _, f := range v.flakes {
-		v.rect(dst, math.Floor(f.x), math.Floor(f.y), 1, 1, cWhite)
+	for _, r := range w.Rockets {
+		sc.put(g.frame("firework", 0), r.X, r.Y-4, r.Y+4, look{rot: r.Dir}, 0.5)
 	}
 }
 
-func (v *view) drawBundle(dst *ebiten.Image, kind, n int, x, y float64, c color.Color) {
-	x, y = math.Round(x), math.Round(y)
-	v.rect(dst, x-1, y-1, 10, 10, cBlack)
-	put(dst, v.sp.bundle[kind], x, y)
-	if n > 1 {
-		s := fmt.Sprint(n)
-		v.rect(dst, x+6, y+3, 7, 9, cBlack)
-		text(dst, s, x+7, y+4, c)
+// bundle draws a loose or carried delivery.
+func (v *view) bundle(kind uint8, x, y, d float64, fuse int, shade f32) {
+	n, i := "crate", 0
+	l := look{scale: 0.9}
+	switch {
+	case kind == sim.KSpike:
+		n = "stakes"
+	case kind == sim.KParcel:
+		n, i = "parcel", 0
+	case kind >= sim.KWeapon:
+		n, i = "pickup", int(kind-sim.KWeapon)
 	}
+	if fuse > 0 && fuse/4%2 == 0 {
+		l.flash = 0.55
+	}
+	sc.put(v.g.frame(n, i), x, y, d, l, shade)
 }
 
-func (g *game) drawSanta(dst *ebiten.Image, p *sim.Player) {
-	v := &g.v
-	s, c := math.Sincos(p.Aim)
-	frame := 0
-	if s < -0.8 {
-		frame = 2
-	} else if s > 0.8 {
-		frame = 4
-	}
-	if p.Moving && int(p.Walk/7)%2 == 1 {
-		frame++
-	}
-	var flash rgb
-	if p.HurtT > 5 {
-		flash = cWhite
-	} else if p.RageT > 0 && g.frame/4%3 == 0 {
-		flash = hex(0xff5040)
-	}
-	x, y := math.Round(p.X), math.Round(p.Y)
-	putA(dst, v.sp.shadow, x-5, y+3, 0.3)
-	v.rect(dst, x-5, y+7, 10, 1, suits[p.Idx]) // still tells who it is when the suit is soaked
-	if v.dark > 0 {
-		v.light(dst, x, y, 42, hex(0xffd090), float32(0.13*v.dark))
-	}
-	gun := func() {
-		if p.Carry > 0 {
-			return
-		}
-		col := hex(0x202020)
-		if v.dark > 0.5 {
-			col = hex(0xa0a0a8)
-		}
-		if p.Overheat {
-			col = cRed
-		}
-		v.line(dst, x+c*3, y+1+s*2, x+c*8, y+1+s*7, col)
-		v.line(dst, x+c*3, y+2+s*2, x+c*6, y+2+s*5, col)
-		if p.ShotT > 1 {
-			v.rect(dst, math.Round(x+c*9)-1, math.Round(y+1+s*8)-1, 3, 3, cYellow)
-		}
-	}
-	if s < -0.3 {
-		gun()
-	}
-	put(dst, v.sp.drawSanta(p.Idx, frame, c < 0 && frame < 2, p.Blood, flash), x-7, y-9)
-	if s >= -0.3 {
-		gun()
-	}
+func (v *view) queueSanta(w *sim.World, p *sim.Player, frame int) {
+	g := v.g
+	c := suits[p.Idx]
+	x, y := p.X, p.Y+3
+	d := sector(p.Aim, 16)
+	n := "santa"
 	if p.Carry > 0 {
-		v.drawBundle(dst, p.Carry-1, p.CarryN, x-4, y-18, cWhite)
+		n = "carry"
 	}
-	if p.Ready && g.w.Phase == sim.Day {
-		textMid(dst, "OK", x, y-26, cGreen)
+	f := 6
+	if p.Moving {
+		f = int(p.Walk/2.3) % 6
 	}
+	l := look{tint: c, blood: f32(p.Blood * 0.58)}
+	if p.HurtT > 5 {
+		l.flash = 0.6
+	} else if p.RageT > 0 && frame/4%3 == 0 {
+		l.flash = 0.25
+	}
+	if p.Burn > 0 {
+		l.char = 0.45
+	}
+	if t := w.Map[sim.At(p.X, p.Y)]; t == sim.Pit || t == sim.Spike {
+		l.sink = 4
+	} else if t == sim.Water {
+		l.sink = 5
+	}
+	v.marker(p.X, y, 6.5, "ring", c, 1)
+	if p.RageT > 0 {
+		v.marker(p.X, y, 13, "soft", rgb{1, 0.1, 0.05}, 0.8)
+	}
+	sc.put(g.frame(n, d*7+f), x, y, y, l, 1)
+	s, co := math.Sincos(p.Aim)
+	if p.Carry > 0 {
+		v.bundle(uint8(p.Carry-1), x+co, y-11+l.sink*0.8, y+0.2, p.CarryFuse, 0)
+		return
+	}
+	order := 0.1
+	if s < -0.2 {
+		order = -0.1
+	}
+	gl := look{sink: l.sink}
+	if p.Overheat {
+		gl = look{sink: l.sink, tint: rgb{3.5, 0.9, 0.5}, all: 1}
+	}
+	k := 3.6
+	if p.ShotT > 1 {
+		k = 2.4
+	}
+	sc.put(g.frame([4]string{"gun0", "gun1", "gun2", "gun3"}[p.Weapon], d), x+co*k, y+s*k, y+order, gl, 0)
 }
 
-func (g *game) drawSleigh(dst *ebiten.Image) {
-	s, sp := &g.w.Sleigh, &g.v.sp
+func (v *view) queueZombie(w *sim.World, z *sim.Zombie) {
+	k := 1 - float64(z.HP)/float64(max(1, z.MaxHP))
+	l := look{blood: f32(0.12 + 0.5*k)}
+	if z.Type == sim.Snowman {
+		l.blood = f32(0.35 * k)
+	}
+	if z.Flash > 0 {
+		l.flash = 0.75
+	}
+	if z.Burn > 0 {
+		l.char = 0.65
+	}
+	f := int(z.Stride()*6) % 6
+	if z.Bite > 0 {
+		f = 6
+		if z.Bite < 12 && z.Bite > 4 {
+			f = 7
+		}
+	}
+	y := z.Y + 3
+	if t := w.Map[sim.At(z.X, z.Y)]; (t == sim.Pit || t == sim.Spike) && z.Type != sim.Boss {
+		l.sink = 3.5
+	}
+	if z.Owner >= 0 {
+		v.marker(z.X, y, 6.5, "ring", suits[z.Owner], 0.95)
+	}
+	sc.put(v.g.frame([5]string{"z0", "z1", "z2", "z3", "z4"}[z.Type], sector(z.Look, 8)*8+f), z.X, y, y, l, 1)
+}
+
+func (v *view) queueGhost(w *sim.World, p *sim.Player, frame int) {
+	c := suits[p.Idx]
+	bob := math.Sin(v.clock*4+float64(p.Idx)) * 1.5
+	v.marker(p.X, p.Y, 7, "ring", c, 1)
+	v.marker(p.X, p.Y, 1.6, "dot", c, 1)
+	sc.put(v.g.frame("ghost", 0), p.X, p.Y-6+bob, p.Y+600, look{tint: c, alpha: 0.78}, 0)
+}
+
+func (v *view) queueSleigh(w *sim.World, frame int) {
+	s := &w.Sleigh
 	left := 0
 	if s.Dir < 0 {
 		left = 1
 	}
-	at := func(img *ebiten.Image, off, bob float64) {
-		w := float64(img.Bounds().Dx())
-		x := s.X + off*s.Dir - w/2
-		putA(dst, sp.shadow, x+w/2-5, s.Y+44, 0.3)
-		put(dst, img, x, s.Y-8+math.Sin(float64(g.frame)/9+bob)*2)
+	body, beast := "sleigh", "deer"
+	if s.Evil {
+		body, beast = "evil", "hell"
+	}
+	at := func(n string, i int, off, bob, d float64) {
+		x := s.X + off*s.Dir
+		v.marker(x, s.Y+44, 10, "soft", rgb{0.03, 0.03, 0.08}, 0.5)
+		sc.put(v.g.frame(n, i), x, s.Y+8+math.Sin(float64(frame)/9+bob)*2, 1000+d, look{}, 0)
 	}
 	for k := range 4 {
-		off := 30 + float64(k)*18
-		g.v.line(dst, s.X+(off-20)*s.Dir, s.Y+1, s.X+off*s.Dir, s.Y+1, cRed)
-		at(sp.deer[left][(g.frame/7+k)&1], off, float64(k)/2)
+		off := 34 + float64(k)*19
+		at(beast, left*6+(frame/4+k*2)%6, off, float64(k)/2, float64(k)*0.1)
+		sc.items = append(sc.items, item{d: 999, rope: true, x: s.X + (off-22)*s.Dir, x2: s.X + (off+4)*s.Dir, y: s.Y})
 	}
-	at(sp.sleigh[left], 0, 0)
+	at(body, left, 0, 0, 1)
+	if rand.IntN(2) == 0 {
+		c := cGold
+		if s.Evil {
+			c = rgb{1, 0.2, 0.05}
+		}
+		v.sparks(s.X-14*s.Dir, s.Y+6, 2, 1, 0.8, c)
+	}
 }
 
-func (g *game) drawHUD(dst *ebiten.Image) {
-	v, w := &g.v, g.w
-	for i, p := range w.Players {
-		x := float64(i * 64)
-		c := suits[i]
-		v.rect(dst, x, 0, 63, 2, c)
-		if g.devs[i].lost {
-			text(dst, "OHJAIN", x+2, 6, cRed)
-			text(dst, "IRTI", x+2, 15, cRed)
-			continue
+func (v *view) queueParticles() {
+	g, S := v.g, v.b.S
+	for i := range v.ps {
+		p := &v.ps[i]
+		x, y := p.x, p.y-p.z*0.8
+		k := float64(p.life) / float64(p.max)
+		switch p.k {
+		case pDrop:
+			sc.over.streak(g.frame("dot", 0), x-p.vx*0.9-0.3, y-(p.vy-p.vz*0.8)*0.9, x+p.size*0.6, y, p.size*0.9, S, cBlood.mul(1.1), 0.95)
+		case pPiece:
+			sc.put(g.frame(p.name, p.i), x, y, p.y+3, v.pieceLook(p), 0.5)
+		case pSpark:
+			sc.add.streak(g.frame("soft", 0), x-p.vx*2, y-(p.vy-p.vz*0.8)*2, x+0.6, y, p.size*2, S, p.c, f32(math.Min(1, k*2)))
+			sc.over.streak(g.frame("soft", 0), x-p.vx*2, y-(p.vy-p.vz*0.8)*2, x+0.6, y, p.size*2, S, p.c.mul(0.8), f32(k))
+		case pFire:
+			q := f32(math.Sin(math.Min(1, k*1.15) * math.Pi / 2))
+			r := math.Max(0.5, p.size)
+			c := rgb{p.c.r, p.c.g * (0.55 + 0.75*q), p.c.b * (0.3 + 1.6*q*q)}
+			l := look{tint: c, alpha: q * 0.6, rot: p.rot, scale: r / 12}
+			sc.add.sprite(g.frame("puff", p.i), x, y, S, l)
+			l.alpha, l.tint = q*0.55, rgb{0.9, 0.35, 0.06}
+			sc.over.sprite(g.frame("puff", p.i), x, y, S, l)
+		default:
+			a := 0.42 * k
+			if p.k == pDust {
+				a = 0.6 * k
+			}
+			sc.over.sprite(g.frame("puff", p.i), x, y, S, look{tint: p.c, alpha: f32(a), rot: p.rot, scale: math.Max(0.5, p.size) / 12})
 		}
+	}
+	for _, t := range v.tracers {
+		a := f32(t.t) / 5
+		sc.add.streak(g.frame("soft", 0), t.x, t.y, t.x2, t.y2, 2.4*t.w, S, rgb{1, 0.75, 0.35}, a)
+		sc.over.streak(g.frame("soft", 0), t.x, t.y, t.x2, t.y2, 2*t.w, S, rgb{1, 0.6, 0.15}, a)
+		sc.add.sprite(g.frame("soft", 0), t.x, t.y, S, look{tint: rgb{1, 0.8, 0.45}, alpha: a, scale: 0.3 * t.w})
+	}
+}
+
+func (v *view) queueLights(w *sim.World) {
+	n := f32(v.night)
+	flick := func(c int) f32 { return f32(0.85 + 0.15*math.Sin(v.clock*17+float64(c)*2.1)) }
+	for _, l := range v.lamps {
+		k := f32(l.life) / f32(l.max)
+		v.lit(l.x, l.y, l.r, l.c.mul(k*(0.35+0.65*n)), l.r > 90, 0)
+	}
+	fires := 0
+	for c, f := range w.Fire {
+		if f > 0 {
+			if fires++; fires%(1+v.fires/14) == 0 {
+				x, y := sim.XY(c)
+				v.lit(x, y+3, 62, rgb{1.3, 0.62, 0.2}.mul(flick(c)*(0.3+0.7*n)), fires < 5, 0)
+			}
+		}
+	}
+	for _, b := range w.Bundles {
+		if b.Fuse > 0 {
+			v.lit(b.X, b.Y, 50, rgb{1.4, 0.4, 0.15}.mul(flick(b.Fuse)), false, 0)
+		}
+	}
+	for _, r := range w.Rockets {
+		v.lit(r.X, r.Y, 70, rgb{1.3, 0.8, 0.4}, false, 0)
+	}
+	if w.Sleigh.On {
+		c := rgb{1.1, 0.85, 0.45}
+		if w.Sleigh.Evil {
+			c = rgb{1.6, 0.15, 0.08}
+		}
+		v.lit(w.Sleigh.X, w.Sleigh.Y+30, 90, c.mul(0.3+0.7*n), false, 0)
+	}
+	if n < 0.02 {
+		return
+	}
+	for _, p := range w.Players {
 		if p.Dead {
-			putA(dst, v.sp.ghost, x+2, 5, 1)
-			text(dst, "HAAMU", x+15, 5, c)
-			text(dst, fmt.Sprintf("LAUMA %d", len(w.Squad(i))), x+15, 14, cWhite)
+			v.lit(p.X, p.Y, 36, rgb{0.3, 0.5, 0.65}.mul(n), false, 0)
 			continue
 		}
-		bar := func(y, k float64, c rgb) {
-			v.rect(dst, x+2, y, 58, 4, hex(0x303030))
-			v.rect(dst, x+2, y, math.Round(58*max(0, min(1, k))), 4, c)
-		}
-		hp := cGreen
-		if p.HP <= 30 {
-			hp = cRed
-		}
-		bar(4, float64(p.HP)/100, hp)
-		heat := cYellow
-		if p.Overheat {
-			heat = cRed
-		}
-		bar(9, p.Heat/100, heat)
-		rage := cPurple
-		k := float64(p.Fury) / 100
+		a := math.Mod(p.Aim, 2*math.Pi)
+		v.lit(p.X, p.Y+2, 46, rgb{0.5, 0.41, 0.28}.mul(n), false, 0)
+		v.lit(p.X, p.Y+2, 175, rgb{0.95, 0.86, 0.68}.mul(n), true, 10+a)
 		if p.RageT > 0 {
-			k = float64(p.RageT) / 300
+			v.lit(p.X, p.Y, 70, rgb{1.5, 0.15, 0.1}.mul(n), false, 0)
 		}
-		if (p.RageT > 0 || p.Fury >= 100) && g.frame/8%2 == 0 {
-			rage = cWhite
-		}
-		bar(14, k, rage)
-		put(dst, v.sp.bauble, x+1, 21)
-		text(dst, fmt.Sprint(p.Grenades), x+11, 21, cYellow)
-		text(dst, fmt.Sprintf("%4d", p.Kills), x+36, 21, cRed)
 	}
-	x := 388.0
-	if w.Phase == sim.Day {
-		if t := w.SleighTicks(); t >= 0 {
-			text(dst, fmt.Sprintf("REKI %d S", t/60+1), x, 4, cGreen)
-		} else {
-			text(dst, "RAKENNA!", x, 4, cGreen)
-		}
-		text(dst, fmt.Sprintf("YÖHÖN %d S", max(0, w.T/60)), x, 13, cYellow)
-	} else {
-		text(dst, fmt.Sprintf("YÖ %d", w.NightNo), x, 4, cCyan)
-		text(dst, fmt.Sprintf("LAUMAA %d", w.ToSpawn+len(w.Zombies)), x, 13, cPurple)
-	}
-	text(dst, fmt.Sprintf("TAPOT %d", w.Kills), x, 22, cRed)
-}
-
-func (g *game) logo(dst *ebiten.Image, y float64) {
-	const k = 5.0
-	s := "TAPPOJOULU"
-	x := screenW/2 - float64(textW(s))*k/2
-	textScaled(dst, s, x+2, y+2, k, cBlood2)
-	textScaled(dst, s, x, y, k, hex(0xd02c38))
-	// snow on top of the letters: the same text again, only its first rows
-	clip := dst.SubImage(dst.Bounds()).(*ebiten.Image)
-	b := clip.Bounds()
-	b.Max.Y = int(y + 2*k)
-	textScaled(dst.SubImage(b).(*ebiten.Image), s, x, y, k, cWhite)
-}
-
-func (g *game) drawLobby(dst *ebiten.Image) {
-	v := &g.v
-	dst.Fill(hex(0x06070c))
-	for _, f := range v.flakes {
-		v.rect(dst, math.Floor(f.x), math.Floor(f.y), 1, 1, hex(0x9098b0))
-	}
-	g.logo(dst, 12)
-	textMid(dst, "PÄIVÄLLÄ KAIVA JA RAKENNA PUKIN TUOMISTA. YÖLLÄ KRAMPUKSET TULEVAT.", screenW/2, 58, cWhite)
-	textMid(dst, "OMAT LUODIT SATTUVAT KAVERIIN. KUOLLUT PUKKI OHJAA LAUMAA.", screenW/2, 69, cWhite)
-	for i := range sim.MaxPlayers {
-		x, y := float64(12+i*77), 84.0
-		if i >= len(g.devs) {
-			v.frameRect(dst, x, y, 72, 44, cDark)
-			if i > len(g.devs) || g.frame/30%2 == 0 {
-				textMid(dst, "PAINA", x+36, y+14, cGrey)
-				textMid(dst, "TULTA", x+36, y+24, cGrey)
+	burning := 0
+	for _, z := range w.Zombies {
+		if z.Burn > 0 {
+			if burning++; burning < 16 {
+				v.lit(z.X, z.Y, 44, rgb{1.1, 0.5, 0.15}.mul(n*flick(z.Cell)), false, 0)
 			}
-			continue
 		}
-		v.frameRect(dst, x, y, 72, 44, suits[i])
-		walk := g.frame / 12 % 2
-		put(dst, v.sp.drawSanta(i, walk, false, 0.12+0.5*float64(i%3)/2, rgb{}), x+29, y+4)
-		textMid(dst, sim.Names[i], x+36, y+22, suits[i])
-		textMid(dst, g.devs[i].name(), x+36, y+33, cWhite)
-	}
-	if len(g.devs) > 0 && g.frame/30%2 == 0 {
-		textMid(dst, "VALMIS-NAPPI ALOITTAA PELIN", screenW/2, 135, cYellow)
-	}
-	g.drawHelp(dst, 150)
-	s := "ESC LOPETA   F11 KOKO RUUTU"
-	if g.best != (best{}) {
-		s = fmt.Sprintf("ENNÄTYS: %d YÖTÄ, %d TAPPOA   ", g.best.Nights, g.best.Kills) + s
-	}
-	textMid(dst, s, screenW/2, 258, cGreen)
-}
-
-func (g *game) drawHelp(dst *ebiten.Image, y float64) {
-	rows := [][6]string{
-		{"", "OHJAIN", "WASD", "+HIIRI", "NUOLET", "IJKL"},
-		{"LIIKU/TÄHTÄÄ", "TATIT", "WASD", "HIIRI", "NUOLET", "IJKL"},
-		{"TULI", "A/RT/RB", "VÄLI", "VASEN", "OIK.CTRL/N0", "B"},
-		{"KAIVA/OTA/ASETA", "X/LT/LB", "E", "OIKEA", "OIK.SHIFT/N1", "H"},
-		{"JOULUPALLO", "B", "Q", "Q", "ENTER/N2", "G"},
-		{"RAIVO", "Y", "R", "R", "ASKELPAL./N3", "T"},
-		{"VALMIS", "START", "TAB", "TAB", "DEL/N-ENTER", "6"},
-		{"HAAMU: TULI = LAUMA LIPULLE, KAIVA = HYÖKKÄÄ, JOULUPALLO = VAIHDA LAUMA"},
-	}
-	cols := [6]float64{12, 118, 186, 238, 296, 400}
-	for i, r := range rows {
-		for k, s := range r {
-			c := cLight
-			if i == 0 {
-				c = cYellow
-			} else if k == 0 {
-				c = cCyan
-			}
-			if i == len(rows)-1 {
-				c = cPurple
-			}
-			text(dst, s, cols[k], y+float64(i)*12, c)
+		if z.Type == sim.Boss {
+			v.lit(z.X, z.Y+4, 80, rgb{1.2, 0.18, 0.08}.mul(n), false, 0)
 		}
 	}
-}
-
-func (g *game) drawOver(dst *ebiten.Image) {
-	v, w := &g.v, g.w
-	h := float64(100 + 12*len(w.Players))
-	v.rect(dst, 70, 50, 340, h, fade(cBlack, 0.9))
-	v.frameRect(dst, 70, 50, 340, h, cRed)
-	textScaled(dst, "PUKIT KAATUIVAT!", screenW/2-95, 60, 2, cRed)
-	textMid(dst, fmt.Sprintf("SELVITYT YÖT: %d    TAPOT: %d", w.Survived, w.Kills), screenW/2, 82, cWhite)
-	if g.record {
-		textMid(dst, "UUSI ENNÄTYS!", screenW/2, 93, cYellow)
-	}
-	cols := [5]float64{84, 160, 212, 272, 340}
-	for k, s := range [5]string{"PUKKI", "TAPOT", "KUOLEMAT", "OMIIN", "HAAMUNA"} {
-		text(dst, s, cols[k], 108, cCyan)
-	}
-	for i, p := range w.Players {
-		y := 121 + float64(i)*12
-		text(dst, sim.Names[i], cols[0], y, suits[i])
-		for k, n := range [4]int{p.Kills, p.Deaths, p.FF, p.Claws} {
-			text(dst, fmt.Sprint(n), cols[k+1], y, cWhite)
+	for c, t := range w.Map {
+		if t == sim.Tree {
+			x, y := sim.XY(c)
+			v.lit(x, y+5, 34, [3]rgb{{0.7, 0.5, 0.25}, {0.65, 0.3, 0.2}, {0.35, 0.45, 0.6}}[c%3].mul(0.62*n*flick(c)), false, 0)
 		}
 	}
-	if g.overT > 150 {
-		textMid(dst, "PAINA TULTA", screenW/2, 50+h-13, cYellow)
+	for _, c := range w.Spawners[:w.NSpawners] {
+		x, y := sim.XY(c)
+		v.lit(x, y, 48, rgb{1, 0.08, 0.06}.mul(n*flick(c)), false, 0)
 	}
 }

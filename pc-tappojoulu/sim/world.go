@@ -23,6 +23,7 @@ const (
 	Water
 	Spawn
 	Rubble
+	Ice
 	Solid  uint8 = 16
 	Rock   uint8 = 16
 	Tree   uint8 = 17
@@ -47,6 +48,7 @@ const (
 	KWood uint8 = iota
 	KSpike
 	KParcel
+	KWeapon // KWeapon + weapon-1: turns into a pickup when it lands
 )
 
 var KindTile = [3]uint8{Wood, Spike, Parcel}
@@ -56,6 +58,7 @@ const (
 	PickNone uint8 = iota
 	PickBaubles
 	PickCane
+	PickWeapon // PickWeapon + weapon-1
 )
 
 // Bundle is a loose delivery lying on (or falling to) the ground.
@@ -64,10 +67,15 @@ type Bundle struct {
 	N    int
 	X, Y float64
 	Z    float64 // height while parachuting
+	Fuse int     // ticks to the bang, 0 = not lit
+
+	vx, vy  float64
+	fly, by int
 }
 
 type Sleigh struct {
 	On    bool
+	Evil  bool
 	X, Y  float64
 	Dir   float64
 	drops []Bundle // sorted along the flight path
@@ -109,6 +117,16 @@ const (
 	EvThud
 	EvFlag
 	EvOver
+	EvFlame
+	EvIgnite
+	EvLit
+	EvImpale
+	EvFall
+	EvRocket
+	EvFirework
+	EvBoss
+	EvSlam
+	EvWeapon
 )
 
 // Event tells the front end about something worth drawing or hearing.
@@ -118,6 +136,7 @@ type Event struct {
 	X2, Y2 float64
 	Who    int
 	N      int
+	DX, DY float64 // direction of the blow, for the blood
 }
 
 type World struct {
@@ -126,6 +145,7 @@ type World struct {
 	Pick    [NC]uint8
 	Occ     [NC]*Zombie
 	pbox    [NC]int
+	Fire    [NC]int // ticks of flame left
 	Flow    Field
 	flowAge int
 	dirty   bool
@@ -134,6 +154,7 @@ type World struct {
 	Zombies  []*Zombie
 	Bundles  []*Bundle
 	Grenades []*Grenade
+	Rockets  []*Rocket
 	booms    []boom
 	Sleigh   Sleigh
 
@@ -153,7 +174,14 @@ type World struct {
 	Msg       string
 	MsgT      int
 	Events    []Event
-	rng       *rand.Rand
+
+	WindX, WindY float64
+	raids, raidT int
+	bosses       int
+	careful      bool // solve routes for someone with a sense of self-preservation
+	killMsg      string
+	hitX, hitY   float64
+	rng          *rand.Rand
 }
 
 func C(x, y int) int { return y*W + x }
@@ -166,8 +194,15 @@ func At(x, y float64) int {
 func clamp(v, a, b int) int { return max(a, min(b, v)) }
 
 func (w *World) ev(k EvKind, x, y float64, who, n int) {
-	w.Events = append(w.Events, Event{Kind: k, X: x, Y: y, Who: who, N: n})
+	w.Events = append(w.Events, Event{Kind: k, X: x, Y: y, Who: who, N: n, DX: w.hitX, DY: w.hitY})
 }
+
+// aimAt remembers which way the next wound sprays.
+func (w *World) aimAt(x, y float64) {
+	l := math.Hypot(x, y) + 1e-9
+	w.hitX, w.hitY = x/l, y/l
+}
+
 func (w *World) say(s string, ticks int) { w.Msg, w.MsgT = s, ticks }
 
 const (
@@ -227,7 +262,10 @@ func (w *World) gen() {
 	for range 4 {
 		w.walk(Water, 8+w.rng.IntN(10))
 	}
-	for range 45 {
+	for range 6 {
+		w.walk(Ice, 14+w.rng.IntN(16))
+	}
+	for range 55 {
 		w.walk(Tree, 1)
 	}
 	for range 4 {
@@ -297,13 +335,14 @@ func (w *World) startNight() {
 		p.Ready = false
 		p.Flag = -1
 	}
-	w.say("YÖ TULEE - KRAMPUKSET TULEVAT!", 2*TPS)
+	w.planNight()
 	w.ev(EvNight, 0, 0, 0, w.NightNo)
 }
 
 func (w *World) startDay() {
 	w.Phase = Day
 	w.Survived++
+	w.WindX, w.WindY = 0, 0
 	w.T = digTime + buildDay
 	w.sleighAt = buildDay
 	w.setSpawners()
@@ -352,14 +391,21 @@ func (w *World) launchSleigh() {
 				}
 				used[c] = true
 				x, y := XY(c)
-				s.drops = append(s.drops, Bundle{Kind: kind, N: count, X: x, Y: y, Z: y - s.Y})
+				b := Bundle{Kind: kind, N: count, X: x, Y: y, Z: y - s.Y, by: -1}
+				if kind == KParcel && w.NightNo >= 3 && w.rng.IntN(6) == 0 {
+					b.Fuse = int(b.Z/0.6) + 90 // the elves are getting careless
+				}
+				s.drops = append(s.drops, b)
 				break
 			}
 		}
 	}
 	add(KWood, 4, 3+n)
 	add(KSpike, 3, 1+(n+1)/2)
-	add(KParcel, 1, 2+n/2)
+	add(KParcel, 1, 3+n/2+min(4, w.NightNo/2))
+	for range 1 + n/2 {
+		add(KWeapon+uint8(w.rng.IntN(3)), 1, 1)
+	}
 	w.Sleigh = s
 	w.say("PUKIN REKI! KERÄÄ PAKETIT JA RAKENNA TAPPOKÄYTÄVÄ", 4*TPS)
 	w.ev(EvSleigh, s.X, s.Y, 0, 0)
@@ -384,8 +430,8 @@ func (w *World) updateSleigh() {
 			s.On = false
 		}
 	}
-	for _, b := range w.Bundles {
-		if b.Z > 0 {
+	for _, b := range append([]*Bundle(nil), w.Bundles...) {
+		if b.Z > 0 && b.fly == 0 {
 			b.Z = max(0, b.Z-0.6)
 			if b.Z == 0 {
 				w.settle(b)
@@ -402,6 +448,10 @@ func (w *World) settle(b *Bundle) {
 		return w.Map[c] < Solid && w.Map[c] != Spawn && w.Map[c] != Water && (o == nil || o == b)
 	})
 	b.X, b.Y = XY(c)
+	if b.Kind >= KWeapon {
+		w.removeBundle(b)
+		w.Pick[c] = PickWeapon + b.Kind - KWeapon
+	}
 }
 
 func (w *World) openNear(c int, ok func(int) bool) int {
@@ -450,7 +500,7 @@ func (w *World) damage(c, dmg, by int) {
 
 func (w *World) destroy(c, by int) {
 	t := w.Map[c]
-	w.Map[c], w.HP[c] = Rubble, 0
+	w.Map[c], w.HP[c], w.Fire[c] = Rubble, 0, 0
 	w.dirty = true
 	x, y := XY(c)
 	w.ev(EvBreak, x, y, by, int(t))
@@ -471,10 +521,23 @@ func (w *World) explode(b boom) {
 			}
 			c := C(x, y)
 			if z := w.Occ[c]; z != nil {
+				ox, oy := z.X-x0+0.1, z.Y-y0
+				w.aimAt(ox, oy)
 				w.hurtZombie(z, 10, b.by, true)
+				w.shove(z, ox, oy, 2)
+				if !z.Dead && w.rng.IntN(2) == 0 {
+					w.burnZ(z, b.by)
+				}
+			}
+			if t := w.Map[c]; t < Solid && w.rng.IntN(5) == 0 || flammable(t) && w.rng.IntN(3) == 0 {
+				w.ignite(c, b.by)
 			}
 			if w.Map[c] == Spike {
 				w.Map[c], w.HP[c] = Pit, 0
+				w.dirty = true
+			}
+			if w.Map[c] == Ice {
+				w.Map[c] = Water
 				w.dirty = true
 			}
 			if o := w.bundleAt(c); o != nil && o.Kind == KParcel {
@@ -486,8 +549,15 @@ func (w *World) explode(b boom) {
 	}
 	reach := (float64(b.r) + 0.7) * Cell
 	for _, p := range w.Players {
-		if !p.Dead && math.Hypot(p.X-x0, p.Y-y0) < reach {
-			w.hurtPlayer(p, 25, b.by, -1)
+		dx, dy := p.X-x0, p.Y-y0
+		if d := math.Hypot(dx, dy); !p.Dead && d < reach*1.5 {
+			p.push(dx/(d+1)*3.2, dy/(d+1)*3.2) // thrown clear, or into the spikes
+			p.pushedBy = b.by
+			if d < reach {
+				w.aimAt(dx, dy)
+				w.hurtPlayer(p, 25, b.by, -1)
+				w.lightCarried(p)
+			}
 		}
 	}
 }
@@ -553,6 +623,9 @@ func (w *World) Update(in []Input) {
 		w.updatePlayer(p, inp)
 	}
 	w.updateSleigh()
+	w.updateBundles()
+	w.updateRockets()
+	w.updateFire()
 	w.updateBooms()
 	w.updateFlow()
 	w.updateZombies()
@@ -578,8 +651,9 @@ func (w *World) Update(in []Input) {
 		}
 	case Night:
 		w.updateSpawning()
+		w.updateNight()
 		w.updateSquads()
-		if w.ToSpawn == 0 && len(w.Zombies) == 0 && w.Alive() > 0 {
+		if w.ToSpawn == 0 && w.bosses == 0 && len(w.Zombies) == 0 && w.Alive() > 0 {
 			w.startDay()
 		}
 	}

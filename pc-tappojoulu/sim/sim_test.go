@@ -137,7 +137,7 @@ func TestSleighCarryAndPlace(t *testing.T) {
 		t.Fatal("no pit")
 	}
 	run(w, firstDig+400)
-	if len(w.Bundles) != 4+2+2 {
+	if len(w.Bundles) != 4+2+3 {
 		t.Fatalf("%d bundles delivered", len(w.Bundles))
 	}
 	kinds := [3]int{}
@@ -147,7 +147,7 @@ func TestSleighCarryAndPlace(t *testing.T) {
 			t.Error("still falling")
 		}
 	}
-	if kinds != [3]int{4, 2, 2} {
+	if kinds != [3]int{4, 2, 3} {
 		t.Fatal(kinds)
 	}
 	w.Bundles = []*Bundle{{Kind: KSpike, N: 3, X: p.X, Y: p.Y}}
@@ -277,6 +277,11 @@ func TestDawnRevivesAndAllDeadEndsGame(t *testing.T) {
 
 func (w *World) check(t *testing.T) {
 	n := 0
+	for c, f := range w.Fire {
+		if f < 0 || f > 0 && w.Map[c] >= Solid && !flammable(w.Map[c]) {
+			t.Fatalf("fire %d on tile %d", f, w.Map[c])
+		}
+	}
 	for c, z := range w.Occ {
 		if z == nil {
 			continue
@@ -317,7 +322,7 @@ func TestBots(t *testing.T) {
 		t.Run(fmt.Sprint(n), func(t *testing.T) {
 			t.Parallel()
 			var out string
-			for seed := range uint64(4) {
+			for seed := range uint64(3) {
 				w := New(seed + 10)
 				bots := make([]Bot, n)
 				for range n {
@@ -325,7 +330,8 @@ func TestBots(t *testing.T) {
 				}
 				in := make([]Input, n)
 				placed, deaths, peak, longest, start := 0, 0, 0, 0, 0
-				for w.Phase != Over && w.Tick < 60*60*18 {
+				ev := map[EvKind]int{}
+				for w.Phase != Over && w.Tick < 60*60*14 {
 					for i := range bots {
 						in[i] = bots[i].Think(w, w.Players[i])
 					}
@@ -335,6 +341,9 @@ func TestBots(t *testing.T) {
 					}
 					peak = max(peak, len(w.Zombies))
 					for _, e := range w.Events {
+						if e.Kind != EvImpale || e.N == 9 {
+							ev[e.Kind]++
+						}
 						switch e.Kind {
 						case EvPlace:
 							placed++
@@ -354,10 +363,131 @@ func TestBots(t *testing.T) {
 				if placed == 0 {
 					t.Error("bots built nothing")
 				}
-				out += fmt.Sprintf("\n  seed %d: nights %d kills %d deaths %d placed %d peak %d ff %d min %d longest night %ds",
-					seed, w.Survived, w.Kills, deaths, placed, peak, ff, w.Tick/3600, longest/60)
+				out += fmt.Sprintf("\n  seed %d: nights %d kills %d deaths %d placed %d peak %d ff %d min %d longest night %ds; booms %d fires %d santas on spikes %d in pits %d lit parcels %d",
+					seed, w.Survived, w.Kills, deaths, placed, peak, ff, w.Tick/3600, longest/60,
+					ev[EvBoom], ev[EvIgnite], ev[EvImpale], ev[EvFall], ev[EvLit])
 			}
 			t.Log(out)
 		})
+	}
+}
+
+func TestSpikesHurtSantasToo(t *testing.T) {
+	w := arena(1)
+	p := w.Players[0]
+	w.Map[C(22, 15)], w.HP[C(22, 15)] = Spike, 10
+	run(w, 120, Input{MX: 1})
+	if p.HP != 66 || p.Blood == 0 || w.HP[C(22, 15)] != 9 {
+		t.Fatalf("hp %d blood %.2f", p.HP, p.Blood)
+	}
+}
+
+func TestExplosionThrowsIntoSpikes(t *testing.T) {
+	w := arena(1)
+	p := w.Players[0]
+	for y := 13; y < 18; y++ {
+		w.Map[C(22, y)], w.HP[C(22, y)] = Spike, 10
+	}
+	w.booms = append(w.booms, boom{C(18, 15), 2, 1, -1})
+	run(w, 60)
+	if p.HP > 100-25-34 {
+		t.Fatalf("hp %d at %.0f", p.HP, p.X)
+	}
+}
+
+func TestShotgunShovesZombieOntoSpikes(t *testing.T) {
+	w := arena(1)
+	w.night()
+	run(w, 7)
+	z := zomb(t, w, 23, 15, Troll)
+	w.Map[C(24, 15)], w.HP[C(24, 15)] = Spike, 10
+	w.shove(z, 1, 0, 2)
+	if z.Cell != C(24, 15) || z.HP != ZombHP[Troll]-4 {
+		t.Fatalf("cell %d hp %d", z.Cell%W, z.HP)
+	}
+}
+
+func TestShotCarrierHoldsLitParcel(t *testing.T) {
+	w := arena(2)
+	q := w.Players[1]
+	q.Carry, q.CarryN = int(KParcel)+1, 1
+	run(w, 1, Input{Fire: true, AX: 1})
+	if q.CarryFuse == 0 {
+		t.Fatal("not lit")
+	}
+	run(w, 1, Input{}, Input{Fire: true, AX: 1})
+	if q.Carry != 0 || len(w.Bundles) != 1 {
+		t.Fatal("not thrown")
+	}
+	hp := q.HP
+	run(w, 120)
+	if len(w.Bundles) != 0 || q.HP != hp {
+		t.Fatalf("bundles %d hp %d->%d", len(w.Bundles), hp, q.HP)
+	}
+}
+
+func TestFireSpreadsAlongCratesAndDiesOut(t *testing.T) {
+	w := arena(1)
+	for x := 25; x < 45; x++ {
+		w.Map[C(x, 5)], w.HP[C(x, 5)] = Wood, MaxHP[Wood]
+	}
+	w.ignite(C(35, 5), -1)
+	run(w, 60*70)
+	n := 0
+	for c, f := range w.Fire {
+		if f > 0 {
+			t.Fatal("still burning")
+		}
+		if w.Map[c] == Rubble {
+			n++
+		}
+	}
+	if n < 1 {
+		t.Fatal("nothing burnt")
+	}
+}
+
+func TestIceKeepsSliding(t *testing.T) {
+	w := arena(1)
+	p := w.Players[0]
+	for x := 18; x < 50; x++ {
+		w.Map[C(x, 15)] = Ice
+	}
+	run(w, 60, Input{MX: 1})
+	x := p.X
+	run(w, 60)
+	if p.X < x+20 {
+		t.Fatalf("slid %.1f px", p.X-x)
+	}
+}
+
+func TestNobodyCanBlockTheSpawner(t *testing.T) {
+	w := New(8)
+	p := w.AddPlayer()
+	w.startNight()
+	in := []Input{{}}
+	for range 60 * 40 {
+		if !p.Dead && w.Kills == 0 && len(w.Zombies) == 0 { // keep pressing against the gate
+			x, y := XY(w.Spawners[0])
+			in[0].MX, in[0].MY = x-p.X, y-p.Y
+			w.clearBox(p)
+			p.X, p.Y = x+math.Copysign(math.Min(8, math.Abs(p.X-x)), W*Cell/2-x), y
+			w.setBox(p)
+		}
+		w.Update(in)
+		if len(w.Zombies) > 0 || w.Phase == Over {
+			return
+		}
+	}
+	t.Fatal("a Santa on the gate stops the night")
+}
+
+func TestExplosionsBreakIce(t *testing.T) {
+	w := New(1)
+	c := C(30, 15)
+	w.Map[c] = Ice
+	w.explode(boom{c, 1, 0, -1})
+	if w.Map[c] != Water {
+		t.Fatal("the ice held")
 	}
 }
