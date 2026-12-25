@@ -63,6 +63,7 @@ type session struct {
 	contests                  []*contest
 	deaths, booms, spiked, ff float64
 	toll                      [3]float64
+	nightT                    float64
 	bodyT, deadT              float64 // player ticks at night: all, spent dead
 	dayT, idleT               float64
 	crit                      [NCrit]float64
@@ -161,6 +162,7 @@ func play(r sim.Rules, gr group, seed uint64) *session {
 				c.states = append(c.states, look(w))
 			}
 			s.bodyT += float64(gr.n)
+			s.nightT++
 			if w.Tick%20 == 0 {
 				c.close = c.close || shaved(w)
 				for _, p := range w.Players {
@@ -225,6 +227,7 @@ type report struct {
 	minutes        [sim.MaxPlayers + 1][]float64
 	teams          [nTeams][]float64
 	idle, dead     float64
+	night, share   float64 // seconds per night, and nights' share of the session
 	toll           [3]float64
 	felled         float64
 	booms, spiked  float64 // per minute
@@ -250,6 +253,55 @@ func stderr(xs []float64) float64 {
 	return math.Sqrt(v) / math.Max(1, float64(len(xs)))
 }
 
+// playAll plays every group in worlds first, first+1, ... on all cores.
+func playAll(r sim.Rules, gs []group, seeds func(group int) int, first uint64) [][]*session {
+	res := make([][]*session, len(gs))
+	var wg sync.WaitGroup
+	sem := make(chan bool, runtime.GOMAXPROCS(0))
+	for i, g := range gs {
+		res[i] = make([]*session, seeds(i))
+		for j := range res[i] {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				sem <- true
+				res[i][j] = play(r, g, first+uint64(j))
+				<-sem
+			}()
+		}
+	}
+	wg.Wait()
+	return res
+}
+
+// judge fills in the paper's criteria, seen through the evaluator m.
+func (s *session) judge(m *model) {
+	var u, d, l, k []float64
+	ps, pn := 0.0, 0
+	for _, c := range s.contests {
+		c.lead = c.lead[:0]
+		for _, x := range c.states {
+			e := 2*m.win(x) - 1
+			if !c.won {
+				e = -e
+			}
+			c.lead = append(c.lead, e)
+		}
+		if len(c.lead) == 0 {
+			continue
+		}
+		u, d = append(u, uncertainty(c.lead)), append(d, drama(c.lead))
+		l, k = append(l, leadChange(c.lead)), append(k, killerMoves(c.lead))
+		a, n := permanence(c.lead)
+		ps, pn = ps+a, pn+n
+	}
+	s.crit = [NCrit]float64{Duration: duration(float64(s.ticks), pref), Uncertainty: mean(u), Drama: mean(d),
+		LeadChange: mean(l), KillerMoves: mean(k), Permanence: ps / math.Max(1, float64(pn))}
+	if s.over {
+		s.crit[Completion] = 1
+	}
+}
+
 func evaluate(name string, r sim.Rules, seeds, metaSeeds int, first uint64) *report {
 	var gs []group
 	for _, n := range []int{3, 4, 5, 6} { // what the game is for
@@ -270,26 +322,12 @@ func evaluate(name string, r sim.Rules, seeds, metaSeeds int, first uint64) *rep
 			gs = append(gs, group{skill: sim.Veteran, n: n, team: t})
 		}
 	}
-	res := make([][]*session, len(gs))
-	var wg sync.WaitGroup
-	sem := make(chan bool, runtime.NumCPU())
-	for i, g := range gs {
-		k := seeds
-		if i >= main {
-			k = metaSeeds
+	res := playAll(r, gs, func(i int) int {
+		if i < main {
+			return seeds
 		}
-		res[i] = make([]*session, k)
-		for j := range k {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				sem <- true
-				res[i][j] = play(r, g, first+uint64(j))
-				<-sem
-			}()
-		}
-	}
-	wg.Wait()
+		return metaSeeds
+	}, first)
 
 	rep := &report{name: name}
 	var cs []*contest
@@ -303,23 +341,8 @@ func evaluate(name string, r sim.Rules, seeds, metaSeeds int, first uint64) *rep
 	won, all := map[int]float64{}, map[int]float64{}
 	diedWon, died := 0.0, 0.0
 	for _, s := range rep.per {
-		var u, d, l, k []float64
-		ps, pn := 0.0, 0
+		s.judge(m)
 		for _, c := range s.contests {
-			for _, x := range c.states {
-				e := 2*m.win(x) - 1
-				if !c.won {
-					e = -e
-				}
-				c.lead = append(c.lead, e)
-			}
-			if len(c.lead) == 0 {
-				continue
-			}
-			u, d = append(u, uncertainty(c.lead)), append(d, drama(c.lead))
-			l, k = append(l, leadChange(c.lead)), append(k, killerMoves(c.lead))
-			a, n := permanence(c.lead)
-			ps, pn = ps+a, pn+n
 			all[c.no]++
 			if c.won {
 				won[c.no]++
@@ -333,11 +356,6 @@ func evaluate(name string, r sim.Rules, seeds, metaSeeds int, first uint64) *rep
 				}
 			}
 			rep.contests++
-		}
-		s.crit = [NCrit]float64{Duration: duration(float64(s.ticks), pref), Uncertainty: mean(u), Drama: mean(d),
-			LeadChange: mean(l), KillerMoves: mean(k), Permanence: ps / math.Max(1, float64(pn))}
-		if s.over {
-			s.crit[Completion] = 1
 		}
 		for i := range rep.crit {
 			rep.crit[i] += s.crit[i] / float64(len(rep.per))
@@ -357,6 +375,8 @@ func evaluate(name string, r sim.Rules, seeds, metaSeeds int, first uint64) *rep
 			rep.felled += 1 / float64(len(rep.per))
 		}
 		rep.booms += s.booms / mins
+		rep.night += s.nightT / 60 / math.Max(1, float64(len(s.contests))) / float64(len(rep.per))
+		rep.share += s.nightT / float64(s.ticks) / float64(len(rep.per))
 		rep.spiked += s.spiked / mins
 		rep.ff += s.ff / mins
 		rep.deaths += s.deaths / mins
@@ -442,6 +462,7 @@ func (r *report) print(base *report) {
 	for t, x := range r.teams {
 		fmt.Printf("%s %.1f (se %.1f)  ", teamName[t], mean(x), stderr(x))
 	}
+	fmt.Printf("\n  a night takes %.0f s, nights are %.0f%% of the time", r.night, r.share*100)
 	fmt.Printf("\n  day idle %.0f%%  night spent dead %.0f%%  won after a death %.0f%%", r.idle*100, r.dead*100, r.doomed*100)
 	fmt.Printf("\n  per player minute: deaths %.2f  booms %.2f  santas on spikes %.2f  friendly damage %.1f", r.deaths, r.booms, r.spiked, r.ff)
 	fmt.Printf("\n  damage to santas: horde %.0f%%  each other %.0f%%  fire and spikes %.0f%%   games lost with the tree %.0f%%", r.toll[0]*100, r.toll[1]*100, r.toll[2]*100, r.felled*100)
@@ -475,10 +496,15 @@ func main() {
 	set := flag.String("set", "", "variants to compare with the base, e.g. \"DawnHeal=20;DawnHeal=60 Dig=5\"; \"default\" is one too")
 	skip := flag.Bool("skip", false, "do not play the base rules")
 	from := flag.String("from", "default", "base rules: default or baseline")
+	gens := flag.Int("evolve", 0, "tune the numbers of the base rules for this many generations of -n worlds")
 	flag.Parse()
 	base := sim.Default
 	if *from == "baseline" {
 		base = sim.Baseline
+	}
+	if *gens > 0 {
+		evolve(parse(base, *set), *gens, *seeds, *first)
+		return
 	}
 	t := time.Now()
 	var b *report

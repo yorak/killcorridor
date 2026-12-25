@@ -249,7 +249,8 @@ func (g *game) drawLobby(dst *ebiten.Image) {
 		if i >= len(g.devs) {
 			fill(dst, x, y, 284, 220, cPanel, 0.72)
 			if i > len(g.devs) || g.frame/30%2 == 0 {
-				gx.write(dst, "PAINA TULTA", x+142, y+86, 42, center, cGrey, 1)
+				gx.write(dst, "PAINA TULTA", x+142, y+70, 42, center, cGrey, 1)
+				gx.write(dst, "OHJAIN: R2 TAI X / A", x+142, y+116, 26, center, cGrey, 1)
 			}
 			continue
 		}
@@ -297,7 +298,7 @@ func (g *game) drawHelp(dst *ebiten.Image, y float64) {
 			if i == len(rows)-1 {
 				c = cPurple
 			}
-			g.v.g.write(dst, s, cols[k], y+float64(i)*39, 34, left, c, 1)
+			g.v.g.write(dst, s, cols[k], y+float64(i)*37.5, 34, left, c, 1)
 		}
 	}
 }

@@ -21,24 +21,43 @@ theme, monsters and songs, on a larger map, with lit and very bloody graphics.
 
 ## Controls
 
-Press fire on a device to join. Any joined player's ready button starts the game. New players can
-also join mid-game.
+Made for PS3 and Xbox pads. Press R2 or the bottom face button to join, Start to begin. New players
+can also join mid-game.
 
-| | Gamepad | WASD | WASD + mouse | Arrows | IJKL |
-|---|---|---|---|---|---|
-| Move | Left stick, d-pad | WASD | WASD | Arrows | IJKL |
-| Aim | Right stick, or where you walk | Where you walk | Mouse | Where you walk | Where you walk |
-| Fire | A, RT, RB | Space | Left button | Right Ctrl, Num 0 | B |
-| Dig, pick up, place | X, LT, LB | E | Right button | Right Shift, Num 1 | H |
-| Bauble grenade | B | Q | Q | Enter, Num 2 | G |
-| Rage | Y | R | R | Backspace, Num 3 | T |
-| Ready | Start | Tab | Tab | Delete, Num Enter | 6 |
+| | Pad (PS / Xbox) | WASD + mouse | Arrows / numpad | IJKL |
+|---|---|---|---|---|
+| Move, aim | Sticks | WASD, mouse | Arrows | IJKL |
+| Primary weapon | R2 / RT | Space, left button | Right Ctrl, 0 | B |
+| Next primary: rifle, shotgun, flamethrower, rockets | R1 / RB | 1, wheel | Insert, 8 | O |
+| Secondary: shovel or baubles | L2 / LT | X, right button. Bauble: Q | Home, 7. Bauble: Enter, 2 | Y. Bauble: G |
+| Next secondary | L1 / LB | | | |
+| Pick up, place, dig | □ / X | E | Right Shift, 1 | H |
+| Dash | ✕ / A | Shift | End, 4 | N |
+| Shove | ○ / B | F | Page Down, 5 | M |
+| Kneel (hold) | △ / Y | C | Page Up, 6 | U |
+| Ho ho ho | L3 | R | Backspace, 3 | T |
+| Wipe your face | R3 | V | 9 | 7 |
+| Ready | Start | Tab | Delete, Enter | 6 |
 
-Both WASD columns are one player. Holding fire locks the aim when you aim by walking. Esc, P or
-the pad's Back button pauses. F10 returns to the title screen. Three players on one keyboard may
-hit its key rollover limit, so prefer pads.
+Without a second stick or a mouse you aim where you walk, and holding fire locks the aim. Esc, P or
+Select/Back pauses. F10 returns to the title screen. A pad unknown to the game is read as a PS3 one.
+
+**Moves**
+
+| Move | Good for | Catch |
+|---|---|---|
+| Shovel | Knocks a monster back a cell, digs by day | Also hits friends |
+| Dash | Leaps over pits and spikes, puts out flames | You may land in the next one |
+| Shove | Sends monsters onto spikes, kicks lit parcels away | Friends fly as well |
+| Kneel | No spread, deeper penetration, cooler rifle | You cannot move |
+| Boost | Walk at a crate while a friend kneels beside you: you climb it and shoot over everything | Monsters climb after you in a couple of seconds, and crates break |
+| Ho ho ho | Monsters nearby leave the tree and come for you. With full anger it is also the rage | They come for you |
+| Wipe | Blood in your eyes spoils your aim | Takes half a second |
 
 ## How to play
+
+Keep the big Christmas tree in the middle standing. The horde wants it more than it wants you, and
+comes along the route marked by day. The game ends when the tree falls or every Santa is dead.
 
 **Day.** Dig pits and clear rocks and trees. Then Santa's sleigh flies over and drops bundles. Pick
 one up, carry it and place it piece by piece. When everyone is ready, the sleigh comes at once;

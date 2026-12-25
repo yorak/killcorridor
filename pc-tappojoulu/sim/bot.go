@@ -467,7 +467,16 @@ func (b *Bot) fight(w *World, p *Player, in *Input) {
 		if k > 0 && !w.free(p.X+mx*3, p.Y+my*3) {
 			continue
 		}
-		if v := b.value(w, p, p.X+mx*9, p.Y+my*9, t) + b.rng.Float64()*0.02; v > best {
+		v := b.value(w, p, p.X+mx*9, p.Y+my*9, t) + b.rng.Float64()*0.02
+		if here := At(p.X, p.Y); w.Map[here] != Spike { // the stakes are plain to see
+			for d := 5.0; d <= 20; d += 5 {
+				if w.Map[At(p.X+mx*d, p.Y+my*d)] == Spike {
+					v -= b.Policy.Hazard * 1.5
+					break
+				}
+			}
+		}
+		if v > best {
 			best = v
 			in.MX, in.MY = mx, my
 		}
@@ -497,7 +506,7 @@ func (b *Bot) fight(w *World, p *Player, in *Input) {
 				continue
 			}
 			along := ((q.X-p.X)*ax + (q.Y-p.Y)*ay) / ad
-			if along > 0 && along < 160 && math.Hypot(q.X-p.X-ax/ad*along, q.Y-p.Y-ay/ad*along) < 8 {
+			if along > 0 && along < gunRange && math.Hypot(q.X-p.X-ax/ad*along, q.Y-p.Y-ay/ad*along) < 9+along*(0.06+b.AimErr*0.6) {
 				return
 			}
 		}
