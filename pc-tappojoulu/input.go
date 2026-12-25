@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
@@ -10,22 +11,31 @@ import (
 )
 
 type keyset struct {
-	name                                string
-	up, down, left, right               []ebiten.Key
-	fire, use, grenade, rage, readyKeys []ebiten.Key
+	name                     string
+	up, down, left, right    []ebiten.Key
+	fire, alt, use, grenade  []ebiten.Key
+	next, dash, shove, kneel []ebiten.Key
+	ho, wipe, readyKeys      []ebiten.Key
 }
 
 type ks = []ebiten.Key
 
 var keysets = [3]keyset{
-	{"WASD", ks{ebiten.KeyW}, ks{ebiten.KeyS}, ks{ebiten.KeyA}, ks{ebiten.KeyD},
-		ks{ebiten.KeySpace}, ks{ebiten.KeyE}, ks{ebiten.KeyQ}, ks{ebiten.KeyR}, ks{ebiten.KeyTab}},
-	{"NUOLET", ks{ebiten.KeyArrowUp}, ks{ebiten.KeyArrowDown}, ks{ebiten.KeyArrowLeft}, ks{ebiten.KeyArrowRight},
-		ks{ebiten.KeyControlRight, ebiten.KeyNumpad0}, ks{ebiten.KeyShiftRight, ebiten.KeyNumpad1},
-		ks{ebiten.KeyEnter, ebiten.KeyNumpad2}, ks{ebiten.KeyBackspace, ebiten.KeyNumpad3},
-		ks{ebiten.KeyDelete, ebiten.KeyNumpadEnter}},
-	{"IJKL", ks{ebiten.KeyI}, ks{ebiten.KeyK}, ks{ebiten.KeyJ}, ks{ebiten.KeyL},
-		ks{ebiten.KeyB}, ks{ebiten.KeyH}, ks{ebiten.KeyG}, ks{ebiten.KeyT}, ks{ebiten.KeyDigit6}},
+	{name: "WASD", up: ks{ebiten.KeyW}, down: ks{ebiten.KeyS}, left: ks{ebiten.KeyA}, right: ks{ebiten.KeyD},
+		fire: ks{ebiten.KeySpace}, alt: ks{ebiten.KeyX}, use: ks{ebiten.KeyE}, grenade: ks{ebiten.KeyQ},
+		next: ks{ebiten.KeyDigit1}, dash: ks{ebiten.KeyShiftLeft}, shove: ks{ebiten.KeyF}, kneel: ks{ebiten.KeyC},
+		ho: ks{ebiten.KeyR}, wipe: ks{ebiten.KeyV}, readyKeys: ks{ebiten.KeyTab}},
+	{name: "NUOLET", up: ks{ebiten.KeyArrowUp}, down: ks{ebiten.KeyArrowDown}, left: ks{ebiten.KeyArrowLeft}, right: ks{ebiten.KeyArrowRight},
+		fire: ks{ebiten.KeyControlRight, ebiten.KeyNumpad0}, alt: ks{ebiten.KeyHome, ebiten.KeyNumpad7},
+		use: ks{ebiten.KeyShiftRight, ebiten.KeyNumpad1}, grenade: ks{ebiten.KeyEnter, ebiten.KeyNumpad2},
+		next: ks{ebiten.KeyInsert, ebiten.KeyNumpad8}, dash: ks{ebiten.KeyEnd, ebiten.KeyNumpad4},
+		shove: ks{ebiten.KeyPageDown, ebiten.KeyNumpad5}, kneel: ks{ebiten.KeyPageUp, ebiten.KeyNumpad6},
+		ho: ks{ebiten.KeyBackspace, ebiten.KeyNumpad3}, wipe: ks{ebiten.KeyNumpad9},
+		readyKeys: ks{ebiten.KeyDelete, ebiten.KeyNumpadEnter}},
+	{name: "IJKL", up: ks{ebiten.KeyI}, down: ks{ebiten.KeyK}, left: ks{ebiten.KeyJ}, right: ks{ebiten.KeyL},
+		fire: ks{ebiten.KeyB}, alt: ks{ebiten.KeyY}, use: ks{ebiten.KeyH}, grenade: ks{ebiten.KeyG},
+		next: ks{ebiten.KeyO}, dash: ks{ebiten.KeyN}, shove: ks{ebiten.KeyM}, kneel: ks{ebiten.KeyU},
+		ho: ks{ebiten.KeyT}, wipe: ks{ebiten.KeyDigit7}, readyKeys: ks{ebiten.KeyDigit6}},
 }
 
 func down(k []ebiten.Key) bool {
@@ -83,7 +93,8 @@ func (d *device) read() (in sim.Input) {
 		in.MX = b(down(k.right)) - b(down(k.left))
 		in.MY = b(down(k.down)) - b(down(k.up))
 		in.Fire, in.Use, in.Grenade = down(k.fire), down(k.use), down(k.grenade)
-		in.Rage, in.Ready = down(k.rage), down(k.readyKeys)
+		in.Alt, in.Next, in.Dash, in.Shove = down(k.alt), down(k.next), down(k.dash), down(k.shove)
+		in.Kneel, in.Ho, in.Wipe, in.Ready = down(k.kneel), down(k.ho), down(k.wipe), down(k.readyKeys)
 		in.Assist = 0.2
 		if d.keys == 0 {
 			lmb := ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
@@ -94,7 +105,9 @@ func (d *device) read() (in sim.Input) {
 				d.mouse = false
 			}
 			in.Fire = in.Fire || lmb
-			in.Use = in.Use || rmb
+			in.Alt = in.Alt || rmb
+			_, wheel := ebiten.Wheel()
+			in.Next = in.Next || wheel != 0
 			if d.mouse {
 				x, y := ebiten.CursorPosition()
 				in.Pointer, in.PX, in.PY = true, float64(x)/4, float64(y-hudH)/4
@@ -112,14 +125,15 @@ func (d *device) read() (in sim.Input) {
 		in.MY = ax(ebiten.StandardGamepadAxisLeftStickVertical) + b(bt(ebiten.StandardGamepadButtonLeftBottom)) - b(bt(ebiten.StandardGamepadButtonLeftTop))
 		in.AX = ax(ebiten.StandardGamepadAxisRightStickHorizontal)
 		in.AY = ax(ebiten.StandardGamepadAxisRightStickVertical)
-		in.Fire = bt(ebiten.StandardGamepadButtonRightBottom) || bt(ebiten.StandardGamepadButtonFrontBottomRight) || bt(ebiten.StandardGamepadButtonFrontTopRight)
-		in.Use = bt(ebiten.StandardGamepadButtonRightLeft) || bt(ebiten.StandardGamepadButtonFrontBottomLeft) || bt(ebiten.StandardGamepadButtonFrontTopLeft)
-		in.Grenade = bt(ebiten.StandardGamepadButtonRightRight)
-		in.Rage = bt(ebiten.StandardGamepadButtonRightTop)
+		in.Fire, in.Alt = bt(ebiten.StandardGamepadButtonFrontBottomRight), bt(ebiten.StandardGamepadButtonFrontBottomLeft)
+		in.Next, in.Next2 = bt(ebiten.StandardGamepadButtonFrontTopRight), bt(ebiten.StandardGamepadButtonFrontTopLeft)
+		in.Dash, in.Shove = bt(ebiten.StandardGamepadButtonRightBottom), bt(ebiten.StandardGamepadButtonRightRight)
+		in.Use, in.Kneel = bt(ebiten.StandardGamepadButtonRightLeft), bt(ebiten.StandardGamepadButtonRightTop)
+		in.Ho, in.Wipe = bt(ebiten.StandardGamepadButtonLeftStick), bt(ebiten.StandardGamepadButtonRightStick)
 		in.Ready = bt(ebiten.StandardGamepadButtonCenterRight)
 		return
 	}
-	// Unknown pad: first two axes, buttons in order.
+	// A pad without a known mapping: assume a PS3 one as Linux numbers it.
 	ax := func(a int) float64 {
 		if a < ebiten.GamepadAxisCount(id) {
 			return dead(ebiten.GamepadAxisValue(id, a))
@@ -128,9 +142,24 @@ func (d *device) read() (in sim.Input) {
 	}
 	bt := func(a ebiten.GamepadButton) bool { return ebiten.IsGamepadButtonPressed(id, a) }
 	in.MX, in.MY = ax(0), ax(1)
-	in.Fire, in.Use, in.Grenade, in.Rage = bt(0), bt(1), bt(2), bt(3)
-	in.Ready = bt(7) || bt(9)
+	if ebiten.GamepadAxisCount(id) >= 6 {
+		in.AX, in.AY = ax(3), ax(4)
+	} else {
+		in.AX, in.AY = ax(2), ax(3)
+	}
+	in.Dash, in.Shove, in.Kneel, in.Use = bt(0), bt(1), bt(2), bt(3)
+	in.Next2, in.Next, in.Alt, in.Fire = bt(4), bt(5), bt(6), bt(7)
+	in.Ready, in.Ho, in.Wipe = bt(9), bt(11), bt(12)
 	return
+}
+
+// rumble shakes the pad in the player's hands.
+func (d *device) rumble(ms int, strong, weak float64) {
+	if d.bot || d.lost || d.keys >= 0 {
+		return
+	}
+	ebiten.VibrateGamepad(d.pad, &ebiten.VibrateGamepadOptions{
+		Duration: time.Duration(ms) * time.Millisecond, StrongMagnitude: strong, WeakMagnitude: weak})
 }
 
 // pollDevices finds keyboards and pads nobody plays with yet and returns those pressing fire.
@@ -141,7 +170,8 @@ func (g *game) pollDevices() (joining []*device) {
 		}
 	}
 	try := func(d *device) {
-		f := d.read().Fire
+		in := d.read()
+		f := in.Fire || in.Dash && d.keys < 0 // the big button joins too
 		if f && !d.held {
 			joining = append(joining, d)
 		}

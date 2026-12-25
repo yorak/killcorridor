@@ -1,9 +1,6 @@
 package sim
 
-import (
-	"container/heap"
-	"math"
-)
+import "math"
 
 const (
 	Krampus = iota
@@ -31,6 +28,7 @@ type Zombie struct {
 	X, Y   float64 // drawn position, glides between cells
 	fx, fy float64
 	t, tt  int // ticks left of the current step, and its length
+	climb  int // progress up a crate somebody stands on
 	Left   bool
 	Frame  int
 	Dir    float64 // where it is heading
@@ -57,59 +55,78 @@ func (w *World) enter(c int) int32 {
 	if t == Border {
 		return inf
 	}
+	if t == Yule {
+		return 1
+	}
+	if w.careful && w.Phase == Night && t >= Solid {
+		return 400
+	}
+	if t == Parcel {
+		return int32(w.Rules.GiftCost)
+	}
+	if t == Wood {
+		return int32(w.Rules.CrateCost)
+	}
 	if t >= Solid {
 		return 4 + int32(w.HP[c])/6
 	}
 	if w.careful && (t == Spike || w.Fire[c] > 0) {
 		return 60
 	}
+	if t == Pit || t == Spike {
+		return int32(w.Rules.PitCost)
+	}
 	return floorCo[t]
 }
 
-type node struct {
-	d int32
-	c int
-}
-type nodes []node
-
-func (h nodes) Len() int           { return len(h) }
-func (h nodes) Less(i, j int) bool { return h[i].d < h[j].d }
-func (h nodes) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
-func (h *nodes) Push(x any)        { *h = append(*h, x.(node)) }
-func (h *nodes) Pop() any {
-	o := *h
-	x := o[len(o)-1]
-	*h = o[:len(o)-1]
-	return x
-}
+// buckets is Dial's queue for solve: slot d%len holds the cells at distance d. No step may cost
+// len(buckets) or more.
+type buckets [512][]int16
 
 func (w *World) solve(f *Field, goals []int) {
 	for i := range f {
 		f[i] = inf
 	}
-	h := make(nodes, 0, 256)
+	var cost [NC]int32 // of stepping into a cell; 0 for never
+	for c, t := range w.Map {
+		if w.passable(t) {
+			cost[c] = w.enter(c)
+		}
+	}
+	q := &w.queue
+	n := 0
 	for _, g := range goals {
 		f[g] = 0
-		h = append(h, node{0, g})
+		q[0] = append(q[0], int16(g))
+		n++
 	}
-	for len(h) > 0 {
-		n := heap.Pop(&h).(node)
-		if n.d > f[n.c] {
-			continue
-		}
-		d := n.d + w.enter(n.c)
-		for _, o := range nb4 {
-			c := n.c + o
-			if c < 0 || c >= NC || w.Map[c] == Border {
+	for at := int32(0); n > 0; at++ {
+		slot := &q[at%int32(len(q))]
+		for i := 0; i < len(*slot); i++ {
+			c := int((*slot)[i])
+			n--
+			if f[c] != at {
+				continue // found a shorter way meanwhile
+			}
+			e := cost[c]
+			if e == 0 || e >= inf {
 				continue
 			}
-			if d < f[c] {
-				f[c] = d
-				heap.Push(&h, node{d, c})
+			for _, o := range nb4 {
+				if c := c + o; c >= 0 && c < NC && cost[c] > 0 && at+e < f[c] {
+					f[c] = at + e
+					j := (at + e) % int32(len(q))
+					q[j] = append(q[j], int16(c))
+					n++
+				}
 			}
 		}
+		*slot = (*slot)[:0]
 	}
 }
+
+// passable tells whether a route may go through t, digging or chewing if need be.
+func (w *World) passable(t uint8) bool { return t != Border && (t != Yule || w.toTree) }
 
 func (w *World) updateFlow() {
 	w.flowAge++
@@ -125,17 +142,27 @@ func (w *World) updateFlow() {
 		}
 	}
 	w.solve(&w.Flow, goals)
+	to := &w.Flow
+	if w.TreeHP > 0 {
+		to = &w.TreeFlow
+		w.toTree = true
+		w.solve(to, YuleCells[:])
+		defer func() { w.toTree = false }()
+	}
 	for _, p := range w.Players {
 		if p.Dead && p.Flag >= 0 {
+			old := w.toTree
+			w.toTree = false
 			w.solve(&p.field, []int{p.Flag})
+			w.toTree = old
 		}
 	}
 	w.Route = w.Route[:0]
 	if w.Phase == Day {
 		seen := map[int]bool{}
 		for _, s := range w.Spawners[:w.NSpawners] {
-			for _, c := range w.Trace(&w.Flow, s) {
-				if seen[c] {
+			for _, c := range w.Trace(to, s) {
+				if seen[c] || w.Map[c] == Yule {
 					break
 				}
 				seen[c] = true
@@ -165,7 +192,7 @@ func (w *World) downhill(f *Field, c, k int) int {
 	best, bd := -1, inf
 	for i := range 4 {
 		n := c + nb4[(i+k)&3]
-		if n < 0 || n >= NC || w.Map[n] == Border || f[n] >= inf {
+		if n < 0 || n >= NC || !w.passable(w.Map[n]) || f[n] >= inf {
 			continue
 		}
 		if d := f[n] + w.enter(n); d < bd {
@@ -203,7 +230,10 @@ func (w *World) updateSpawning() {
 	if w.spawnT--; w.spawnT > 0 {
 		return
 	}
-	iv := float64(max(12, 44-4*w.NightNo)+w.rng.IntN(16)) * 1.2 / w.crowd()
+	iv := float64(max(12, 44-4*w.NightNo)+w.rng.IntN(16)) * w.Rules.SpawnGap / w.crowd()
+	if w.ToSpawn*3 <= w.wave {
+		iv *= 1 - w.Rules.Rush
+	}
 	late := max(0, w.NightNo-8) // the C64 curve flattens here; keep turning the screw
 	w.spawnT = max(2, int(iv*math.Pow(0.88, float64(late))))
 	if len(w.Zombies) >= 40+25*(len(w.Players)-1)+5*late {
@@ -218,7 +248,8 @@ func (w *World) SpawnZombie(c, typ int) *Zombie {
 		return nil
 	}
 	x, y := XY(c)
-	z := &Zombie{Type: typ, HP: ZombHP[typ], MaxHP: ZombHP[typ], lastBy: -1, burnBy: -1, Cell: c, X: x, Y: y, fx: x, fy: y, t: 12, tt: 12, Owner: -1, Left: c%W > W/2}
+	hp := int(float64(ZombHP[typ])*(1+w.Rules.Tough*float64(max(0, w.NightNo-1))) + 0.5)
+	z := &Zombie{Type: typ, HP: hp, MaxHP: hp, lastBy: -1, burnBy: -1, Cell: c, X: x, Y: y, fx: x, fy: y, t: 12, tt: 12, Owner: -1, Left: c%W > W/2}
 	w.Occ[c] = z
 	w.Zombies = append(w.Zombies, z)
 	if typ != Boss {
@@ -240,6 +271,7 @@ func (w *World) updateZombies() {
 		}
 		if z.Burn > 0 {
 			if z.Burn--; z.Burn%45 == 0 {
+				w.cause = ByFire
 				w.hurtZombie(z, 1, z.burnBy, false)
 			}
 			if z.Burn%30 == 0 && w.rng.IntN(7) == 0 { // a running torch
@@ -291,7 +323,7 @@ func (z *Zombie) wait(n int) {
 }
 
 func (w *World) stepZombie(z *Zombie) {
-	step := zStep[z.Type]
+	step := int(float64(zStep[z.Type])/w.Rules.Pace + 0.5)
 	if z.Type == Boss {
 		step = w.stepBoss(z)
 	}
@@ -307,6 +339,12 @@ func (w *World) stepZombie(z *Zombie) {
 			continue
 		}
 		for _, p := range w.Players {
+			if !p.Dead && p.touches(c) && p.Up && z.climb < climbTime && z.Type != Boss {
+				z.climb += 20 // climbing on each other
+				z.Bite = 16
+				z.wait(20)
+				return
+			}
 			if !p.Dead && p.touches(c) {
 				if p.X < z.X-1 {
 					z.Left = true
@@ -323,7 +361,7 @@ func (w *World) stepZombie(z *Zombie) {
 				if p.safe == 0 {
 					p.safe = 14
 					w.aimAt(p.X-z.X, p.Y-z.Y)
-					w.hurtPlayer(p, zDmg[z.Type], -1, z.Owner)
+					w.hurtPlayer(p, int(float64(zDmg[z.Type])*w.Rules.Bite+0.5), -1, z.Owner)
 					if z.Burn > 0 {
 						w.burnP(p)
 					}
@@ -337,18 +375,27 @@ func (w *World) stepZombie(z *Zombie) {
 			}
 		}
 	}
-	f := &w.Flow
+	home := &w.Flow
+	if w.TreeHP > 0 && z.Type != Elf && z.Type != Boss && !w.lured(z) { // elves and the boss hunt Santas
+		home = &w.TreeFlow
+	}
+	f := home
 	if z.Owner >= 0 && !z.done {
 		if p := w.Players[z.Owner]; p.Flag >= 0 {
 			f = &p.field
 			if f[z.Cell] <= 2 {
 				z.done = true
-				f = &w.Flow
+				f = home
 			}
 		}
 	}
 	k := w.rng.IntN(4)
+	if w.Rules.Herd > 0 && w.rng.Float64() < w.Rules.Herd {
+		k = 0 // as in Trace
+	}
+	w.toTree = f == &w.TreeFlow
 	n := w.downhill(f, z.Cell, k)
+	w.toTree = false
 	if n < 0 { // nobody left to eat: mill around
 		n = z.Cell + nb4[k]
 		if w.Map[n] >= Solid || w.Occ[n] != nil || w.rng.IntN(3) > 0 {
@@ -358,6 +405,7 @@ func (w *World) stepZombie(z *Zombie) {
 	}
 	if o := w.Occ[n]; z.Type == Boss && o != nil && o.Type != Boss {
 		w.aimAt(float64(n%W-z.Cell%W), float64(n/W-z.Cell/W))
+		w.cause = ByOwn
 		w.hurtZombie(o, 99, -1, true) // tramples its own
 	}
 	if w.Occ[n] != nil || w.pbox[n] > 0 {
@@ -371,7 +419,7 @@ func (w *World) stepZombie(z *Zombie) {
 			}
 		}
 		if alt < 0 {
-			if o := w.Occ[n]; o != nil && f != &w.Flow && f[z.Cell] <= 6 {
+			if o := w.Occ[n]; o != nil && f != home && f[z.Cell] <= 6 {
 				z.done = true // the crowd at the flag is as close as it gets
 			}
 			z.wait(step/2 + w.rng.IntN(4))
@@ -397,17 +445,28 @@ func (w *World) stepZombie(z *Zombie) {
 		z.wait(26)
 		return
 	}
+	z.climb = 0
 	z.fx, z.fy = XY(z.Cell)
 	w.Occ[z.Cell] = nil
 	z.Cell = n
 	w.Occ[n] = z
-	if t := w.Map[n]; t == Pit || t == Water || t == Spike {
+	if t := w.Map[n]; t == Pit || t == Spike {
+		step = int(float64(step) * w.Rules.PitHold)
+	} else if t == Water {
 		step *= 2
 	}
 	z.t, z.tt = step, step
 	if w.Map[n] == Spike {
 		w.impale(z)
 	}
+}
+
+// trapped is the damage a bullet or a blast does to z: down in a pit there is nowhere to go.
+func (w *World) trapped(z *Zombie, dmg int) int {
+	if t := w.Map[z.Cell]; t == Pit || t == Spike {
+		return int(float64(dmg)*w.Rules.PitWound + 0.5)
+	}
+	return dmg
 }
 
 func (w *World) hurtZombie(z *Zombie, dmg, by int, big bool) {
@@ -430,6 +489,7 @@ func (w *World) hurtZombie(z *Zombie, dmg, by int, big bool) {
 	z.Dead = true
 	w.Occ[z.Cell] = nil
 	w.Kills++
+	w.KillsBy[w.cause]++
 	n := z.Type
 	if big {
 		n += 10

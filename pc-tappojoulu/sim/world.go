@@ -30,10 +30,11 @@ const (
 	Wood   uint8 = 18
 	Parcel uint8 = 19
 	Border uint8 = 20
+	Yule   uint8 = 21 // the Christmas tree in the middle, 2x2
 )
 
 // MaxHP of each tile; spikes count uses.
-var MaxHP = [21]int{Spike: 10, Rock: 120, Tree: 60, Wood: 60, Parcel: 20, Border: 9999}
+var MaxHP = [22]int{Spike: 10, Rock: 120, Tree: 60, Wood: 60, Parcel: 20, Border: 9999}
 
 type Phase int
 
@@ -116,6 +117,7 @@ const (
 	EvDawn
 	EvThud
 	EvFlag
+	EvTree // the Christmas tree takes N damage
 	EvOver
 	EvFlame
 	EvIgnite
@@ -127,6 +129,13 @@ const (
 	EvBoss
 	EvSlam
 	EvWeapon
+	EvSwap // N 0: primary, 1: secondary
+	EvDash
+	EvShove
+	EvSwing
+	EvHo // N picks the line
+	EvWipe
+	EvHop // onto a crate, off the shoulders of N
 )
 
 // Event tells the front end about something worth drawing or hearing.
@@ -139,16 +148,48 @@ type Event struct {
 	DX, DY float64 // direction of the blow, for the blood
 }
 
+// Toll is what has hurt the Santas: the horde, each other, or fire and spikes.
+const (
+	TollHorde = iota
+	TollSantas
+	TollGround
+)
+
+// Causes of a monster's death.
+const (
+	ByRifle = iota
+	BySpecial
+	ByBlast
+	BySpikes
+	ByFire
+	ByHand // the shovel
+	ByOwn  // trampled by the boss
+	NCauses
+)
+
 type World struct {
-	Map     [NC]uint8
-	HP      [NC]int
-	Pick    [NC]uint8
-	Occ     [NC]*Zombie
-	pbox    [NC]int
-	Fire    [NC]int // ticks of flame left
-	Flow    Field
-	flowAge int
-	dirty   bool
+	KillsBy         [NCauses]int
+	cause           int // of the damage being done
+	Rules           Rules
+	Toll            [3]int
+	Mood            float64 // the director's factor on the size of a wave
+	TreeHP, TreeMax int
+	TreeHurt        int // ticks to show it
+	Map             [NC]uint8
+	HP              [NC]int
+	Pick            [NC]uint8
+	Occ             [NC]*Zombie
+	pbox            [NC]int
+	Fire            [NC]int // ticks of flame left
+	Flow            Field
+	TreeFlow        Field
+	flowAge         int
+	toTree          bool // solve routes for someone who wants to eat the tree
+	queue           buckets
+
+	wave      int  // size of tonight's wave
+	lastStood bool // the last stand has been used tonight
+	dirty     bool
 
 	Players  []*Player
 	Zombies  []*Zombie
@@ -205,22 +246,26 @@ func (w *World) aimAt(x, y float64) {
 
 func (w *World) say(s string, ticks int) { w.Msg, w.MsgT = s, ticks }
 
-const (
-	firstDig = 20 * TPS
-	digTime  = 15 * TPS
-	buildDay = 45 * TPS
-)
+const firstDig = 20 * TPS
 
 // New generates a world without players; call AddPlayer before the first Update.
-func New(seed uint64) *World {
-	w := &World{rng: rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))}
+func New(seed uint64) *World { return NewWith(seed, Default) }
+
+// NewWith is New with other rules.
+func NewWith(seed uint64, r Rules) *World {
+	w := &World{Mood: 1, Rules: r, rng: rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))}
 	w.gen()
+	if r.TreeHP > 0 {
+		for _, c := range YuleCells {
+			w.Map[c], w.HP[c], w.Pick[c] = Yule, 1, 0
+		}
+	}
 	w.Phase = Day
-	w.T = firstDig + buildDay
-	w.sleighAt = buildDay
+	w.sleighAt = int(r.Build * TPS)
+	w.T = firstDig + w.sleighAt
 	w.setSpawners()
 	w.dirty = true
-	w.say("PÄIVÄ: KAIVA KUOPPIA! PUKIN REKI TUO PIAN TARVIKKEITA", 5*TPS)
+	w.say("PÄIVÄ: SUOJELKAA JOULUKUUSTA! KAIVAKAA KUOPPIA MERKITYLLE REITILLE", 6*TPS)
 	return w
 }
 
@@ -321,31 +366,57 @@ func (w *World) Alive() (n int) {
 	return
 }
 
-func (w *World) crowd() float64 { return 0.55 + 0.45*float64(len(w.Players)) }
+func (w *World) crowd() float64 { return 1 - w.Rules.Crowd + w.Rules.Crowd*float64(len(w.Players)) }
 
 func (w *World) startNight() {
 	w.Phase = Night
 	w.NightNo++
 	w.setSpawners()
 	w.Route = nil
-	w.ToSpawn = int(math.Round(float64(8+6*w.NightNo) * w.crowd()))
+	w.ToSpawn = int(math.Round((w.Rules.WaveBase + w.Rules.WaveGrow*float64(w.NightNo)) * w.crowd() * w.Mood))
 	w.spawnT = 60
 	w.lastSpawn = 0
+	w.wave, w.lastStood = w.ToSpawn, false
 	for _, p := range w.Players {
 		p.Ready = false
 		p.Flag = -1
 	}
+	if w.Rules.DuskFuse > 0 {
+		for _, b := range w.Bundles {
+			if b.Kind == KParcel && b.Fuse == 0 {
+				w.light(b, 60+w.rng.IntN(150))
+			}
+		}
+	}
 	w.planNight()
 	w.ev(EvNight, 0, 0, 0, w.NightNo)
+}
+
+// judge compares the state of the team at dawn with a night that was just hard enough, half the
+// health gone, and corrects the next wave by it. This is what keeps three beginners and six
+// veterans equally busy.
+func (w *World) judge() {
+	left, n := 0.0, float64(len(w.Players))
+	for _, p := range w.Players {
+		if !p.Dead {
+			left += float64(p.HP) / 100 / n
+		}
+	}
+	if w.TreeMax > 0 {
+		left = min(left, float64(w.TreeHP)/float64(w.TreeMax))
+	}
+	w.Mood = clampf(w.Mood*(1+w.Rules.Director*2*(left-0.5)), 0.5, 4)
 }
 
 func (w *World) startDay() {
 	w.Phase = Day
 	w.Survived++
 	w.WindX, w.WindY = 0, 0
-	w.T = digTime + buildDay
-	w.sleighAt = buildDay
+	w.sleighAt = int(w.Rules.Build * TPS)
+	w.T = int(w.Rules.Dig*TPS) + w.sleighAt
 	w.setSpawners()
+	w.judge()
+	w.mendTree(w.Rules.TreeMend * float64(w.TreeMax))
 	back := false
 	for _, p := range w.Players {
 		p.Ready = false
@@ -355,13 +426,13 @@ func (w *World) startDay() {
 			w.revive(p)
 			back = true
 		} else {
-			p.HP = min(100, p.HP+40)
+			p.HP = min(100, p.HP+int(w.Rules.DawnHeal))
 		}
 	}
 	if back {
 		w.say("AAMU! KAATUNEET PUKIT PALAAVAT. KAIVA!", 3*TPS)
 	} else {
-		w.say("AAMU! +40HP +2 PALLOA. KAIVA!", 3*TPS)
+		w.say("AAMU! HAAVAT PARANEVAT, +2 PALLOA. KAIVA!", 3*TPS)
 	}
 	w.ev(EvDawn, 0, 0, 0, 0)
 }
@@ -400,9 +471,9 @@ func (w *World) launchSleigh() {
 			}
 		}
 	}
-	add(KWood, 4, 3+n)
-	add(KSpike, 3, 1+(n+1)/2)
-	add(KParcel, 1, 3+n/2+min(4, w.NightNo/2))
+	add(KWood, 4, int(w.Rules.Crates)+n)
+	add(KSpike, 3, int(w.Rules.Spikes)+(n+1)/2)
+	add(KParcel, 1, int(w.Rules.Parcels)+n/2+min(4, w.NightNo/2))
 	for range 1 + n/2 {
 		add(KWeapon+uint8(w.rng.IntN(3)), 1, 1)
 	}
@@ -492,11 +563,48 @@ func (w *World) damage(c, dmg, by int) {
 	if t < Solid || t == Border {
 		return
 	}
+	if t == Yule {
+		w.hurtTree(min(dmg, 15), by)
+		return
+	}
+	if t == Wood {
+		dmg = max(1, int(float64(dmg)/w.Rules.CrateTough+0.5))
+	}
 	w.HP[c] -= dmg
 	if t == Parcel || w.HP[c] <= 0 {
 		w.destroy(c, by)
 	}
 }
+
+// YuleCells is where the Christmas tree stands.
+var YuleCells = [4]int{C(W/2-1, H/2-1), C(W/2, H/2-1), C(W/2-1, H/2), C(W/2, H/2)}
+
+func (w *World) hurtTree(dmg, by int) {
+	if w.Phase == Over || w.TreeMax == 0 {
+		return
+	}
+	x, y := float64(W*Cell/2), float64(H*Cell/2)
+	w.TreeHP -= dmg
+	w.TreeHurt = 10
+	w.ev(EvTree, x, y, by, dmg)
+	if w.TreeHP > 0 {
+		return
+	}
+	w.TreeHP = 0
+	for _, c := range YuleCells {
+		w.Map[c], w.HP[c] = Rubble, 0
+		w.booms = append(w.booms, boom{c, 2, 6 + w.rng.IntN(20), by})
+	}
+	w.dirty = true
+	w.Phase = Over
+	w.Route = nil
+	if by >= 0 {
+		w.say("PUKKI "+Names[by]+" KAATOI JOULUKUUSEN!", 5*TPS)
+	}
+	w.ev(EvOver, 0, 0, by, 1)
+}
+
+func (w *World) mendTree(hp float64) { w.TreeHP = min(w.TreeMax, w.TreeHP+int(hp)) }
 
 func (w *World) destroy(c, by int) {
 	t := w.Map[c]
@@ -505,7 +613,7 @@ func (w *World) destroy(c, by int) {
 	x, y := XY(c)
 	w.ev(EvBreak, x, y, by, int(t))
 	if t == Parcel {
-		w.booms = append(w.booms, boom{c, 2, 7, by})
+		w.booms = append(w.booms, boom{c, int(w.Rules.MineReach), 7, by})
 	}
 }
 
@@ -523,7 +631,8 @@ func (w *World) explode(b boom) {
 			if z := w.Occ[c]; z != nil {
 				ox, oy := z.X-x0+0.1, z.Y-y0
 				w.aimAt(ox, oy)
-				w.hurtZombie(z, 10, b.by, true)
+				w.cause = ByBlast
+				w.hurtZombie(z, w.trapped(z, int(w.Rules.Blast)), b.by, true)
 				w.shove(z, ox, oy, 2)
 				if !z.Dead && w.rng.IntN(2) == 0 {
 					w.burnZ(z, b.by)
@@ -544,7 +653,11 @@ func (w *World) explode(b boom) {
 				w.removeBundle(o)
 				w.booms = append(w.booms, boom{c, 2, 7, b.by})
 			}
-			w.damage(c, 70, b.by)
+			if w.Map[c] == Wood {
+				w.damage(c, int(w.Rules.CrateBlast), b.by)
+			} else {
+				w.damage(c, 70, b.by)
+			}
 		}
 	}
 	reach := (float64(b.r) + 0.7) * Cell
@@ -621,6 +734,9 @@ func (w *World) Update(in []Input) {
 			inp = Input{}
 		}
 		w.updatePlayer(p, inp)
+	}
+	if w.TreeHurt > 0 {
+		w.TreeHurt--
 	}
 	w.updateSleigh()
 	w.updateBundles()

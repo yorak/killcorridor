@@ -68,6 +68,9 @@ func (g *game) Draw(screen *ebiten.Image) {
 		if p.CarryFuse > 0 && g.frame/5%2 == 0 {
 			gx.writeS(screen, "HEITÄ!", x, y-130, 40, center, cRed, 1)
 		}
+		if p.Face > 0.75 && p.WipeT == 0 && g.frame/20%2 == 0 {
+			gx.writeS(screen, "PYYHI NAAMA!", x, y-112, 28, center, cRed, 1)
+		}
 		if p.Ready && w.Phase == sim.Day {
 			gx.writeS(screen, "OK", x, y-104, 36, center, cGreen, 1)
 		}
@@ -79,6 +82,19 @@ func (g *game) Draw(screen *ebiten.Image) {
 			}
 			fill(screen, x-22, y+21, 44*math.Max(0, float64(p.HP))/100, 4, c, 0.95)
 		}
+	}
+	if w.TreeMax > 0 && w.Phase != sim.Over && (w.Phase == sim.Night || w.TreeHP < w.TreeMax) {
+		k := float64(w.TreeHP) / float64(w.TreeMax)
+		c := cGreen
+		if k < 0.35 {
+			c = cRed
+		}
+		if w.TreeHurt > 5 {
+			c = cWhite
+		}
+		x, y := float64(sim.W*sim.Cell*2), hudH+float64(sim.H*sim.Cell*2)+48
+		fill(screen, x-82, y, 164, 14, rgb{}, 0.7)
+		fill(screen, x-80, y+2, 160*k, 10, c, 1)
 	}
 	for _, z := range w.Zombies {
 		if z.Type == sim.Boss {
@@ -160,7 +176,7 @@ func (g *game) drawHUD(dst *ebiten.Image) {
 			gx.write(dst, fmt.Sprintf("LAUMA %d", len(w.Squad(i))), x+88, 58, 38, left, cWhite, 1)
 			continue
 		}
-		gx.icon(dst, "santa", 4*7+6, x+38, 100, 1.3, look{tint: c, blood: f32(p.Blood * 0.58)})
+		gx.icon(dst, "santa", 4*7+6, x+38, 100, 1.3, look{tint: c, blood: f32(math.Max(p.Blood*0.58, p.Face))})
 		bar := func(y, h, k, lag float64, c rgb) {
 			fill(dst, x+76, y, 170, h, rgb{}, 0.6)
 			fill(dst, x+76, y, 170*math.Max(0, math.Min(1, lag)), h, cWhite, 0.8)
@@ -186,11 +202,18 @@ func (g *game) drawHUD(dst *ebiten.Image) {
 			}
 			bar(38, 9, p.Heat/100, 0, heat)
 		} else {
-			gx.write(dst, fmt.Sprintf("%s %d", sim.WeaponNames[p.Weapon], p.Ammo), x+76, 34, 22, left, cGold, 1)
+			gx.write(dst, fmt.Sprintf("%s %d", sim.WeaponNames[p.Weapon], p.Ammo[p.Weapon]), x+76, 34, 22, left, cGold, 1)
 		}
 		bar(58, 9, k, 0, rage)
-		gx.icon(dst, "bauble", 0, x+90, 106, 1.1, look{})
-		gx.write(dst, fmt.Sprint(p.Grenades), x+112, 72, 38, left, cGold, 1)
+		sel := func(k int) f32 {
+			if p.Second == k {
+				return 1
+			}
+			return 0.35
+		}
+		gx.icon(dst, "gun4", 14, x+90, 104, 0.62, look{alpha: sel(sim.Shovel)})
+		gx.icon(dst, "bauble", 0, x+122, 106, 1.1, look{alpha: sel(sim.Baubles)})
+		gx.write(dst, fmt.Sprint(p.Grenades), x+138, 72, 38, left, cGold, sel(sim.Baubles))
 		gx.icon(dst, "head0", 0, x+176, 106, 0.8, look{})
 		gx.write(dst, fmt.Sprint(p.Kills), x+246, 72, 38, right, cWhite, 1)
 	}
@@ -252,16 +275,17 @@ func (g *game) drawLobby(dst *ebiten.Image) {
 
 func (g *game) drawHelp(dst *ebiten.Image, y float64) {
 	rows := [][6]string{
-		{"", "OHJAIN", "WASD", "WASD+HIIRI", "NUOLET", "IJKL"},
-		{"LIIKU / TÄHTÄÄ", "TATIT", "WASD", "HIIRI", "NUOLET", "IJKL"},
-		{"TULI", "A / RT / RB", "VÄLI", "VASEN", "OIK.CTRL / N0", "B"},
-		{"KAIVA / OTA / ASETA", "X / LT / LB", "E", "OIKEA", "OIK.SHIFT / N1", "H"},
-		{"JOULUPALLO", "B", "Q", "Q", "ENTER / N2", "G"},
-		{"RAIVO", "Y", "R", "R", "ASKELPAL. / N3", "T"},
-		{"VALMIS", "START", "TAB", "TAB", "DEL / N-ENTER", "6"},
-		{"PAKETTI KÄSISSÄ + TULI = HEITÄ.   HAAMU: TULI = LAUMA LIPULLE, KAIVA = HYÖKKÄÄ, JOULUPALLO = VAIHDA LAUMA"},
+		{"", "OHJAIN (PS / XBOX)", "WASD (+ HIIRI)", "NUOLET / NUMEROT", "IJKL"},
+		{"LIIKU / TÄHTÄÄ", "TATIT", "WASD / HIIRI", "NUOLET", "IJKL"},
+		{"ASE   (VAIHDA)", "R2   (R1)", "VÄLI, VASEN   (1, RULLA)", "OIK.CTRL, 0   (INS, 8)", "B   (O)"},
+		{"LAPIO / PALLOT   (VAIHDA)", "L2   (L1)", "X, OIKEA;   PALLO Q", "HOME, 7;   PALLO ENTER, 2", "Y;   PALLO G"},
+		{"OTA / ASETA      SYÖKSY", "NELIÖ / X      RISTI / A", "E      SHIFT", "OIK.SHIFT, 1      END, 4", "H      N"},
+		{"TÖNÄISE      POLVISTU", "YMPYRÄ / B      KOLMIO / Y", "F      C", "PGDN, 5      PGUP, 6", "M      U"},
+		{"HO HO HO      PYYHI NAAMA", "L3      R3", "R      V", "ASKELPAL., 3      9", "T      7"},
+		{"VALMIS", "START", "TAB", "DEL, N-ENTER", "6"},
+		{"JOULUKUUSI EI SAA KAATUA. LAATIKKO KORJAA SITÄ. PIIKIT KUOPPAAN, LAATIKKO TAAKSE, PAKETTI JONON VIEREEN."},
 	}
-	cols := [6]float64{90, 500, 780, 990, 1270, 1640}
+	cols := [6]float64{80, 500, 900, 1260, 1640}
 	for i, r := range rows {
 		for k, s := range r {
 			c := cWhite
@@ -273,7 +297,7 @@ func (g *game) drawHelp(dst *ebiten.Image, y float64) {
 			if i == len(rows)-1 {
 				c = cPurple
 			}
-			g.v.g.write(dst, s, cols[k], y+float64(i)*41, 36, left, c, 1)
+			g.v.g.write(dst, s, cols[k], y+float64(i)*39, 34, left, c, 1)
 		}
 	}
 }
@@ -284,7 +308,11 @@ func (g *game) drawOver(dst *ebiten.Image) {
 	y0 := math.Max(hudH+6, (screenH+hudH-h)/2)
 	fill(dst, 260, y0, 1400, h, cPanel, 0.9)
 	fill(dst, 260, y0, 1400, 6, cRed, 1)
-	gx.print(dst, gx.logo, "PUKIT KAATUIVAT", screenW/2, y0+18, 150, center, rgb{0.8, 0.03, 0.06}, 1)
+	title := "PUKIT KAATUIVAT"
+	if w.TreeMax > 0 && w.TreeHP == 0 {
+		title = "JOULUKUUSI KAATUI"
+	}
+	gx.print(dst, gx.logo, title, screenW/2, y0+18, 150, center, rgb{0.8, 0.03, 0.06}, 1)
 	gx.write(dst, fmt.Sprintf("SELVITYT YÖT: %d     TAPOT: %d", w.Survived, w.Kills), screenW/2, y0+196, 58, center, cWhite, 1)
 	if g.record {
 		gx.write(dst, "UUSI ENNÄTYS!", screenW/2, y0+258, 48, center, cGold, 1)

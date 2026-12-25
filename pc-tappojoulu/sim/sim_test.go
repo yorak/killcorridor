@@ -9,6 +9,7 @@ import (
 // field makes an empty snowfield with n Santas standing in a row at (20+4i, 15).
 func arena(n int) *World {
 	w := New(1)
+	w.Rules.TreeHP = 0
 	for c := range NC {
 		if w.Map[c] != Border {
 			w.Map[c], w.HP[c], w.Pick[c] = Snow, 0, 0
@@ -46,7 +47,7 @@ func zomb(t *testing.T, w *World, x, y, typ int) *Zombie {
 func TestFriendlyFireKillsAndTurnsIntoGhost(t *testing.T) {
 	w := arena(3)
 	w.night()
-	run(w, 60*4, Input{Fire: true, AX: 1})
+	run(w, 60*12, Input{Fire: true, AX: 1})
 	if w.Players[0].FF == 0 || !w.Players[1].Dead {
 		t.Fatalf("friend survived: ff=%d hp=%d", w.Players[0].FF, w.Players[1].HP)
 	}
@@ -90,8 +91,12 @@ func TestGhostReroutesOnlyItsSquad(t *testing.T) {
 		}
 	}
 	// Released at the flag, they come for the living.
-	run(w, 60*25, Input{}, Input{})
-	if w.Players[0].HP == 100 {
+	hurt := false
+	for range 60 * 25 {
+		run(w, 1, Input{}, Input{})
+		hurt = hurt || w.Players[0].HP < 100
+	}
+	if !hurt {
 		t.Error("squad never attacked after the flag")
 	}
 }
@@ -113,14 +118,14 @@ func TestShootingDestroysPlacedBlocks(t *testing.T) {
 	w := arena(1)
 	c := C(24, 15)
 	w.Map[c], w.HP[c] = Wood, MaxHP[Wood]
-	run(w, 60, Input{Fire: true, AX: 1})
+	run(w, 240, Input{Fire: true, AX: 1})
 	if w.Map[c] != Rubble {
 		t.Fatal("crate survived")
 	}
 	c = C(30, 15)
 	w.Map[c], w.HP[c] = Parcel, MaxHP[Parcel]
-	w.Map[c+1], w.HP[c+1] = Wood, MaxHP[Wood]
-	run(w, 60, Input{})
+	w.Map[c+1], w.HP[c+1] = Wood, 10
+	run(w, 240, Input{})
 	run(w, 5, Input{Fire: true, AX: 1})
 	run(w, 20, Input{})
 	if w.Map[c] != Rubble || w.Map[c+1] != Rubble {
@@ -137,7 +142,7 @@ func TestSleighCarryAndPlace(t *testing.T) {
 		t.Fatal("no pit")
 	}
 	run(w, firstDig+400)
-	if len(w.Bundles) != 4+2+3 {
+	if len(w.Bundles) != 4+4+4 {
 		t.Fatalf("%d bundles delivered", len(w.Bundles))
 	}
 	kinds := [3]int{}
@@ -147,7 +152,7 @@ func TestSleighCarryAndPlace(t *testing.T) {
 			t.Error("still falling")
 		}
 	}
-	if kinds != [3]int{4, 2, 3} {
+	if kinds != [3]int{4, 4, 4} {
 		t.Fatal(kinds)
 	}
 	w.Bundles = []*Bundle{{Kind: KSpike, N: 3, X: p.X, Y: p.Y}}
@@ -298,7 +303,7 @@ func (w *World) check(t *testing.T) {
 	for _, p := range w.Players {
 		if !p.Dead {
 			alive++
-			if w.Map[At(p.X, p.Y)] >= Solid {
+			if t0 := w.Map[At(p.X, p.Y)]; t0 >= Solid && !(p.Up && t0 == Wood) {
 				t.Fatal("Santa in a wall")
 			}
 		}
@@ -324,9 +329,10 @@ func TestBots(t *testing.T) {
 			var out string
 			for seed := range uint64(3) {
 				w := New(seed + 10)
-				bots := make([]Bot, n)
-				for range n {
+				bots := make([]*Bot, n)
+				for i := range n {
 					w.AddPlayer()
+					bots[i] = NewBot(Skills[(i+int(seed))%3], uint64(i))
 				}
 				in := make([]Input, n)
 				placed, deaths, peak, longest, start := 0, 0, 0, 0, 0
@@ -377,7 +383,7 @@ func TestSpikesHurtSantasToo(t *testing.T) {
 	p := w.Players[0]
 	w.Map[C(22, 15)], w.HP[C(22, 15)] = Spike, 10
 	run(w, 120, Input{MX: 1})
-	if p.HP != 66 || p.Blood == 0 || w.HP[C(22, 15)] != 9 {
+	if p.HP != 100-int(34*w.Rules.Mishap+0.5) || p.Blood == 0 || w.HP[C(22, 15)] != 9 {
 		t.Fatalf("hp %d blood %.2f", p.HP, p.Blood)
 	}
 }
@@ -390,7 +396,7 @@ func TestExplosionThrowsIntoSpikes(t *testing.T) {
 	}
 	w.booms = append(w.booms, boom{C(18, 15), 2, 1, -1})
 	run(w, 60)
-	if p.HP > 100-25-34 {
+	if p.HP > 100-int(59*w.Rules.Mishap) {
 		t.Fatalf("hp %d at %.0f", p.HP, p.X)
 	}
 }
@@ -402,7 +408,7 @@ func TestShotgunShovesZombieOntoSpikes(t *testing.T) {
 	z := zomb(t, w, 23, 15, Troll)
 	w.Map[C(24, 15)], w.HP[C(24, 15)] = Spike, 10
 	w.shove(z, 1, 0, 2)
-	if z.Cell != C(24, 15) || z.HP != ZombHP[Troll]-4 {
+	if z.Cell != C(24, 15) || z.HP != ZombHP[Troll]-int(w.Rules.SpikeBite) {
 		t.Fatalf("cell %d hp %d", z.Cell%W, z.HP)
 	}
 }
@@ -489,5 +495,252 @@ func TestExplosionsBreakIce(t *testing.T) {
 	w.explode(boom{c, 1, 0, -1})
 	if w.Map[c] != Water {
 		t.Fatal("the ice held")
+	}
+}
+
+// tree is an arena with a Christmas tree of 100 in the middle.
+func tree(n int) *World {
+	w := arena(n)
+	for _, c := range YuleCells {
+		w.Map[c], w.HP[c] = Yule, 1
+	}
+	w.TreeHP, w.TreeMax = 100, 100
+	w.dirty = true
+	return w
+}
+
+func TestHordeEatsTheTreeAndThatIsTheEnd(t *testing.T) {
+	w := tree(1)
+	w.put(w.Players[0], 3, 3)
+	w.night()
+	zomb(t, w, 45, 15, Krampus)
+	run(w, 60*60)
+	if w.Phase != Over || w.TreeHP != 0 || w.Players[0].Dead {
+		t.Fatalf("phase %d tree %d", w.Phase, w.TreeHP)
+	}
+}
+
+func TestCrateMendsTheTree(t *testing.T) {
+	w := tree(1)
+	p := w.Players[0]
+	w.put(p, W/2-2, H/2)
+	p.Carry, p.CarryN = int(KWood)+1, 2
+	run(w, 2, Input{})
+	w.TreeHP = 20
+	run(w, 1, Input{Use: true, AX: 1})
+	if w.TreeHP != 20+int(w.Rules.TreeCrate) || p.CarryN != 1 || w.Map[YuleCells[2]] != Yule {
+		t.Fatalf("tree %d left %d", w.TreeHP, p.CarryN)
+	}
+}
+
+func TestHordeKeepsToTheMarkedRoute(t *testing.T) {
+	w := New(5)
+	w.AddPlayer()
+	run(w, 10)
+	on := map[int]bool{}
+	for _, c := range w.Route {
+		on[c] = true
+	}
+	if len(on) < 10 || !w.nextToTree(w.Route[len(w.Route)-1]) {
+		t.Fatalf("the route of %d cells does not lead to the tree", len(on))
+	}
+	w.Phase, w.NightNo, w.ToSpawn, w.spawnT = Night, 1, 1, 1<<30
+	z := w.SpawnZombie(w.Spawners[0], Krampus)
+	w.ToSpawn = 1
+	hit, all := 0, 0
+	for last := z.Cell; !z.Dead && !w.nextToTree(z.Cell) && all < 200; {
+		w.Update(nil)
+		if z.Cell != last {
+			last = z.Cell
+			all++
+			if on[last] {
+				hit++
+			}
+		}
+	}
+	if hit*2 < all {
+		t.Fatalf("%d of %d steps on the route", hit, all)
+	}
+}
+
+func (w *World) nextToTree(c int) bool {
+	for _, o := range nb4 {
+		if w.Map[c+o] == Yule {
+			return true
+		}
+	}
+	return false
+}
+
+func TestPresentsAreIrresistible(t *testing.T) {
+	w := tree(1)
+	w.put(w.Players[0], 3, 3)
+	w.night()
+	c := C(38, 15)
+	w.Map[c], w.HP[c] = Parcel, MaxHP[Parcel]
+	w.dirty = true
+	w.Rules.Herd = 1
+	z := zomb(t, w, 45, 15, Krampus)
+	run(w, 60*8)
+	if w.Map[c] != Rubble || !z.Dead {
+		t.Fatalf("parcel %d, dead %v", w.Map[c], z.Dead)
+	}
+}
+
+func TestBulletsGoThroughCrates(t *testing.T) {
+	w := arena(1)
+	w.night()
+	c := C(26, 15)
+	w.Map[c], w.HP[c] = Wood, MaxHP[Wood]
+	z := zomb(t, w, 28, 15, Troll)
+	w.ray(w.Players[0], 0, gunRange, 1, 3, 8, 0)
+	if z.HP == z.MaxHP || w.HP[c] >= MaxHP[Wood] {
+		t.Fatalf("zombie %d/%d crate %d", z.HP, z.MaxHP, w.HP[c])
+	}
+}
+
+func TestLooseParcelsLightThemselvesAtDusk(t *testing.T) {
+	w := arena(1)
+	x, y := XY(C(50, 25))
+	w.Bundles = append(w.Bundles, &Bundle{Kind: KParcel, N: 1, X: x, Y: y})
+	w.startNight()
+	if w.Bundles[0].Fuse == 0 {
+		t.Fatal("no fuse")
+	}
+}
+
+func TestDirectorAnswersToHowTheNightWent(t *testing.T) {
+	easy, hard := arena(2), arena(2)
+	hard.Players[0].HP, hard.Players[1].HP = 5, 5
+	easy.startDay()
+	hard.startDay()
+	if easy.Mood <= 1 || hard.Mood >= 1 {
+		t.Fatalf("mood %.2f after an easy night, %.2f after a hard one", easy.Mood, hard.Mood)
+	}
+}
+
+func TestDashLeapsOverSpikes(t *testing.T) {
+	w := arena(1)
+	p := w.Players[0]
+	c := C(22, 15)
+	w.Map[c], w.HP[c] = Spike, 10
+	run(w, 14, Input{MX: 1, Dash: true})
+	if x, _ := XY(c); p.HP != 100 || p.X < x+Cell {
+		t.Fatalf("hp %d at %.0f", p.HP, p.X)
+	}
+}
+
+func TestShoveFriendIntoSpikes(t *testing.T) {
+	w := arena(2)
+	q := w.Players[1]
+	w.put(q, 21, 15)
+	c := C(23, 15)
+	w.Map[c], w.HP[c] = Spike, 10
+	run(w, 1, Input{AX: 1, Shove: true})
+	run(w, 40)
+	if q.HP == 100 {
+		t.Fatalf("friend is fine at %.0f", q.X/Cell)
+	}
+	if w.Players[0].FF == 0 {
+		t.Fatal("nobody to blame")
+	}
+}
+
+func TestShovelHitsAndDigs(t *testing.T) {
+	w := arena(1)
+	run(w, 1, Input{AX: 1, Alt: true})
+	if w.Map[C(21, 15)] != Pit {
+		t.Fatal("no pit")
+	}
+	w = arena(1)
+	w.night()
+	z := zomb(t, w, 21, 15, Troll)
+	run(w, 1, Input{AX: 1, Alt: true})
+	if z.HP == z.MaxHP || w.Map[C(21, 15)] == Pit {
+		t.Fatalf("troll has %d of %d", z.HP, z.MaxHP)
+	}
+}
+
+func TestCyclingWeapons(t *testing.T) {
+	w := arena(1)
+	p := w.Players[0]
+	w.pickWeapon(p, WShotgun)
+	w.pickWeapon(p, WRocket)
+	for _, want := range []int{WGun, WShotgun, WRocket} {
+		run(w, 1, Input{Next: true})
+		run(w, 1, Input{})
+		if p.Weapon != want {
+			t.Fatalf("weapon %d, want %d", p.Weapon, want)
+		}
+	}
+	run(w, 1, Input{Next2: true})
+	run(w, 1, Input{Alt: true})
+	if p.Second != Baubles || len(w.Grenades) != 1 {
+		t.Fatal("no bauble in the air")
+	}
+}
+
+func TestBoostOntoACrateAndMonstersClimbAfter(t *testing.T) {
+	w := arena(2)
+	w.night()
+	p, q := w.Players[0], w.Players[1]
+	c := C(21, 15)
+	w.Map[c], w.HP[c] = Wood, MaxHP[Wood]
+	run(w, 30, Input{MX: 1})
+	if p.Up {
+		t.Fatal("climbed alone")
+	}
+	w.put(q, 20, 16)
+	run(w, 3, Input{MX: 1}, Input{Kneel: true})
+	if !p.Up || At(p.X, p.Y) != c {
+		t.Fatal("not on the crate")
+	}
+	w.put(q, 3, 3)
+	zomb(t, w, 21, 14, Krampus)
+	run(w, 60)
+	if p.HP != 100 {
+		t.Fatal("bitten at once")
+	}
+	run(w, 120)
+	if p.HP == 100 {
+		t.Fatal("safe for ever")
+	}
+	w.Map[c] = Rubble
+	run(w, 2)
+	if p.Up {
+		t.Fatal("standing on air")
+	}
+}
+
+func TestKneelingIsAccurateAndRooted(t *testing.T) {
+	w := arena(1)
+	p := w.Players[0]
+	p.Face = 0.5
+	run(w, 1, Input{MX: 1})
+	loose := p.spread()
+	x := p.X
+	run(w, 10, Input{MX: 1, Kneel: true})
+	if p.X != x || p.spread() >= loose/2 {
+		t.Fatalf("moved %.1f, spread %.3f vs %.3f", p.X-x, p.spread(), loose)
+	}
+	run(w, wipeTicks+2, Input{Wipe: true})
+	if p.Face != 0 {
+		t.Fatal("still bloody")
+	}
+}
+
+func TestLaughterLuresTheHordeOffTheTree(t *testing.T) {
+	w := tree(1)
+	w.night()
+	p := w.Players[0]
+	w.put(p, 40, 20)
+	z := zomb(t, w, 40, 12, Krampus)
+	run(w, 2, Input{Ho: true})
+	if !w.lured(z) {
+		t.Fatal("deaf")
+	}
+	run(w, 60)
+	if z.Cell/W <= 13 {
+		t.Fatalf("not coming: row %d", z.Cell/W)
 	}
 }
