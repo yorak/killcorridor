@@ -1,0 +1,13 @@
+__pycache__/
+*.o
+# C64: build.sh tuottaa nämä
+c64-*/tk*.prg
+c64-*/*.lbl
+c64-*/*.map
+c64-*/gfx.s
+c64-*/musicdata.s
+# testien tulosteet (kuvakaappaukset, äänet, lokit)
+c64-*/*.png
+c64-*/*.wav
+c64-*/*.txt
+web-*/tools/out/
