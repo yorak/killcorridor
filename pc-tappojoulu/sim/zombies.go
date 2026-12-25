@@ -10,16 +10,17 @@ const (
 	Elf
 	Troll
 	Snowman
+	Boss
 )
 
 // Balance follows the C64 version; its 50 Hz timers are scaled to 60 Hz.
 var (
-	zStep   = [4]int{18, 10, 23, 25} // ticks per cell
-	ZombHP  = [4]int{5, 3, 14, 6}
-	zStag   = [4]int{7, 5, 4, 8}
-	zDmg    = [4]int{5, 4, 9, 5}
-	zWall   = [4]int{5, 4, 14, 5}
-	floorCo = [6]int32{Snow: 1, Pit: 3, Spike: 3, Water: 2, Spawn: 1, Rubble: 1}
+	zStep   = [5]int{18, 10, 23, 25, 24} // ticks per cell
+	ZombHP  = [5]int{5, 3, 14, 6, 60}
+	zStag   = [5]int{7, 5, 4, 8, 0}
+	zDmg    = [5]int{5, 4, 9, 5, 18}
+	zWall   = [5]int{5, 4, 14, 5, 60}
+	floorCo = [7]int32{Ice: 1, Snow: 1, Pit: 3, Spike: 3, Water: 2, Spawn: 1, Rubble: 1}
 	nb4     = [4]int{1, W, -1, -W}
 )
 
@@ -32,10 +33,18 @@ type Zombie struct {
 	t, tt  int // ticks left of the current step, and its length
 	Left   bool
 	Frame  int
+	Dir    float64 // where it is heading
+	Look   float64 // smoothed Dir, for the front end
 	Flash  int
 	Owner  int  // index of the dead player steering it, or -1
 	done   bool // reached its owner's flag, attacks normally again
 	Dead   bool
+	MaxHP  int
+	Burn   int // ticks of being on fire left
+	Bite   int // counts down after an attack, for the animation
+	burnBy int
+	lastBy int
+	charge int
 }
 
 const inf = int32(1) << 29
@@ -50,6 +59,9 @@ func (w *World) enter(c int) int32 {
 	}
 	if t >= Solid {
 		return 4 + int32(w.HP[c])/6
+	}
+	if w.careful && (t == Spike || w.Fire[c] > 0) {
+		return 60
 	}
 	return floorCo[t]
 }
@@ -206,10 +218,12 @@ func (w *World) SpawnZombie(c, typ int) *Zombie {
 		return nil
 	}
 	x, y := XY(c)
-	z := &Zombie{Type: typ, HP: ZombHP[typ], Cell: c, X: x, Y: y, fx: x, fy: y, t: 12, tt: 12, Owner: -1, Left: c%W > W/2}
+	z := &Zombie{Type: typ, HP: ZombHP[typ], MaxHP: ZombHP[typ], lastBy: -1, burnBy: -1, Cell: c, X: x, Y: y, fx: x, fy: y, t: 12, tt: 12, Owner: -1, Left: c%W > W/2}
 	w.Occ[c] = z
 	w.Zombies = append(w.Zombies, z)
-	w.ToSpawn = max(0, w.ToSpawn-1)
+	if typ != Boss {
+		w.ToSpawn = max(0, w.ToSpawn-1)
+	}
 	return z
 }
 
@@ -220,6 +234,21 @@ func (w *World) updateZombies() {
 		}
 		if z.Flash > 0 {
 			z.Flash--
+		}
+		if z.Bite > 0 {
+			z.Bite--
+		}
+		if z.Burn > 0 {
+			if z.Burn--; z.Burn%45 == 0 {
+				w.hurtZombie(z, 1, z.burnBy, false)
+			}
+			if z.Burn%30 == 0 && w.rng.IntN(7) == 0 { // a running torch
+				w.ignite(z.Cell+nb4[w.rng.IntN(4)], z.burnBy)
+			}
+			if z.Dead {
+				continue
+			}
+			z.t -= w.Tick % 2 // and in a hurry
 		}
 		z.t--
 		if z.t <= 0 {
@@ -246,6 +275,15 @@ func (w *World) updateZombies() {
 
 func clampf(v, a, b float64) float64 { return math.Max(a, math.Min(b, v)) }
 
+// Stride is the phase of the walk cycle, 0..1.
+func (z *Zombie) Stride() float64 {
+	if z.X == z.fx && z.Y == z.fy {
+		return float64(z.Frame) / 2
+	}
+	k := 1 - clampf(float64(z.t)/float64(max(1, z.tt)), 0, 1)
+	return math.Mod(float64(z.Frame)/2+k/2, 1)
+}
+
 // wait keeps the zombie in place for n ticks.
 func (z *Zombie) wait(n int) {
 	z.fx, z.fy = XY(z.Cell)
@@ -254,6 +292,14 @@ func (z *Zombie) wait(n int) {
 
 func (w *World) stepZombie(z *Zombie) {
 	step := zStep[z.Type]
+	if z.Type == Boss {
+		step = w.stepBoss(z)
+	}
+	if h := w.hot(z.Cell); w.Map[z.Cell] == Water {
+		z.Burn = 0
+	} else if h == 2 || h == 1 && w.rng.IntN(5) == 0 {
+		w.burnZ(z, z.burnBy)
+	}
 	// A Santa next door is always worth stopping for.
 	for _, o := range nb4 {
 		c := z.Cell + o
@@ -267,9 +313,23 @@ func (w *World) stepZombie(z *Zombie) {
 				} else if p.X > z.X+1 {
 					z.Left = false
 				}
+				z.Bite = 16
+				z.Dir = math.Atan2(p.Y-z.Y, p.X-z.X)
+				if z.Type == Boss {
+					w.slam(z)
+					z.wait(70)
+					return
+				}
 				if p.safe == 0 {
 					p.safe = 14
+					w.aimAt(p.X-z.X, p.Y-z.Y)
 					w.hurtPlayer(p, zDmg[z.Type], -1, z.Owner)
+					if z.Burn > 0 {
+						w.burnP(p)
+					}
+					if z.Type == Troll {
+						p.push((p.X-z.X)/3, (p.Y-z.Y)/3)
+					}
 				}
 				z.Frame ^= 1
 				z.wait(36)
@@ -296,6 +356,10 @@ func (w *World) stepZombie(z *Zombie) {
 			return
 		}
 	}
+	if o := w.Occ[n]; z.Type == Boss && o != nil && o.Type != Boss {
+		w.aimAt(float64(n%W-z.Cell%W), float64(n/W-z.Cell/W))
+		w.hurtZombie(o, 99, -1, true) // tramples its own
+	}
 	if w.Occ[n] != nil || w.pbox[n] > 0 {
 		// Queue jumped by someone: take any other open cell that is not uphill.
 		alt := -1
@@ -321,10 +385,15 @@ func (w *World) stepZombie(z *Zombie) {
 		z.Left = true
 	}
 	z.Frame ^= 1
+	z.Dir = math.Atan2(float64(n/W-z.Cell/W), float64(n%W-z.Cell%W))
 	if w.Map[n] >= Solid {
 		x, y := XY(n)
 		w.ev(EvThud, x, y, 0, 0)
 		w.damage(n, zWall[z.Type], z.Owner)
+		if z.Burn > 0 && flammable(w.Map[n]) {
+			w.ignite(n, z.burnBy)
+		}
+		z.Bite = 16
 		z.wait(26)
 		return
 	}
@@ -337,11 +406,7 @@ func (w *World) stepZombie(z *Zombie) {
 	}
 	z.t, z.tt = step, step
 	if w.Map[n] == Spike {
-		if w.HP[n]--; w.HP[n] <= 0 {
-			w.Map[n], w.HP[n] = Pit, 0
-			w.dirty = true
-		}
-		w.hurtZombie(z, 2, -1, false)
+		w.impale(z)
 	}
 }
 
@@ -350,6 +415,9 @@ func (w *World) hurtZombie(z *Zombie, dmg, by int, big bool) {
 		return
 	}
 	z.HP -= dmg
+	if by >= 0 {
+		z.lastBy = by
+	}
 	if z.HP > 0 {
 		if z.t < 45 {
 			z.t += zStag[z.Type]
@@ -383,13 +451,22 @@ func (w *World) hurtZombie(z *Zombie, dmg, by int, big bool) {
 			p.stain(0.09 * (1 - d/40))
 		}
 	}
-	if z.Type == Snowman {
+	if z.Type == Boss {
+		for _, o := range [5]int{0, 2, -2, 2 * W, -2 * W} {
+			if c := z.Cell + o; c > 0 && c < NC {
+				w.booms = append(w.booms, boom{c, 2, 4 + w.rng.IntN(24), by})
+			}
+		}
+		w.Pick[z.Cell] = PickWeapon + WRocket - 1
+	} else if z.Type == Snowman {
 		w.booms = append(w.booms, boom{z.Cell, 1, 4, by})
 	} else if w.Map[z.Cell] == Snow && w.Pick[z.Cell] == 0 {
 		if k := w.rng.IntN(256); k < 7 {
 			w.Pick[z.Cell] = PickBaubles
 		} else if k < 13 {
 			w.Pick[z.Cell] = PickCane
+		} else if k < 17 {
+			w.Pick[z.Cell] = PickWeapon + uint8(w.rng.IntN(3))
 		}
 	}
 }

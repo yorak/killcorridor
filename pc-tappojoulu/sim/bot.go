@@ -15,7 +15,9 @@ func (b *Bot) walkTo(w *World, p *Player, goal int, in *Input) (there bool) {
 	c := At(p.X, p.Y)
 	if b.age--; b.goal != goal || b.age <= 0 {
 		b.goal, b.age = goal, 30
+		w.careful = true
 		w.solve(&b.field, []int{goal})
+		w.careful = false
 	}
 	if c == goal {
 		return true
@@ -72,6 +74,10 @@ func (b *Bot) haunt(w *World, p *Player, in *Input) {
 }
 
 func (b *Bot) build(w *World, p *Player, in *Input) {
+	if p.CarryFuse > 0 {
+		in.Fire = b.press()
+		return
+	}
 	if p.Carry > 0 {
 		// Line the horde's route with crates, put spikes and parcels on it.
 		k := uint8(p.Carry - 1)
@@ -98,7 +104,7 @@ func (b *Bot) build(w *World, p *Player, in *Input) {
 	bd := math.Inf(1)
 	for i, l := range w.Bundles {
 		d := math.Hypot(l.X-p.X, l.Y-p.Y) + float64((i+p.Idx)%len(w.Players))*40
-		if l.Z == 0 && d < bd {
+		if l.Z == 0 && l.Fuse == 0 && d < bd {
 			best, bd = l, d
 		}
 	}
@@ -191,6 +197,10 @@ func (b *Bot) fight(w *World, p *Player, in *Input) {
 	} else if math.Hypot(p.X-W*Cell/2, p.Y-H*Cell/2) > 60 {
 		b.walkTo(w, p, C(W/2-4+p.Idx*2, H/2), in)
 	}
+	if p.CarryFuse > 0 {
+		in.Fire = b.press()
+		return
+	}
 	if t == nil {
 		return
 	}
@@ -200,7 +210,7 @@ func (b *Bot) fight(w *World, p *Player, in *Input) {
 			continue
 		}
 		along := ((q.X-p.X)*in.AX + (q.Y-p.Y)*in.AY) / bd
-		if along > 0 && along < bd+6 && math.Hypot(q.X-p.X-in.AX/bd*along, q.Y-p.Y-in.AY/bd*along) < 6 {
+		if along > 0 && along < 160 && math.Hypot(q.X-p.X-in.AX/bd*along, q.Y-p.Y-in.AY/bd*along) < 8 {
 			return
 		}
 	}

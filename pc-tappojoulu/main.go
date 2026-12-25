@@ -20,10 +20,11 @@ import (
 	"tappojoulu/sim"
 )
 
+// The picture is always composed at this size and scaled to the window. One game pixel is 4 of these.
 const (
-	hudH    = 30
-	screenW = sim.W * sim.Cell
-	screenH = sim.H*sim.Cell + hudH
+	hudH    = 120
+	screenW = 1920
+	screenH = 1080
 )
 
 type best struct{ Nights, Kills int }
@@ -46,6 +47,8 @@ type game struct {
 	v      view
 	seed   uint64
 	demo   int
+
+	skipping bool // fast-forwarding with -skip
 }
 
 func bestPath() string {
@@ -83,6 +86,10 @@ func (g *game) toLobby() {
 	g.lobby, g.paused = true, false
 	g.w = sim.New(g.newSeed())
 	g.v.reset(g.w)
+	g.v.lobby, g.v.night = true, 1
+	for range 7 { // somebody has been here already
+		g.v.gore(rand.IntN(3), pw*rand.Float64(), ph*rand.Float64(), 0, 0, true)
+	}
 	g.snd.play(songTitle)
 }
 
@@ -147,6 +154,10 @@ func (g *game) Update() error {
 		return nil
 	}
 	in := make([]sim.Input, len(g.devs))
+	if g.v.stop > 0 && !g.skipping { // a moment to admire the big ones
+		g.v.stop--
+		return nil
+	}
 	mouse := false
 	for i, d := range g.devs {
 		if d.lost {
@@ -165,7 +176,7 @@ func (g *game) Update() error {
 		ebiten.SetCursorMode(ebiten.CursorModeHidden)
 	}
 	g.w.Update(in)
-	g.v.consume(g)
+	g.v.consume(g, g.skipping)
 	if g.w.Phase == sim.Over {
 		if g.overT++; g.overT == 1 {
 			g.saveBest()
@@ -218,15 +229,14 @@ func (g *game) updateLobby(joining []*device) error {
 		}
 		g.held[i] = r
 	}
-	g.v.updateSnow(false)
+	g.v.step(g.w)
 	return nil
 }
 
 func (g *game) Layout(int, int) (int, int) { return screenW, screenH }
 
-// DrawFinalScreen keeps the pixels crisp at any window size.
 func (g *game) DrawFinalScreen(dst ebiten.FinalScreen, src *ebiten.Image, geo ebiten.GeoM) {
-	dst.DrawImage(src, &ebiten.DrawImageOptions{GeoM: geo, Filter: ebiten.FilterPixelated})
+	dst.DrawImage(src, &ebiten.DrawImageOptions{GeoM: geo, Filter: ebiten.FilterLinear})
 }
 
 func main() {
@@ -235,14 +245,14 @@ func main() {
 	demo := flag.Int("demo", 0, "let `n` bots play (1-6)")
 	skip := flag.Int("skip", 0, "with -demo: fast-forward `s` seconds before showing anything")
 	seed := flag.Uint64("seed", 0, "world seed, 0 = random")
+	quality := flag.Int("quality", 0, "picture detail 2-4, 0 = lower it by itself if the game does not keep up")
 	flag.Parse()
 
 	g := &game{snd: newSynth(), sparePads: map[ebiten.GamepadID]*device{}, seed: *seed}
 	if j, err := os.ReadFile(bestPath()); err == nil {
 		_ = json.Unmarshal(j, &g.best) // a broken file just means no record yet
 	}
-	initFont()
-	g.v.init()
+	g.v.init(*quality)
 	g.toLobby()
 	if *demo > 0 {
 		g.demo = min(*demo, sim.MaxPlayers)
@@ -250,11 +260,13 @@ func main() {
 			g.devs = append(g.devs, &device{keys: -1, bot: true})
 		}
 		g.startGame()
+		g.skipping = true
 		for range *skip * sim.TPS {
 			if err := g.Update(); err != nil {
 				log.Fatal(err)
 			}
 		}
+		g.skipping = false
 	}
 	if !*mute {
 		p, err := audio.NewContext(sampleRate).NewPlayer(g.snd)
@@ -265,7 +277,7 @@ func main() {
 		p.Play()
 	}
 	ebiten.SetWindowTitle("Tappojoulu")
-	ebiten.SetWindowSize(screenW*2, screenH*2)
+	ebiten.SetWindowSize(1280, 720)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	ebiten.SetFullscreen(!*window)
 	ebiten.SetTPS(sim.TPS)

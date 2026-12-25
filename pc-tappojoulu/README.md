@@ -1,9 +1,9 @@
 # Tappojoulu (PC, Linux and Windows)
 
 One-screen co-op for 1–6 Santas, based on the [C64 Christmas edition](../c64-tappojoulu/): same
-theme, tiles, monsters and songs, on a larger map.
+theme, monsters and songs, on a larger map, with lit and very bloody graphics.
 
-![Title, day, night and ghosts](release/screenshots.png)
+![Title, day, Suurkrampus and night 6 with five ghosts](release/screenshots.jpg)
 
 ## Run
 
@@ -15,6 +15,7 @@ theme, tiles, monsters and songs, on a larger map.
 |---|---|
 | `-window` | Start in a window. F11 toggles full screen |
 | `-mute` | No sound. Used automatically when there is no sound card |
+| `-quality N` | Picture detail, 2–4. By default it starts at 4 and drops by itself if the graphics card cannot keep up |
 | `-seed N` | Fixed world |
 | `-demo N` | N bots play. `-skip S` fast-forwards the first S seconds |
 
@@ -47,9 +48,10 @@ when everyone is ready again, the night starts.
 |---|---|---|
 | Wooden crates | 4 | Walls. The horde walks around them if that is cheaper than breaking them |
 | Spikes | 3 | Only into a pit, so dig first |
-| Exploding parcel | 1 | Explodes when shot or broken, and sets off others |
+| Exploding parcel | 1 | Explodes when shot, burned or broken, and sets off others |
+| Special weapon | 1 | Walk over it to take it. When the ammo runs out you are back to the rifle |
 
-- You cannot shoot while carrying. Fire drops the bundle.
+- You cannot shoot while carrying. Fire drops the bundle, except a parcel, which it throws.
 - By day, the dig button also takes a placed piece back and refills a pit.
 - Red dots show the horde's route. A yellow cross marks a block it would rather break.
 
@@ -60,6 +62,28 @@ when everyone is ready again, the night starts.
 - **Bullets destroy** crates and parcels. Spikes lie below the line of fire: they wear out in use
   and explosions destroy them.
 - **Suits get bloody** from wounds and close kills. Wading through an ice hole washes them.
+
+**Things that go wrong**
+
+| Hazard | What happens |
+|---|---|
+| Spikes | Santas fall on them too: 34 hp and stuck for a moment |
+| Explosions, shotgun, boss | Throw everybody nearby, often into the pit you just dug |
+| Parcels | A hit or a fire lights the fuse, also when it is in your hands. Throw it |
+| Fire | Burns down crates and trees, sets off parcels, and burning monsters run faster and spread it. Water puts a Santa out |
+| Ice | You slide. Digging or blowing it up opens a hole |
+| Hell gates | Standing on one at night burns and throws you off |
+
+| Weapon | Note |
+|---|---|
+| Shotgun | Shoves its targets |
+| Flamethrower | Lights everything, your walls included |
+| Rockets | Do not fly quite straight |
+
+**It gets worse.** Elves and snowmen from night 2, trolls from night 3. From night 3 a dark sleigh
+bombs you with lit parcels, and some of Santa's own deliveries arrive already burning. From night 4
+some nights have a blizzard that pushes everybody around, and every fourth night brings
+Suurkrampus, who charges through walls. Snow covers most of the blood each morning.
 
 **Dead Santas** become ghosts that steer part of the horde, marked with their colour:
 
@@ -86,9 +110,13 @@ Needs Go 1.27, Python 3 and, for Linux, a C compiler and headers
 |---|---|
 | `sim/` | All game logic, no graphics or sound. Also the bots |
 | `synth.go` | SID-like synthesizer, port of the C64 `music.s`, plus sound effects |
-| `draw.go`, `sprites.go`, `font.go` | Graphics, 480×270 |
+| `draw.go`, `gfx.go`, `assets/shaders/` | Deferred renderer, 1920×1080: lights, shadows, bloom, gore decals |
+| `view.go` | Turns the simulation's events into blood, sparks and sounds |
+| `hud.go` | HUD, title, pause and game-over screens |
+| `tools/render/` | Models all sprites as distance fields and ray-marches them into `assets/*.png`. Run `go run ./tools/render assets` after changing a model (under 2 minutes) |
+| `assets/fonts/` | Bebas Neue and Creepster, SIL Open Font License |
 | `input.go`, `main.go` | Devices, title screen, game loop |
-| `tools/gen.py` | Converts the C64 `gfx.py` and `music.py` data into `data_gen.go` |
+| `tools/gen.py` | Converts the C64 `music.py` data into `data_gen.go` |
 
 ## Tests
 
@@ -97,7 +125,8 @@ go test ./...
 ```
 
 They cover the rules, full bot games with 1–6 players (state is checked every fifth tick) and the
-level of every song and effect. No display or sound card is needed. The bot games take about 45
+level of every song and effect. No display or sound card is needed. The bot games take about 15
 seconds; `go test ./sim -run Bots -v` prints how far the bots got.
 
-Not tested on hardware: gamepads, real sound output and the Windows build.
+Not tested on hardware: gamepads, real sound output, the Windows build, and frame rate on a real
+graphics card.

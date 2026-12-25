@@ -97,7 +97,7 @@ func (d *device) read() (in sim.Input) {
 			in.Use = in.Use || rmb
 			if d.mouse {
 				x, y := ebiten.CursorPosition()
-				in.Pointer, in.PX, in.PY = true, float64(x), float64(y-hudH)
+				in.Pointer, in.PX, in.PY = true, float64(x)/4, float64(y-hudH)/4
 				in.Assist = 0
 			}
 		}
