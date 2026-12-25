@@ -1,0 +1,604 @@
+// Package sim is the whole game logic of Tappojoulu PC. It has no graphics or sound
+// dependencies: the front end feeds Input in and reads World state and Events out.
+package sim
+
+import (
+	"math"
+	"math/rand/v2"
+)
+
+const (
+	W, H       = 60, 30
+	Cell       = 8
+	NC         = W * H
+	TPS        = 60
+	MaxPlayers = 6
+)
+
+// Tiles. Everything >= Solid blocks movement and bullets.
+const (
+	Snow uint8 = iota
+	Pit
+	Spike
+	Water
+	Spawn
+	Rubble
+	Solid  uint8 = 16
+	Rock   uint8 = 16
+	Tree   uint8 = 17
+	Wood   uint8 = 18
+	Parcel uint8 = 19
+	Border uint8 = 20
+)
+
+// MaxHP of each tile; spikes count uses.
+var MaxHP = [21]int{Spike: 10, Rock: 120, Tree: 60, Wood: 60, Parcel: 20, Border: 9999}
+
+type Phase int
+
+const (
+	Day Phase = iota
+	Night
+	Over
+)
+
+// Bundle kinds the sleigh delivers.
+const (
+	KWood uint8 = iota
+	KSpike
+	KParcel
+)
+
+var KindTile = [3]uint8{Wood, Spike, Parcel}
+
+// Small pickups dropped by the horde.
+const (
+	PickNone uint8 = iota
+	PickBaubles
+	PickCane
+)
+
+// Bundle is a loose delivery lying on (or falling to) the ground.
+type Bundle struct {
+	Kind uint8
+	N    int
+	X, Y float64
+	Z    float64 // height while parachuting
+}
+
+type Sleigh struct {
+	On    bool
+	X, Y  float64
+	Dir   float64
+	drops []Bundle // sorted along the flight path
+}
+
+type Grenade struct {
+	X, Y, VX, VY float64
+	Fly, Fuse    int
+	By           int
+}
+
+type boom struct {
+	c, r, t, by int
+}
+
+type EvKind int
+
+const (
+	EvShot EvKind = iota
+	EvSpark
+	EvHit
+	EvKill
+	EvBoom
+	EvDig
+	EvPlace
+	EvPick
+	EvDeny
+	EvHurt
+	EvDie
+	EvBreak
+	EvHot
+	EvRage
+	EvThrow
+	EvSleigh
+	EvDrop
+	EvLand
+	EvNight
+	EvDawn
+	EvThud
+	EvFlag
+	EvOver
+)
+
+// Event tells the front end about something worth drawing or hearing.
+type Event struct {
+	Kind   EvKind
+	X, Y   float64
+	X2, Y2 float64
+	Who    int
+	N      int
+}
+
+type World struct {
+	Map     [NC]uint8
+	HP      [NC]int
+	Pick    [NC]uint8
+	Occ     [NC]*Zombie
+	pbox    [NC]int
+	Flow    Field
+	flowAge int
+	dirty   bool
+
+	Players  []*Player
+	Zombies  []*Zombie
+	Bundles  []*Bundle
+	Grenades []*Grenade
+	booms    []boom
+	Sleigh   Sleigh
+
+	Phase     Phase
+	Tick      int
+	T         int // ticks left of the day
+	sleighAt  int // T at which the sleigh comes; -1 once it has come
+	NightNo   int
+	Survived  int
+	Kills     int
+	ToSpawn   int
+	spawnT    int
+	lastSpawn int // ticks since the last zombie of the night spawned
+	Spawners  [4]int
+	NSpawners int
+	Route     []int // daytime preview of the horde's route
+	Msg       string
+	MsgT      int
+	Events    []Event
+	rng       *rand.Rand
+}
+
+func C(x, y int) int { return y*W + x }
+func XY(c int) (float64, float64) {
+	return float64(c%W)*Cell + Cell/2, float64(c/W)*Cell + Cell/2
+}
+func At(x, y float64) int {
+	return C(clamp(int(x)/Cell, 0, W-1), clamp(int(y)/Cell, 0, H-1))
+}
+func clamp(v, a, b int) int { return max(a, min(b, v)) }
+
+func (w *World) ev(k EvKind, x, y float64, who, n int) {
+	w.Events = append(w.Events, Event{Kind: k, X: x, Y: y, Who: who, N: n})
+}
+func (w *World) say(s string, ticks int) { w.Msg, w.MsgT = s, ticks }
+
+const (
+	firstDig = 20 * TPS
+	digTime  = 15 * TPS
+	buildDay = 45 * TPS
+)
+
+// New generates a world without players; call AddPlayer before the first Update.
+func New(seed uint64) *World {
+	w := &World{rng: rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))}
+	w.gen()
+	w.Phase = Day
+	w.T = firstDig + buildDay
+	w.sleighAt = buildDay
+	w.setSpawners()
+	w.dirty = true
+	w.say("PÄIVÄ: KAIVA KUOPPIA! PUKIN REKI TUO PIAN TARVIKKEITA", 5*TPS)
+	return w
+}
+
+func nearCenter(x, y int) bool { return x > 22 && x < 38 && y > 9 && y < 20 }
+
+func (w *World) walk(tile uint8, n int) {
+	x, y := 0, 0
+	for ok := false; !ok; ok = !nearCenter(x, y) {
+		x, y = 2+w.rng.IntN(W-4), 2+w.rng.IntN(H-4)
+	}
+	for ; n > 0; n-- {
+		if !nearCenter(x, y) {
+			w.Map[C(x, y)] = tile
+			w.HP[C(x, y)] = MaxHP[tile]
+		}
+		switch w.rng.IntN(4) {
+		case 0:
+			x = min(x+1, W-3)
+		case 1:
+			x = max(x-1, 2)
+		case 2:
+			y = min(y+1, H-3)
+		case 3:
+			y = max(y-1, 2)
+		}
+	}
+}
+
+func (w *World) gen() {
+	for x := range W {
+		w.Map[C(x, 0)], w.Map[C(x, H-1)] = Border, Border
+	}
+	for y := range H {
+		w.Map[C(0, y)], w.Map[C(W-1, y)] = Border, Border
+	}
+	for range 15 {
+		w.walk(Rock, 5+w.rng.IntN(8))
+	}
+	for range 4 {
+		w.walk(Water, 8+w.rng.IntN(10))
+	}
+	for range 45 {
+		w.walk(Tree, 1)
+	}
+	for range 4 {
+		w.walk(Parcel, 1)
+	}
+	// One spawner per edge, off the centre lines so the horde does not arrive in the line of fire.
+	off := func(n int) int {
+		q := n / 3
+		if w.rng.IntN(2) == 0 {
+			return 3 + w.rng.IntN(q-3)
+		}
+		return n - 4 - w.rng.IntN(q-3)
+	}
+	w.Spawners = [4]int{C(off(W), 1), C(W-2, off(H)), C(off(W), H-2), C(1, off(H))}
+	w.rng.Shuffle(4, func(i, j int) {
+		w.Spawners[i], w.Spawners[j] = w.Spawners[j], w.Spawners[i]
+	})
+	for _, s := range w.Spawners {
+		for _, d := range [5]int{0, 1, -1, W, -W} {
+			if w.Map[s+d] != Border {
+				w.Map[s+d], w.HP[s+d] = Snow, 0
+			}
+		}
+	}
+	for n := 0; n < 3; {
+		c := C(4+w.rng.IntN(W-8), 3+w.rng.IntN(H-6))
+		if w.Map[c] == Snow && !nearCenter(c%W, c/W) && w.Pick[c] == 0 {
+			w.Pick[c] = PickBaubles
+			n++
+		}
+	}
+}
+
+func (w *World) setSpawners() {
+	n := w.NightNo + 1 // the coming (or current) night
+	if w.Phase == Night {
+		n = w.NightNo
+	}
+	w.NSpawners = min(4, 1+n/2)
+	for _, s := range w.Spawners[:w.NSpawners] {
+		w.Map[s], w.HP[s], w.Pick[s] = Spawn, 0, 0
+	}
+	w.dirty = true
+}
+
+// Alive counts living Santas.
+func (w *World) Alive() (n int) {
+	for _, p := range w.Players {
+		if !p.Dead {
+			n++
+		}
+	}
+	return
+}
+
+func (w *World) crowd() float64 { return 0.55 + 0.45*float64(len(w.Players)) }
+
+func (w *World) startNight() {
+	w.Phase = Night
+	w.NightNo++
+	w.setSpawners()
+	w.Route = nil
+	w.ToSpawn = int(math.Round(float64(8+6*w.NightNo) * w.crowd()))
+	w.spawnT = 60
+	w.lastSpawn = 0
+	for _, p := range w.Players {
+		p.Ready = false
+		p.Flag = -1
+	}
+	w.say("YÖ TULEE - KRAMPUKSET TULEVAT!", 2*TPS)
+	w.ev(EvNight, 0, 0, 0, w.NightNo)
+}
+
+func (w *World) startDay() {
+	w.Phase = Day
+	w.Survived++
+	w.T = digTime + buildDay
+	w.sleighAt = buildDay
+	w.setSpawners()
+	back := false
+	for _, p := range w.Players {
+		p.Ready = false
+		p.Flag = -1
+		p.Grenades = min(9, p.Grenades+2)
+		if p.Dead {
+			w.revive(p)
+			back = true
+		} else {
+			p.HP = min(100, p.HP+40)
+		}
+	}
+	if back {
+		w.say("AAMU! KAATUNEET PUKIT PALAAVAT. KAIVA!", 3*TPS)
+	} else {
+		w.say("AAMU! +40HP +2 PALLOA. KAIVA!", 3*TPS)
+	}
+	w.ev(EvDawn, 0, 0, 0, 0)
+}
+
+// SleighTicks is the time left before the sleigh arrives, or -1 if it has been here today.
+func (w *World) SleighTicks() int {
+	if w.Phase != Day || w.sleighAt < 0 {
+		return -1
+	}
+	return w.T - w.sleighAt
+}
+
+func (w *World) launchSleigh() {
+	w.sleighAt = -1
+	n := len(w.Players)
+	s := Sleigh{On: true, Dir: 1, X: -90, Y: 40 + w.rng.Float64()*70}
+	if w.rng.IntN(2) == 0 {
+		s.Dir, s.X = -1, W*Cell+90
+	}
+	used := map[int]bool{}
+	add := func(kind uint8, count, bundles int) {
+		for range bundles {
+			for range 200 {
+				c := C(10+w.rng.IntN(W-20), clamp(int(s.Y)/Cell+2+w.rng.IntN(10), 2, H-3))
+				if w.Map[c] != Snow && w.Map[c] != Rubble || used[c] || w.bundleAt(c) != nil {
+					continue
+				}
+				used[c] = true
+				x, y := XY(c)
+				s.drops = append(s.drops, Bundle{Kind: kind, N: count, X: x, Y: y, Z: y - s.Y})
+				break
+			}
+		}
+	}
+	add(KWood, 4, 3+n)
+	add(KSpike, 3, 1+(n+1)/2)
+	add(KParcel, 1, 2+n/2)
+	w.Sleigh = s
+	w.say("PUKIN REKI! KERÄÄ PAKETIT JA RAKENNA TAPPOKÄYTÄVÄ", 4*TPS)
+	w.ev(EvSleigh, s.X, s.Y, 0, 0)
+}
+
+func (w *World) updateSleigh() {
+	s := &w.Sleigh
+	if s.On {
+		s.X += 2.2 * s.Dir
+		keep := s.drops[:0]
+		for _, d := range s.drops {
+			if (s.X-d.X)*s.Dir >= 0 {
+				b := d
+				w.Bundles = append(w.Bundles, &b)
+				w.ev(EvDrop, d.X, s.Y, 0, 0)
+			} else {
+				keep = append(keep, d)
+			}
+		}
+		s.drops = keep
+		if s.X < -100 || s.X > W*Cell+100 {
+			s.On = false
+		}
+	}
+	for _, b := range w.Bundles {
+		if b.Z > 0 {
+			b.Z = max(0, b.Z-0.6)
+			if b.Z == 0 {
+				w.settle(b)
+				w.ev(EvLand, b.X, b.Y, 0, 0)
+			}
+		}
+	}
+}
+
+// settle moves a bundle whose cell got blocked while it was falling to the closest open cell.
+func (w *World) settle(b *Bundle) {
+	c := w.openNear(At(b.X, b.Y), func(c int) bool {
+		o := w.bundleAt(c)
+		return w.Map[c] < Solid && w.Map[c] != Spawn && w.Map[c] != Water && (o == nil || o == b)
+	})
+	b.X, b.Y = XY(c)
+}
+
+func (w *World) openNear(c int, ok func(int) bool) int {
+	x0, y0 := c%W, c/W
+	best, bd := c, 1<<30
+	for y := 1; y < H-1; y++ {
+		for x := 1; x < W-1; x++ {
+			d := (x-x0)*(x-x0) + (y-y0)*(y-y0)
+			if d < bd && ok(C(x, y)) {
+				best, bd = C(x, y), d
+			}
+		}
+	}
+	return best
+}
+
+func (w *World) bundleAt(c int) *Bundle {
+	for _, b := range w.Bundles {
+		if b.Z == 0 && At(b.X, b.Y) == c {
+			return b
+		}
+	}
+	return nil
+}
+
+func (w *World) removeBundle(b *Bundle) {
+	for i, o := range w.Bundles {
+		if o == b {
+			w.Bundles = append(w.Bundles[:i], w.Bundles[i+1:]...)
+			return
+		}
+	}
+}
+
+// damage wears a solid tile down. by is the player credited for what a parcel then blows up.
+func (w *World) damage(c, dmg, by int) {
+	t := w.Map[c]
+	if t < Solid || t == Border {
+		return
+	}
+	w.HP[c] -= dmg
+	if t == Parcel || w.HP[c] <= 0 {
+		w.destroy(c, by)
+	}
+}
+
+func (w *World) destroy(c, by int) {
+	t := w.Map[c]
+	w.Map[c], w.HP[c] = Rubble, 0
+	w.dirty = true
+	x, y := XY(c)
+	w.ev(EvBreak, x, y, by, int(t))
+	if t == Parcel {
+		w.booms = append(w.booms, boom{c, 2, 7, by})
+	}
+}
+
+func (w *World) explode(b boom) {
+	cx, cy := b.c%W, b.c/W
+	x0, y0 := XY(b.c)
+	w.ev(EvBoom, x0, y0, b.by, b.r)
+	for dy := -b.r; dy <= b.r; dy++ {
+		for dx := -b.r; dx <= b.r; dx++ {
+			x, y := cx+dx, cy+dy
+			if x < 1 || x > W-2 || y < 1 || y > H-2 || abs(dx)+abs(dy) > b.r+b.r/2 {
+				continue
+			}
+			c := C(x, y)
+			if z := w.Occ[c]; z != nil {
+				w.hurtZombie(z, 10, b.by, true)
+			}
+			if w.Map[c] == Spike {
+				w.Map[c], w.HP[c] = Pit, 0
+				w.dirty = true
+			}
+			if o := w.bundleAt(c); o != nil && o.Kind == KParcel {
+				w.removeBundle(o)
+				w.booms = append(w.booms, boom{c, 2, 7, b.by})
+			}
+			w.damage(c, 70, b.by)
+		}
+	}
+	reach := (float64(b.r) + 0.7) * Cell
+	for _, p := range w.Players {
+		if !p.Dead && math.Hypot(p.X-x0, p.Y-y0) < reach {
+			w.hurtPlayer(p, 25, b.by, -1)
+		}
+	}
+}
+
+func abs(a int) int {
+	if a < 0 {
+		return -a
+	}
+	return a
+}
+
+func (w *World) updateBooms() {
+	// explode() may queue more: those start counting on the next tick.
+	n := len(w.booms)
+	var rest, due []boom
+	for i := range n {
+		b := w.booms[i]
+		if b.t--; b.t <= 0 {
+			due = append(due, b)
+		} else {
+			rest = append(rest, b)
+		}
+	}
+	w.booms = rest
+	for _, b := range due {
+		w.explode(b)
+	}
+	keep := w.Grenades[:0]
+	for _, g := range w.Grenades {
+		if g.Fly > 0 {
+			g.Fly--
+			nx, ny := g.X+g.VX, g.Y+g.VY
+			if c := At(nx, ny); w.Map[c] >= Solid || w.Occ[c] != nil {
+				g.Fly = 0
+			} else {
+				g.X, g.Y = nx, ny
+			}
+		}
+		if g.Fuse--; g.Fuse <= 0 {
+			w.booms = append(w.booms, boom{At(g.X, g.Y), 2, 1, g.By})
+		} else {
+			keep = append(keep, g)
+		}
+	}
+	w.Grenades = keep
+}
+
+// Update advances the world by one tick (1/60 s). in[i] drives Players[i].
+func (w *World) Update(in []Input) {
+	w.Events = w.Events[:0]
+	w.Tick++
+	if w.MsgT > 0 {
+		w.MsgT--
+	}
+	for i, p := range w.Players {
+		var inp Input
+		if i < len(in) {
+			inp = in[i]
+		}
+		if w.Phase == Over {
+			inp = Input{}
+		}
+		w.updatePlayer(p, inp)
+	}
+	w.updateSleigh()
+	w.updateBooms()
+	w.updateFlow()
+	w.updateZombies()
+
+	switch w.Phase {
+	case Day:
+		w.T--
+		if w.allReady() {
+			for _, p := range w.Players {
+				p.Ready = false
+			}
+			if w.sleighAt >= 0 {
+				w.T = w.sleighAt
+			} else {
+				w.T = 0
+			}
+		}
+		if w.sleighAt >= 0 && w.T <= w.sleighAt {
+			w.launchSleigh()
+		}
+		if w.T <= 0 {
+			w.startNight()
+		}
+	case Night:
+		w.updateSpawning()
+		w.updateSquads()
+		if w.ToSpawn == 0 && len(w.Zombies) == 0 && w.Alive() > 0 {
+			w.startDay()
+		}
+	}
+	if w.Phase != Over && len(w.Players) > 0 && w.Alive() == 0 {
+		w.Phase = Over
+		w.Route = nil
+		w.ev(EvOver, 0, 0, 0, 0)
+	}
+}
+
+func (w *World) allReady() bool {
+	n := 0
+	for _, p := range w.Players {
+		if !p.Dead && !p.Gone {
+			if !p.Ready {
+				return false
+			}
+			n++
+		}
+	}
+	return n > 0
+}

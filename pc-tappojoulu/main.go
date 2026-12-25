@@ -1,0 +1,295 @@
+// Tappojoulu PC: one-screen co-op for 1-6 Santas.
+package main
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"log"
+	"math/rand/v2"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/audio"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
+
+	"tappojoulu/sim"
+)
+
+const (
+	hudH    = 30
+	screenW = sim.W * sim.Cell
+	screenH = sim.H*sim.Cell + hudH
+)
+
+type best struct{ Nights, Kills int }
+
+type game struct {
+	w         *sim.World
+	devs      []*device // devs[i] drives w.Players[i]
+	bots      []*sim.Bot
+	spareKeys [3]*device
+	sparePads map[ebiten.GamepadID]*device
+
+	lobby  bool
+	paused bool
+	overT  int
+	frame  int
+	held   []bool // lobby: ready was down
+	best   best
+	record bool
+	snd    *synth
+	v      view
+	seed   uint64
+	demo   int
+}
+
+func bestPath() string {
+	d, err := os.UserConfigDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(d, "tappojoulu", "best.json")
+}
+
+func (g *game) saveBest() {
+	b := best{g.w.Survived, g.w.Kills}
+	g.record = b.Nights > g.best.Nights || b.Nights == g.best.Nights && b.Kills > g.best.Kills
+	if !g.record || g.demo > 0 {
+		return
+	}
+	g.best = b
+	if p := bestPath(); p != "" {
+		if j, err := json.Marshal(b); err == nil && os.MkdirAll(filepath.Dir(p), 0o755) == nil {
+			if err := os.WriteFile(p, j, 0o644); err != nil {
+				log.Print(err)
+			}
+		}
+	}
+}
+
+func (g *game) newSeed() uint64 {
+	if g.seed != 0 {
+		return g.seed
+	}
+	return rand.Uint64()
+}
+
+func (g *game) toLobby() {
+	g.lobby, g.paused = true, false
+	g.w = sim.New(g.newSeed())
+	g.v.reset(g.w)
+	g.snd.play(songTitle)
+}
+
+func (g *game) startGame() {
+	g.lobby, g.overT, g.record = false, 0, false
+	g.w = sim.New(g.newSeed())
+	g.v.reset(g.w)
+	g.bots = nil
+	for range g.devs {
+		g.w.AddPlayer()
+		g.bots = append(g.bots, &sim.Bot{})
+	}
+	g.snd.play(songDay)
+}
+
+func (g *game) join(d *device) {
+	for i, o := range g.devs { // a replugged pad takes its Santa back
+		if o.lost {
+			g.devs[i] = d
+			if !g.lobby {
+				g.w.Players[i].Gone = false
+			}
+			return
+		}
+	}
+	if len(g.devs) >= sim.MaxPlayers {
+		return
+	}
+	g.devs = append(g.devs, d)
+	g.snd.effect("pick", 0)
+	if !g.lobby {
+		g.w.AddPlayer()
+		g.bots = append(g.bots, &sim.Bot{})
+	}
+}
+
+func (g *game) Update() error {
+	g.frame++
+	if inpututil.IsKeyJustPressed(ebiten.KeyF11) {
+		ebiten.SetFullscreen(!ebiten.IsFullscreen())
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyF10) {
+		if g.lobby {
+			return ebiten.Termination
+		}
+		g.toLobby()
+		return nil
+	}
+	joining := g.pollDevices()
+	if g.lobby {
+		return g.updateLobby(joining)
+	}
+	if !g.paused && g.w.Phase != sim.Over || g.lostPad() {
+		for _, d := range joining {
+			g.join(d)
+		}
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) || inpututil.IsKeyJustPressed(ebiten.KeyP) || padPause() {
+		g.paused = !g.paused
+	}
+	if g.paused {
+		return nil
+	}
+	in := make([]sim.Input, len(g.devs))
+	mouse := false
+	for i, d := range g.devs {
+		if d.lost {
+			g.w.Players[i].Gone = true
+		}
+		if d.bot {
+			in[i] = g.bots[i].Think(g.w, g.w.Players[i])
+		} else {
+			in[i] = d.read()
+		}
+		mouse = mouse || d.mouse
+	}
+	if mouse {
+		ebiten.SetCursorMode(ebiten.CursorModeVisible)
+	} else {
+		ebiten.SetCursorMode(ebiten.CursorModeHidden)
+	}
+	g.w.Update(in)
+	g.v.consume(g)
+	if g.w.Phase == sim.Over {
+		if g.overT++; g.overT == 1 {
+			g.saveBest()
+		}
+		for i := range in {
+			if g.overT > 150 && (in[i].Fire || in[i].Ready) || g.demo > 0 && g.overT > 600 {
+				g.toLobby()
+				g.held = nil
+				if g.demo > 0 {
+					g.startGame()
+				}
+				return nil
+			}
+		}
+	}
+	return nil
+}
+
+func (g *game) lostPad() bool {
+	for _, d := range g.devs {
+		if d.lost {
+			return true
+		}
+	}
+	return false
+}
+
+func (g *game) updateLobby(joining []*device) error {
+	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+		return ebiten.Termination
+	}
+	for _, d := range joining {
+		g.join(d)
+	}
+	for len(g.held) < len(g.devs) {
+		g.held = append(g.held, true)
+	}
+	for i := 0; i < len(g.devs); i++ {
+		d := g.devs[i]
+		if d.lost {
+			g.devs = append(g.devs[:i], g.devs[i+1:]...)
+			g.held = append(g.held[:i], g.held[i+1:]...)
+			i--
+			continue
+		}
+		r := d.read().Ready
+		if r && !g.held[i] {
+			g.startGame()
+			return nil
+		}
+		g.held[i] = r
+	}
+	g.v.updateSnow(false)
+	return nil
+}
+
+func (g *game) Layout(int, int) (int, int) { return screenW, screenH }
+
+// DrawFinalScreen keeps the pixels crisp at any window size.
+func (g *game) DrawFinalScreen(dst ebiten.FinalScreen, src *ebiten.Image, geo ebiten.GeoM) {
+	dst.DrawImage(src, &ebiten.DrawImageOptions{GeoM: geo, Filter: ebiten.FilterPixelated})
+}
+
+func main() {
+	window := flag.Bool("window", false, "start in a window instead of full screen")
+	mute := flag.Bool("mute", false, "no sound")
+	demo := flag.Int("demo", 0, "let `n` bots play (1-6)")
+	skip := flag.Int("skip", 0, "with -demo: fast-forward `s` seconds before showing anything")
+	seed := flag.Uint64("seed", 0, "world seed, 0 = random")
+	flag.Parse()
+
+	g := &game{snd: newSynth(), sparePads: map[ebiten.GamepadID]*device{}, seed: *seed}
+	if j, err := os.ReadFile(bestPath()); err == nil {
+		_ = json.Unmarshal(j, &g.best) // a broken file just means no record yet
+	}
+	initFont()
+	g.v.init()
+	g.toLobby()
+	if *demo > 0 {
+		g.demo = min(*demo, sim.MaxPlayers)
+		for range g.demo {
+			g.devs = append(g.devs, &device{keys: -1, bot: true})
+		}
+		g.startGame()
+		for range *skip * sim.TPS {
+			if err := g.Update(); err != nil {
+				log.Fatal(err)
+			}
+		}
+	}
+	if !*mute {
+		p, err := audio.NewContext(sampleRate).NewPlayer(g.snd)
+		if err != nil {
+			log.Fatal(err)
+		}
+		p.SetBufferSize(50 * time.Millisecond)
+		p.Play()
+	}
+	ebiten.SetWindowTitle("Tappojoulu")
+	ebiten.SetWindowSize(screenW*2, screenH*2)
+	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
+	ebiten.SetFullscreen(!*window)
+	ebiten.SetTPS(sim.TPS)
+	err := ebiten.RunGame(g)
+	if err != nil && !*mute && isAudioError(err) {
+		// No sound card: play on silently rather than not at all.
+		fmt.Fprintln(os.Stderr, "no sound:", err)
+		if exe, e := os.Executable(); e == nil {
+			c := exec.Command(exe, append([]string{"-mute"}, os.Args[1:]...)...)
+			c.Stdout, c.Stderr = os.Stdout, os.Stderr
+			err = c.Run()
+		}
+	}
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+
+func isAudioError(err error) bool {
+	s := strings.ToLower(err.Error())
+	for _, k := range []string{"audio", "oto", "alsa", "pulse", "wasapi", "winmm"} {
+		if strings.Contains(s, k) {
+			return true
+		}
+	}
+	return false
+}

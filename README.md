@@ -9,8 +9,9 @@ terrain to funnel it into kill corridors and mow it down.
 | [`web-tappokaytava/`](web-tappokaytava/) | **Tappokäytävä** | HTML5, one file, twin virtual sticks on mobile |
 | [`c64-tappokaytava/`](c64-tappokaytava/) | **Tappokäytävä C64** | Commodore 64 (cc65 + 6502 assembly) |
 | [`c64-tappojoulu/`](c64-tappojoulu/) | **Tappojoulu** | Commodore 64 Christmas edition: Santa vs. Krampus, SID soundtrack |
+| [`pc-tappojoulu/`](pc-tappojoulu/) | **Tappojoulu PC** | Linux and Windows, one-screen co-op for 1–6 players (Go) |
 
 Each folder has its own README with controls, build steps and tests. Ready-to-run C64 images
-(`.prg`, `.d64`) are in each C64 game's `release/` folder.
+(`.prg`, `.d64`) are in each C64 game's `release/` folder, and PC binaries in `pc-tappojoulu/release/`.
 
 In-game text is Finnish.
