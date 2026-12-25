@@ -1,0 +1,468 @@
+package sim
+
+import (
+	"container/heap"
+	"math"
+)
+
+const (
+	Krampus = iota
+	Elf
+	Troll
+	Snowman
+)
+
+// Balance follows the C64 version; its 50 Hz timers are scaled to 60 Hz.
+var (
+	zStep   = [4]int{18, 10, 23, 25} // ticks per cell
+	ZombHP  = [4]int{5, 3, 14, 6}
+	zStag   = [4]int{7, 5, 4, 8}
+	zDmg    = [4]int{5, 4, 9, 5}
+	zWall   = [4]int{5, 4, 14, 5}
+	floorCo = [6]int32{Snow: 1, Pit: 3, Spike: 3, Water: 2, Spawn: 1, Rubble: 1}
+	nb4     = [4]int{1, W, -1, -W}
+)
+
+type Zombie struct {
+	Type   int
+	HP     int
+	Cell   int
+	X, Y   float64 // drawn position, glides between cells
+	fx, fy float64
+	t, tt  int // ticks left of the current step, and its length
+	Left   bool
+	Frame  int
+	Flash  int
+	Owner  int  // index of the dead player steering it, or -1
+	done   bool // reached its owner's flag, attacks normally again
+	Dead   bool
+}
+
+const inf = int32(1) << 29
+
+// Field holds the cheapest travel cost from every cell to the goals.
+type Field [NC]int32
+
+func (w *World) enter(c int) int32 {
+	t := w.Map[c]
+	if t == Border {
+		return inf
+	}
+	if t >= Solid {
+		return 4 + int32(w.HP[c])/6
+	}
+	return floorCo[t]
+}
+
+type node struct {
+	d int32
+	c int
+}
+type nodes []node
+
+func (h nodes) Len() int           { return len(h) }
+func (h nodes) Less(i, j int) bool { return h[i].d < h[j].d }
+func (h nodes) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
+func (h *nodes) Push(x any)        { *h = append(*h, x.(node)) }
+func (h *nodes) Pop() any {
+	o := *h
+	x := o[len(o)-1]
+	*h = o[:len(o)-1]
+	return x
+}
+
+func (w *World) solve(f *Field, goals []int) {
+	for i := range f {
+		f[i] = inf
+	}
+	h := make(nodes, 0, 256)
+	for _, g := range goals {
+		f[g] = 0
+		h = append(h, node{0, g})
+	}
+	for len(h) > 0 {
+		n := heap.Pop(&h).(node)
+		if n.d > f[n.c] {
+			continue
+		}
+		d := n.d + w.enter(n.c)
+		for _, o := range nb4 {
+			c := n.c + o
+			if c < 0 || c >= NC || w.Map[c] == Border {
+				continue
+			}
+			if d < f[c] {
+				f[c] = d
+				heap.Push(&h, node{d, c})
+			}
+		}
+	}
+}
+
+func (w *World) updateFlow() {
+	w.flowAge++
+	if !w.dirty || w.flowAge < 6 {
+		return
+	}
+	w.dirty = false
+	w.flowAge = 0
+	var goals []int
+	for _, p := range w.Players {
+		if !p.Dead {
+			goals = append(goals, At(p.X, p.Y))
+		}
+	}
+	w.solve(&w.Flow, goals)
+	for _, p := range w.Players {
+		if p.Dead && p.Flag >= 0 {
+			w.solve(&p.field, []int{p.Flag})
+		}
+	}
+	w.Route = w.Route[:0]
+	if w.Phase == Day {
+		seen := map[int]bool{}
+		for _, s := range w.Spawners[:w.NSpawners] {
+			for _, c := range w.Trace(&w.Flow, s) {
+				if seen[c] {
+					break
+				}
+				seen[c] = true
+				w.Route = append(w.Route, c)
+			}
+		}
+	}
+}
+
+// Trace follows a field downhill from c to its goal.
+func (w *World) Trace(f *Field, c int) (path []int) {
+	for range 300 {
+		if f[c] == 0 || f[c] >= inf {
+			break
+		}
+		c = w.downhill(f, c, 0)
+		if c < 0 {
+			break
+		}
+		path = append(path, c)
+	}
+	return
+}
+
+// downhill returns the best neighbour; k rotates which one wins a tie.
+func (w *World) downhill(f *Field, c, k int) int {
+	best, bd := -1, inf
+	for i := range 4 {
+		n := c + nb4[(i+k)&3]
+		if n < 0 || n >= NC || w.Map[n] == Border || f[n] >= inf {
+			continue
+		}
+		if d := f[n] + w.enter(n); d < bd {
+			best, bd = n, d
+		}
+	}
+	return best
+}
+
+// Field returns the route map a dead player's flag gives its squad.
+func (p *Player) FlagField() *Field { return &p.field }
+
+func (w *World) pickType() int {
+	k, n := w.rng.IntN(64), w.NightNo
+	b := 0
+	if n >= 3 {
+		b = min(14, n+2) + clamp(n-12, 0, 20)
+	}
+	switch {
+	case k < b:
+		return Troll
+	case n >= 2 && k < b+8:
+		return Snowman
+	case n >= 2 && k < b+8+n*3:
+		return Elf
+	}
+	return Krampus
+}
+
+func (w *World) updateSpawning() {
+	if w.ToSpawn == 0 {
+		w.lastSpawn++
+		return
+	}
+	if w.spawnT--; w.spawnT > 0 {
+		return
+	}
+	iv := float64(max(12, 44-4*w.NightNo)+w.rng.IntN(16)) * 1.2 / w.crowd()
+	late := max(0, w.NightNo-8) // the C64 curve flattens here; keep turning the screw
+	w.spawnT = max(2, int(iv*math.Pow(0.88, float64(late))))
+	if len(w.Zombies) >= 40+25*(len(w.Players)-1)+5*late {
+		return
+	}
+	w.SpawnZombie(w.Spawners[w.rng.IntN(w.NSpawners)], w.pickType())
+}
+
+// SpawnZombie puts one zombie into cell c if it is free.
+func (w *World) SpawnZombie(c, typ int) *Zombie {
+	if w.Occ[c] != nil || w.pbox[c] > 0 {
+		return nil
+	}
+	x, y := XY(c)
+	z := &Zombie{Type: typ, HP: ZombHP[typ], Cell: c, X: x, Y: y, fx: x, fy: y, t: 12, tt: 12, Owner: -1, Left: c%W > W/2}
+	w.Occ[c] = z
+	w.Zombies = append(w.Zombies, z)
+	w.ToSpawn = max(0, w.ToSpawn-1)
+	return z
+}
+
+func (w *World) updateZombies() {
+	for _, z := range w.Zombies {
+		if z.Dead {
+			continue
+		}
+		if z.Flash > 0 {
+			z.Flash--
+		}
+		z.t--
+		if z.t <= 0 {
+			w.stepZombie(z)
+			if z.Dead {
+				continue
+			}
+		}
+		x, y := XY(z.Cell)
+		k := clampf(float64(z.t)/float64(max(1, z.tt)), 0, 1)
+		z.X, z.Y = x+(z.fx-x)*k, y+(z.fy-y)*k
+	}
+	keep := w.Zombies[:0]
+	for _, z := range w.Zombies {
+		if !z.Dead {
+			keep = append(keep, z)
+		}
+	}
+	for i := len(keep); i < len(w.Zombies); i++ {
+		w.Zombies[i] = nil
+	}
+	w.Zombies = keep
+}
+
+func clampf(v, a, b float64) float64 { return math.Max(a, math.Min(b, v)) }
+
+// wait keeps the zombie in place for n ticks.
+func (z *Zombie) wait(n int) {
+	z.fx, z.fy = XY(z.Cell)
+	z.t, z.tt = n, n
+}
+
+func (w *World) stepZombie(z *Zombie) {
+	step := zStep[z.Type]
+	// A Santa next door is always worth stopping for.
+	for _, o := range nb4 {
+		c := z.Cell + o
+		if w.pbox[c] == 0 {
+			continue
+		}
+		for _, p := range w.Players {
+			if !p.Dead && p.touches(c) {
+				if p.X < z.X-1 {
+					z.Left = true
+				} else if p.X > z.X+1 {
+					z.Left = false
+				}
+				if p.safe == 0 {
+					p.safe = 14
+					w.hurtPlayer(p, zDmg[z.Type], -1, z.Owner)
+				}
+				z.Frame ^= 1
+				z.wait(36)
+				return
+			}
+		}
+	}
+	f := &w.Flow
+	if z.Owner >= 0 && !z.done {
+		if p := w.Players[z.Owner]; p.Flag >= 0 {
+			f = &p.field
+			if f[z.Cell] <= 2 {
+				z.done = true
+				f = &w.Flow
+			}
+		}
+	}
+	k := w.rng.IntN(4)
+	n := w.downhill(f, z.Cell, k)
+	if n < 0 { // nobody left to eat: mill around
+		n = z.Cell + nb4[k]
+		if w.Map[n] >= Solid || w.Occ[n] != nil || w.rng.IntN(3) > 0 {
+			z.wait(step)
+			return
+		}
+	}
+	if w.Occ[n] != nil || w.pbox[n] > 0 {
+		// Queue jumped by someone: take any other open cell that is not uphill.
+		alt := -1
+		for i := range 4 {
+			c := z.Cell + nb4[(i+k)&3]
+			if w.Map[c] < Solid && w.Occ[c] == nil && w.pbox[c] == 0 && f[c] <= f[z.Cell] {
+				alt = c
+				break
+			}
+		}
+		if alt < 0 {
+			if o := w.Occ[n]; o != nil && f != &w.Flow && f[z.Cell] <= 6 {
+				z.done = true // the crowd at the flag is as close as it gets
+			}
+			z.wait(step/2 + w.rng.IntN(4))
+			return
+		}
+		n = alt
+	}
+	if d := n - z.Cell; d == 1 {
+		z.Left = false
+	} else if d == -1 {
+		z.Left = true
+	}
+	z.Frame ^= 1
+	if w.Map[n] >= Solid {
+		x, y := XY(n)
+		w.ev(EvThud, x, y, 0, 0)
+		w.damage(n, zWall[z.Type], z.Owner)
+		z.wait(26)
+		return
+	}
+	z.fx, z.fy = XY(z.Cell)
+	w.Occ[z.Cell] = nil
+	z.Cell = n
+	w.Occ[n] = z
+	if t := w.Map[n]; t == Pit || t == Water || t == Spike {
+		step *= 2
+	}
+	z.t, z.tt = step, step
+	if w.Map[n] == Spike {
+		if w.HP[n]--; w.HP[n] <= 0 {
+			w.Map[n], w.HP[n] = Pit, 0
+			w.dirty = true
+		}
+		w.hurtZombie(z, 2, -1, false)
+	}
+}
+
+func (w *World) hurtZombie(z *Zombie, dmg, by int, big bool) {
+	if z.Dead {
+		return
+	}
+	z.HP -= dmg
+	if z.HP > 0 {
+		if z.t < 45 {
+			z.t += zStag[z.Type]
+			z.tt = max(z.tt, z.t)
+		}
+		z.Flash = 3
+		w.ev(EvHit, z.X, z.Y, by, z.Type)
+		return
+	}
+	z.Dead = true
+	w.Occ[z.Cell] = nil
+	w.Kills++
+	n := z.Type
+	if big {
+		n += 10
+	}
+	w.ev(EvKill, z.X, z.Y, by, n)
+	if by >= 0 && by < len(w.Players) {
+		p := w.Players[by]
+		p.Kills++
+		if !p.Dead {
+			g := 4
+			if z.Type == Troll {
+				g = 10
+			}
+			p.Fury = min(100, p.Fury+g)
+		}
+	}
+	for _, p := range w.Players {
+		if d := math.Hypot(p.X-z.X, p.Y-z.Y); !p.Dead && d < 40 {
+			p.stain(0.09 * (1 - d/40))
+		}
+	}
+	if z.Type == Snowman {
+		w.booms = append(w.booms, boom{z.Cell, 1, 4, by})
+	} else if w.Map[z.Cell] == Snow && w.Pick[z.Cell] == 0 {
+		if k := w.rng.IntN(256); k < 7 {
+			w.Pick[z.Cell] = PickBaubles
+		} else if k < 13 {
+			w.Pick[z.Cell] = PickCane
+		}
+	}
+}
+
+// ---------------- the dead steer the horde ----------------
+
+const orderCutoff = 45 * TPS // orders end this long after the last spawn, so a night cannot stall
+
+// OrdersOpen tells whether dead players may still hold zombies at a flag.
+func (w *World) OrdersOpen() bool { return w.Phase == Night && w.lastSpawn < orderCutoff }
+
+// Squad lists the zombies player i steers.
+func (w *World) Squad(i int) (s []*Zombie) {
+	for _, z := range w.Zombies {
+		if z.Owner == i && !z.Dead {
+			s = append(s, z)
+		}
+	}
+	return
+}
+
+func (w *World) updateSquads() {
+	dead := 0
+	for i, p := range w.Players {
+		if p.Dead {
+			dead++
+		}
+		if p.Flag >= 0 && (!p.Dead || !w.OrdersOpen()) {
+			p.Flag = -1
+		}
+		if !p.Dead {
+			for _, z := range w.Squad(i) {
+				z.Owner = -1
+			}
+		}
+	}
+	if dead == 0 || w.Tick%20 != 0 {
+		return
+	}
+	quota := clamp(len(w.Zombies)/(dead+1), 3, 12)
+	for i, p := range w.Players {
+		if p.Dead {
+			w.recruit(i, quota-len(w.Squad(i)))
+		}
+	}
+}
+
+// recruit hands the n masterless zombies closest to the cursor to player i.
+func (w *World) recruit(i, n int) {
+	p := w.Players[i]
+	for ; n > 0; n-- {
+		var best *Zombie
+		bd := math.Inf(1)
+		for _, z := range w.Zombies {
+			if d := math.Hypot(z.X-p.X, z.Y-p.Y); !z.Dead && z.Owner < 0 && d < bd {
+				best, bd = z, d
+			}
+		}
+		if best == nil {
+			return
+		}
+		best.Owner, best.done = i, false
+	}
+}
+
+func (w *World) setFlag(i, c int) {
+	p := w.Players[i]
+	x, y := clamp(c%W, 1, W-2), clamp(c/W, 1, H-2)
+	p.Flag = C(x, y)
+	w.solve(&p.field, []int{p.Flag})
+	for _, z := range w.Squad(i) {
+		z.done = false
+	}
+	fx, fy := XY(p.Flag)
+	w.ev(EvFlag, fx, fy, i, 1)
+}

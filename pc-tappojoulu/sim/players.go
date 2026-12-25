@@ -1,0 +1,579 @@
+package sim
+
+import "math"
+
+// Input is one player's controls for one tick.
+type Input struct {
+	MX, MY  float64 // movement, length <= 1
+	AX, AY  float64 // aim direction; zero = aim where you walk
+	Pointer bool    // PX, PY hold a mouse position in world pixels
+	PX, PY  float64
+	Fire    bool
+	Use     bool
+	Grenade bool
+	Rage    bool
+	Ready   bool
+	Assist  float64 // aim assist half-angle in radians
+}
+
+type Player struct {
+	Idx      int
+	X, Y     float64 // the Santa, or the ghost's cursor when Dead
+	Aim      float64
+	HP       int
+	Dead     bool
+	Gone     bool // device unplugged: do not wait for this player's "ready"
+	Heat     float64
+	Overheat bool
+	Fury     int
+	RageT    int
+	Grenades int
+	Carry    int // kind + 1, 0 = empty hands
+	CarryN   int
+	Ready    bool
+	Blood    float64 // 0..1, how soaked the suit is
+	Walk     float64 // distance walked, drives the leg animation
+	Moving   bool
+	ShotT    int
+	HurtT    int
+
+	Kills  int
+	Deaths int
+	FF     int // damage dealt to other Santas
+	Claws  int // damage dealt to Santas by this player's squad
+
+	Flag  int // cell the squad is ordered to, or -1
+	field Field
+
+	fireCD, actCD, safe    int
+	pFire, pUse, pGr, pRd  bool
+	fireLock, useLock, pRg bool
+	boxes                  [4]int
+	boxed                  bool
+	lastCell               int
+}
+
+const (
+	bulletDmgFriend = 8
+	bulletDmgWall   = 20
+	gunRange        = 20 * Cell
+)
+
+// AddPlayer joins a new Santa. During a night they start among the dead.
+func (w *World) AddPlayer() *Player {
+	if len(w.Players) >= MaxPlayers {
+		return nil
+	}
+	p := &Player{Idx: len(w.Players), HP: 100, Grenades: 3, Flag: -1, lastCell: -1,
+		pRd: true} // the press that started the game is not a "ready"
+	w.Players = append(w.Players, p)
+	if w.Phase == Day {
+		w.revive(p)
+		p.HP = 100
+	} else {
+		p.Dead = true
+		p.X, p.Y = W*Cell/2, H*Cell/2
+	}
+	return p
+}
+
+func (w *World) revive(p *Player) {
+	at := C(W/2-3+(p.Idx%3)*3, H/2-1+(p.Idx/3)*3)
+	c := w.openNear(at, func(c int) bool {
+		return (w.Map[c] == Snow || w.Map[c] == Rubble) && w.pbox[c] == 0 && w.Occ[c] == nil
+	})
+	p.X, p.Y = XY(c)
+	p.Dead = false
+	p.HP = 60
+	p.Heat, p.Overheat = 0, false
+	p.Blood = 0
+	p.Flag = -1
+	p.lastCell = -1
+	w.setBox(p)
+	w.dirty = true
+}
+
+func (p *Player) stain(d float64) { p.Blood = min(1, p.Blood+d) }
+
+func (p *Player) touches(c int) bool {
+	return p.boxed && (p.boxes[0] == c || p.boxes[1] == c || p.boxes[2] == c || p.boxes[3] == c)
+}
+
+func corners(x, y float64) [4]int {
+	x0, x1 := x-3, x+2.99
+	y0, y1 := y-3, y+2.99
+	return [4]int{At(x0, y0), At(x1, y0), At(x0, y1), At(x1, y1)}
+}
+
+func (w *World) clearBox(p *Player) {
+	if p.boxed {
+		for _, c := range p.boxes {
+			w.pbox[c]--
+		}
+		p.boxed = false
+	}
+}
+
+func (w *World) setBox(p *Player) {
+	w.clearBox(p)
+	p.boxes = corners(p.X, p.Y)
+	p.boxed = true
+	for _, c := range p.boxes {
+		w.pbox[c]++
+	}
+}
+
+func (w *World) free(x, y float64) bool {
+	for _, c := range corners(x, y) {
+		if w.Map[c] >= Solid || w.Occ[c] != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// slide moves along one axis and nudges the Santa round corners into one-cell corridors.
+func (w *World) slide(p *Player, dx, dy float64) {
+	if w.free(p.X+dx, p.Y+dy) {
+		p.X += dx
+		p.Y += dy
+		return
+	}
+	v := math.Abs(dx + dy)
+	for off := 1.0; off <= 3; off++ {
+		for _, s := range [2]float64{-1, 1} {
+			ox, oy := 0.0, s
+			if dx == 0 {
+				ox, oy = s, 0
+			}
+			if w.free(p.X+dx+ox*off, p.Y+dy+oy*off) && w.free(p.X+ox*v, p.Y+oy*v) {
+				p.X += ox * v
+				p.Y += oy * v
+				return
+			}
+		}
+	}
+}
+
+// Target is the neighbouring cell the player digs or builds in.
+func (p *Player) Target() int {
+	a := math.Round(p.Aim/(math.Pi/4)) * math.Pi / 4
+	c := At(p.X, p.Y)
+	x := clamp(c%W+int(math.Round(math.Cos(a))), 0, W-1)
+	y := clamp(c/W+int(math.Round(math.Sin(a))), 0, H-1)
+	return C(x, y)
+}
+
+func (w *World) updatePlayer(p *Player, in Input) {
+	fire, use := in.Fire && !p.pFire, in.Use && !p.pUse
+	gren, rage, ready := in.Grenade && !p.pGr, in.Rage && !p.pRg, in.Ready && !p.pRd
+	p.pFire, p.pUse, p.pGr, p.pRg, p.pRd = in.Fire, in.Use, in.Grenade, in.Rage, in.Ready
+	if !in.Fire {
+		p.fireLock = false
+	}
+	if !in.Use {
+		p.useLock = false
+	}
+	for _, t := range []*int{&p.fireCD, &p.actCD, &p.safe, &p.ShotT, &p.HurtT, &p.RageT} {
+		if *t > 0 {
+			*t--
+		}
+	}
+	if l := math.Hypot(in.MX, in.MY); l > 1 {
+		in.MX /= l
+		in.MY /= l
+	}
+	if p.Dead {
+		w.updateGhost(p, in, fire, use, gren)
+		return
+	}
+
+	// ---- moving and aiming
+	p.Moving = math.Hypot(in.MX, in.MY) > 0.2
+	c := At(p.X, p.Y)
+	if p.Moving {
+		v := 1.1
+		if p.Carry > 0 {
+			v = 0.9
+		}
+		if w.Map[c] == Water {
+			v *= 0.5
+		}
+		if in.MX != 0 {
+			w.slide(p, in.MX*v, 0)
+		}
+		if in.MY != 0 {
+			w.slide(p, 0, in.MY*v)
+		}
+		p.Walk += v
+	}
+	switch {
+	case in.Pointer:
+		p.Aim = math.Atan2(in.PY-p.Y, in.PX-p.X)
+	case math.Hypot(in.AX, in.AY) > 0.35:
+		p.Aim = math.Atan2(in.AY, in.AX)
+	case p.Moving && (!in.Fire || p.fireLock):
+		p.Aim = math.Atan2(in.MY, in.MX)
+	}
+	w.setBox(p)
+	c = At(p.X, p.Y)
+	if c != p.lastCell {
+		p.lastCell = c
+		w.dirty = true
+	}
+	if w.Map[c] == Water {
+		p.Blood = max(0, p.Blood-0.004) // the ice hole washes the suit
+	}
+	switch w.Pick[c] {
+	case PickBaubles:
+		p.Grenades = min(9, p.Grenades+2)
+		w.ev(EvPick, p.X, p.Y, p.Idx, 1)
+	case PickCane:
+		p.HP = min(100, p.HP+30)
+		w.ev(EvPick, p.X, p.Y, p.Idx, 2)
+	}
+	w.Pick[c] = PickNone
+
+	// ---- actions
+	if ready && w.Phase == Day {
+		p.Ready = !p.Ready
+	}
+	if rage && p.Fury >= 100 {
+		p.Fury, p.RageT, p.Heat, p.Overheat = 0, 5*TPS, 0, false
+		w.ev(EvRage, p.X, p.Y, p.Idx, 0)
+	}
+	if gren {
+		w.throw(p)
+	}
+	if p.Carry > 0 && fire {
+		w.dropCarry(p)
+		p.fireLock = true
+	} else if in.Fire && p.Carry == 0 && !p.fireLock && !p.Overheat && p.fireCD == 0 {
+		w.shoot(p, in.Assist)
+	}
+	if in.Use && !p.useLock && p.actCD == 0 {
+		w.use(p, use)
+	}
+
+	cool := 0.85
+	if p.Overheat || !in.Fire {
+		cool = 1.6
+	}
+	p.Heat = max(0, p.Heat-cool)
+	if p.Overheat && p.Heat < 30 {
+		p.Overheat = false
+	}
+}
+
+func (w *World) throw(p *Player) {
+	if p.Grenades == 0 {
+		w.ev(EvDeny, p.X, p.Y, p.Idx, 0)
+		return
+	}
+	p.Grenades--
+	s, c := math.Sincos(p.Aim)
+	w.Grenades = append(w.Grenades, &Grenade{X: p.X, Y: p.Y, VX: c * 2.6, VY: s * 2.6, Fly: 26, Fuse: 54, By: p.Idx})
+	w.ev(EvThrow, p.X, p.Y, p.Idx, 0)
+}
+
+func (w *World) shoot(p *Player, assist float64) {
+	a := p.Aim
+	if assist > 0 {
+		best := assist
+		for _, z := range w.Zombies {
+			dx, dy := z.X-p.X, z.Y-p.Y
+			d := math.Hypot(dx, dy)
+			if d > gunRange || d < 1 {
+				continue
+			}
+			za := math.Atan2(dy, dx)
+			diff := math.Abs(math.Remainder(za-p.Aim, 2*math.Pi))
+			if diff < best && w.Sees(p.X, p.Y, z.X, z.Y) {
+				best, a = diff, za
+			}
+		}
+	}
+	dmg := 1
+	p.fireCD = 8
+	if p.RageT > 0 {
+		dmg, p.fireCD = 2, 4
+	} else if p.Heat += 13; p.Heat >= 100 {
+		p.Heat, p.Overheat = 100, true
+		w.ev(EvHot, p.X, p.Y, p.Idx, 0)
+	}
+	p.ShotT = 4
+	s, c := math.Sincos(a)
+	x, y := p.X, p.Y
+	var hits [3]*Zombie
+	n := 0
+	for d := 0.0; d < gunRange && n < 3; d++ {
+		x, y = p.X+c*d, p.Y+s*d
+		cell := At(x, y)
+		if t := w.Map[cell]; t >= Solid {
+			w.ev(EvSpark, x, y, p.Idx, int(t))
+			if t == Wood || t == Parcel {
+				w.damage(cell, bulletDmgWall, p.Idx)
+			}
+			break
+		}
+		if d < 3 {
+			continue
+		}
+		if q := w.santaAt(x, y, p); q != nil {
+			w.hurtPlayer(q, bulletDmgFriend*dmg, p.Idx, -1)
+			break
+		}
+		// Zombies glide between cells, so the one under the bullet is registered here or next door.
+		for _, o := range [5]int{0, 1, -1, W, -W} {
+			if cell+o < 0 || cell+o >= NC {
+				continue
+			}
+			z := w.Occ[cell+o]
+			if z == nil || z == hits[0] || z == hits[1] || math.Abs(z.X-x) > 4 || math.Abs(z.Y-y) > 4.5 {
+				continue
+			}
+			w.hurtZombie(z, dmg, p.Idx, dmg > 1)
+			hits[n] = z
+			if n++; n == 3 {
+				break
+			}
+		}
+	}
+	w.Events = append(w.Events, Event{Kind: EvShot, X: p.X + c*6, Y: p.Y + s*6, X2: x, Y2: y, Who: p.Idx})
+}
+
+func (w *World) santaAt(x, y float64, not *Player) *Player {
+	for _, q := range w.Players {
+		if q != not && !q.Dead && math.Abs(q.X-x) < 3.5 && math.Abs(q.Y-y) < 4.5 {
+			return q
+		}
+	}
+	return nil
+}
+
+// Sees tells whether no solid tile blocks the line between two points.
+func (w *World) Sees(x0, y0, x1, y1 float64) bool {
+	d := math.Hypot(x1-x0, y1-y0)
+	for t := 0.0; t < d; t += 2 {
+		if w.Map[At(x0+(x1-x0)*t/d, y0+(y1-y0)*t/d)] >= Solid {
+			return false
+		}
+	}
+	return true
+}
+
+// hurtPlayer: by is the shooter or bomber (-1 = none), squad the dead player whose zombie bit (-1 = none).
+func (w *World) hurtPlayer(p *Player, dmg, by, squad int) {
+	if p.Dead || w.Phase == Over {
+		return
+	}
+	if p.RageT > 0 {
+		dmg /= 2
+	}
+	p.HP -= dmg
+	p.HurtT = 8
+	p.stain(0.02 * float64(dmg))
+	w.ev(EvHurt, p.X, p.Y, p.Idx, dmg)
+	if by >= 0 && by != p.Idx {
+		w.Players[by].FF += dmg
+	}
+	if squad >= 0 {
+		w.Players[squad].Claws += dmg
+	}
+	if p.HP > 0 {
+		return
+	}
+	w.dropCarry(p)
+	p.HP = 0
+	p.Dead = true
+	p.Deaths++
+	p.Ready = false
+	p.RageT = 0
+	p.fireLock, p.useLock = true, true
+	w.clearBox(p)
+	w.dirty = true
+	w.ev(EvDie, p.X, p.Y, p.Idx, by)
+	for _, q := range w.Players {
+		if !q.Dead && math.Hypot(p.X-q.X, p.Y-q.Y) < 32 {
+			q.stain(0.25)
+		}
+	}
+	switch {
+	case by == p.Idx:
+		w.say("PUKKI "+Names[p.Idx]+" RÄJÄYTTI ITSENSÄ!", 3*TPS)
+	case by >= 0:
+		w.say("PUKKI "+Names[by]+" TAPPOI KAVERIN: "+Names[p.Idx]+"!", 3*TPS)
+	case squad >= 0:
+		w.say("HAAMU "+Names[squad]+" NAPPASI PUKIN "+Names[p.Idx]+"!", 3*TPS)
+	default:
+		w.say("PUKKI "+Names[p.Idx]+" KAATUI - NYT SE OHJAA LAUMAA!", 3*TPS)
+	}
+}
+
+// Names of the player colours.
+var Names = [MaxPlayers]string{"PUNA", "VIHREÄ", "SINI", "KELTA", "LILA", "TURKOOSI"}
+
+func (w *World) updateGhost(p *Player, in Input, fire, use, gren bool) {
+	if in.Pointer {
+		p.X, p.Y = in.PX, in.PY
+	} else {
+		p.X += in.MX * 2.4
+		p.Y += in.MY * 2.4
+	}
+	p.X = clampf(p.X, Cell, (W-1)*Cell-1)
+	p.Y = clampf(p.Y, Cell, (H-1)*Cell-1)
+	if w.Phase != Night {
+		return
+	}
+	switch {
+	case fire && !p.fireLock:
+		if w.OrdersOpen() {
+			w.setFlag(p.Idx, At(p.X, p.Y))
+		} else {
+			w.ev(EvDeny, p.X, p.Y, p.Idx, 0)
+		}
+	case use && !p.useLock:
+		p.Flag = -1
+		w.ev(EvFlag, p.X, p.Y, p.Idx, 0)
+	case gren:
+		n := len(w.Squad(p.Idx))
+		for _, z := range w.Squad(p.Idx) {
+			z.Owner = -1
+		}
+		w.recruit(p.Idx, max(3, n))
+		w.ev(EvFlag, p.X, p.Y, p.Idx, 2)
+	}
+}
+
+// ---------------- digging, carrying, building ----------------
+
+func (w *World) dropCarry(p *Player) {
+	if p.Carry == 0 {
+		return
+	}
+	b := &Bundle{Kind: uint8(p.Carry - 1), N: p.CarryN, X: p.X, Y: p.Y}
+	w.settle(b)
+	w.Bundles = append(w.Bundles, b)
+	p.Carry, p.CarryN = 0, 0
+	w.ev(EvLand, b.X, b.Y, p.Idx, 0)
+}
+
+// stepBack moves the builder's toes out of the cell being built in.
+func (w *World) stepBack(p *Player, c int) {
+	cx, cy := XY(c)
+	for i := 0; i < 8 && p.touches(c); i++ {
+		x, y := p.X, p.Y
+		if math.Abs(p.X-cx) >= math.Abs(p.Y-cy) {
+			x += math.Copysign(1, p.X-cx)
+		} else {
+			y += math.Copysign(1, p.Y-cy)
+		}
+		if !w.free(x, y) {
+			return
+		}
+		p.X, p.Y = x, y
+		w.setBox(p)
+	}
+}
+
+// CanPlace tells whether the carried bundle fits in cell c.
+func (w *World) CanPlace(kind uint8, c int) bool {
+	if w.Occ[c] != nil || w.pbox[c] > 0 || w.Pick[c] != 0 || w.bundleAt(c) != nil {
+		return false
+	}
+	if kind == KSpike {
+		return w.Map[c] == Pit
+	}
+	return w.Map[c] == Snow || w.Map[c] == Rubble
+}
+
+// CanDig tells whether "use" does something to cell c with empty hands.
+func (w *World) CanDig(c int) bool {
+	t := w.Map[c]
+	return w.Phase == Day && t != Border && t != Spawn && t != Water && w.bundleAt(c) == nil
+}
+
+func (w *World) use(p *Player, pressed bool) {
+	c := p.Target()
+	x, y := XY(c)
+	if p.Carry > 0 {
+		k := uint8(p.Carry - 1)
+		w.stepBack(p, c)
+		if !w.CanPlace(k, c) {
+			if pressed {
+				w.ev(EvDeny, p.X, p.Y, p.Idx, 0)
+				if k == KSpike {
+					w.say("PIIKIT VAIN KUOPPAAN - KAIVA ENSIN", TPS)
+				}
+			}
+			return
+		}
+		w.Map[c], w.HP[c] = KindTile[k], MaxHP[KindTile[k]]
+		if p.CarryN--; p.CarryN == 0 {
+			p.Carry = 0
+			p.useLock = true
+		}
+		p.actCD = 10
+		w.dirty = true
+		w.ev(EvPlace, x, y, p.Idx, int(k))
+		return
+	}
+	if pressed {
+		var best *Bundle
+		bd := 13.0
+		for _, b := range w.Bundles {
+			if d := math.Hypot(b.X-p.X, b.Y-p.Y); b.Z == 0 && d < bd {
+				best, bd = b, d
+			}
+		}
+		if best != nil {
+			w.removeBundle(best)
+			p.Carry, p.CarryN = int(best.Kind)+1, best.N
+			p.useLock = true
+			w.ev(EvPick, p.X, p.Y, p.Idx, 0)
+			return
+		}
+	}
+	if !w.CanDig(c) {
+		if pressed {
+			w.ev(EvDeny, p.X, p.Y, p.Idx, 0)
+			if w.Phase == Night {
+				w.say("YÖLLÄ EI KAIVETA", TPS)
+			}
+		}
+		return
+	}
+	p.actCD = 12
+	switch t := w.Map[c]; t {
+	case Wood, Parcel, Spike: // take a placed block back
+		if !pressed {
+			return
+		}
+		for k, kt := range KindTile {
+			if kt == t {
+				p.Carry, p.CarryN = k+1, 1
+			}
+		}
+		w.Map[c], w.HP[c] = Snow, 0
+		if t == Spike {
+			w.Map[c] = Pit
+		}
+		p.useLock = true
+		w.ev(EvPick, p.X, p.Y, p.Idx, 0)
+	case Rock, Tree:
+		if w.HP[c] -= 30; w.HP[c] <= 0 {
+			w.Map[c], w.HP[c] = Snow, 0
+		}
+		w.ev(EvDig, x, y, p.Idx, int(t))
+	case Pit: // fill it in again
+		if !pressed {
+			return
+		}
+		w.Map[c] = Snow
+		w.ev(EvDig, x, y, p.Idx, int(t))
+	default:
+		w.Map[c], w.Pick[c] = Pit, PickNone
+		w.ev(EvDig, x, y, p.Idx, int(t))
+	}
+	w.dirty = true
+}
