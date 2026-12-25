@@ -405,7 +405,7 @@ func (w *World) judge() {
 	if w.TreeMax > 0 {
 		left = min(left, float64(w.TreeHP)/float64(w.TreeMax))
 	}
-	w.Mood = clampf(w.Mood*(1+w.Rules.Director*2*(left-0.5)), 0.5, 4)
+	w.Mood = clampf(w.Mood*(1+w.Rules.Director*2*(left-0.5)), 0.25, 4)
 }
 
 func (w *World) startDay() {
