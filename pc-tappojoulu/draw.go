@@ -80,6 +80,8 @@ func (v *view) paintGround(w *sim.World) {
 			set(b.pixO, c, 0)
 		case sim.Tree:
 			b.pixO[c*4] = 150
+		case sim.Yule:
+			b.pixO[c*4] = 110
 		}
 	}
 	for _, c := range w.Spawners[:w.NSpawners] {
@@ -247,6 +249,20 @@ func (v *view) queueTiles(w *sim.World, frame int) {
 		}
 		return false
 	}
+	if w.TreeHP > 0 {
+		x, y := float64(sim.W*sim.Cell/2), float64(sim.H*sim.Cell/2)
+		k := 1 - float64(w.TreeHP)/float64(w.TreeMax)
+		l := look{scale: 2.1, char: f32(0.55 * k)}
+		if w.TreeHurt > 0 {
+			l.rot = 0.03 * math.Sin(float64(frame)*1.3)
+		}
+		for i := -4; i <= 0; i += 2 {
+			if behind(x-8+float64(4+i)*4, y+8, 44) {
+				l.alpha = 0.55
+			}
+		}
+		sc.put(g.frame("tree", 1), x, y+9, y+8, l, 1)
+	}
 	for c, t := range w.Map {
 		x, y := sim.XY(c)
 		hp := 1.0
@@ -405,14 +421,26 @@ func (v *view) queueSanta(w *sim.World, p *sim.Player, frame int) {
 	} else if t == sim.Water {
 		l.sink = 5
 	}
+	order0 := y
+	if p.Kneel {
+		l.sink = 3.5
+	} else if p.Up {
+		y -= 8
+		order0 += 6
+	} else if p.DashT > 0 {
+		y -= 5 * math.Sin(float64(p.DashT)/11*math.Pi)
+	}
 	v.marker(p.X, y, 6.5, "ring", c, 1)
+	if p.HoT > 0 {
+		v.marker(p.X, y, 14+3*math.Sin(v.clock*9), "ring", cRed, 0.9)
+	}
 	if p.RageT > 0 {
 		v.marker(p.X, y, 13, "soft", rgb{1, 0.1, 0.05}, 0.8)
 	}
-	sc.put(g.frame(n, d*7+f), x, y, y, l, 1)
+	sc.put(g.frame(n, d*7+f), x, y, order0, l, 1)
 	s, co := math.Sincos(p.Aim)
 	if p.Carry > 0 {
-		v.bundle(uint8(p.Carry-1), x+co, y-11+l.sink*0.8, y+0.2, p.CarryFuse, 0)
+		v.bundle(uint8(p.Carry-1), x+co, y-11+l.sink*0.8, order0+0.2, p.CarryFuse, 0)
 		return
 	}
 	order := 0.1
@@ -427,7 +455,12 @@ func (v *view) queueSanta(w *sim.World, p *sim.Player, frame int) {
 	if p.ShotT > 1 {
 		k = 2.4
 	}
-	sc.put(g.frame([4]string{"gun0", "gun1", "gun2", "gun3"}[p.Weapon], d), x+co*k, y+s*k, y+order, gl, 0)
+	if p.SwingT > 0 {
+		d = (d + 16 - 4 + (10-p.SwingT)*8/10) % 16
+		sc.put(g.frame("gun4", d), x+co*5, y+s*5, order0+order, look{sink: l.sink}, 0)
+		return
+	}
+	sc.put(g.frame([4]string{"gun0", "gun1", "gun2", "gun3"}[p.Weapon], d), x+co*k, y+s*k, order0+order, gl, 0)
 }
 
 func (v *view) queueZombie(w *sim.World, z *sim.Zombie) {
@@ -591,6 +624,10 @@ func (v *view) queueLights(w *sim.World) {
 		if z.Type == sim.Boss {
 			v.lit(z.X, z.Y+4, 80, rgb{1.2, 0.18, 0.08}.mul(n), false, 0)
 		}
+	}
+	if w.TreeHP > 0 {
+		k := 0.45 + 0.55*float64(w.TreeHP)/float64(w.TreeMax)
+		v.lit(sim.W*sim.Cell/2, sim.H*sim.Cell/2-10, 120, rgb{1.25, 0.8, 0.38}.mul(f32(k)*n*flick(7)), false, 0)
 	}
 	for c, t := range w.Map {
 		if t == sim.Tree {

@@ -1,6 +1,9 @@
 package sim
 
-import "math"
+import (
+	"math"
+	"slices"
+)
 
 // Input is one player's controls for one tick.
 type Input struct {
@@ -8,10 +11,17 @@ type Input struct {
 	AX, AY  float64 // aim direction; zero = aim where you walk
 	Pointer bool    // PX, PY hold a mouse position in world pixels
 	PX, PY  float64
-	Fire    bool
-	Use     bool
-	Grenade bool
-	Rage    bool
+	Fire    bool // primary weapon
+	Alt     bool // secondary: shovel or baubles
+	Next    bool // next primary
+	Next2   bool // next secondary
+	Use     bool // pick up, place, dig
+	Grenade bool // a bauble, whatever the secondary is
+	Dash    bool
+	Shove   bool
+	Kneel   bool
+	Ho      bool // laugh, or rage once angry enough
+	Wipe    bool
 	Ready   bool
 	Assist  float64 // aim assist half-angle in radians
 }
@@ -41,7 +51,8 @@ type Player struct {
 	Deaths    int
 	FF        int // damage dealt to other Santas
 	Weapon    int
-	Ammo      int
+	Ammo      [4]int
+	Second    int // Shovel or Baubles
 	Burn      int
 	CarryFuse int
 	VX, VY    float64 // knockback and sliding
@@ -49,17 +60,28 @@ type Player struct {
 	spiked    int // ticks of grace to climb out of the spikes
 	pushedBy  int
 
+	Face   float64 // blood in the eyes, 0..1
+	DashT  int
+	SwingT int
+	HoT    int // ticks left of being the most interesting thing around
+	WipeT  int
+	Kneel  bool
+	Up     bool // standing on a crate
+
+	dashX, dashY          float64
+	dashCD, shoveCD, hoCD int
+	last                  Input
+
 	Claws int // damage dealt to Santas by this player's squad
 
 	Flag  int // cell the squad is ordered to, or -1
 	field Field
 
-	fireCD, actCD, safe    int
-	pFire, pUse, pGr, pRd  bool
-	fireLock, useLock, pRg bool
-	boxes                  [4]int
-	boxed                  bool
-	lastCell               int
+	fireCD, actCD, safe int
+	fireLock, useLock   bool
+	boxes               [4]int
+	boxed               bool
+	lastCell            int
 }
 
 const (
@@ -74,8 +96,13 @@ func (w *World) AddPlayer() *Player {
 		return nil
 	}
 	p := &Player{Idx: len(w.Players), HP: 100, Grenades: 3, Flag: -1, lastCell: -1, pushedBy: -1,
-		pRd: true} // the press that started the game is not a "ready"
+		last: Input{Ready: true}} // the press that started the game is not a "ready"
 	w.Players = append(w.Players, p)
+	full := w.TreeHP == w.TreeMax
+	w.TreeMax = int(w.Rules.TreeHP * w.crowd())
+	if full {
+		w.TreeHP = w.TreeMax
+	}
 	if w.Phase == Day {
 		w.revive(p)
 		p.HP = 100
@@ -93,18 +120,22 @@ func (w *World) revive(p *Player) {
 	})
 	p.X, p.Y = XY(c)
 	p.Dead = false
-	p.HP = 60
+	p.HP = int(w.Rules.ReviveHP)
 	p.Heat, p.Overheat = 0, false
 	p.Blood = 0
 	p.Flag = -1
 	p.Burn, p.CarryFuse, p.VX, p.VY, p.stuck, p.pushedBy = 0, 0, 0, 0, 0, -1
-	p.Weapon, p.Ammo = WGun, 0
+	p.Weapon, p.Ammo, p.Second = WGun, [4]int{}, Shovel
+	p.Face, p.DashT, p.HoT, p.WipeT, p.Up, p.Kneel = 0, 0, 0, 0, false, false
 	p.lastCell = -1
 	w.setBox(p)
 	w.dirty = true
 }
 
-func (p *Player) stain(d float64) { p.Blood = min(1, p.Blood+d) }
+func (p *Player) stain(d float64) {
+	p.Blood = min(1, p.Blood+d)
+	p.Face = min(1, p.Face+d*0.7)
+}
 
 func (p *Player) touches(c int) bool {
 	return p.boxed && (p.boxes[0] == c || p.boxes[1] == c || p.boxes[2] == c || p.boxes[3] == c)
@@ -144,8 +175,21 @@ func (w *World) free(x, y float64) bool {
 }
 
 // slide moves along one axis and nudges the Santa round corners into one-cell corridors.
+// fits is free for p, who may be standing on crates.
+func (w *World) fits(p *Player, x, y float64) bool {
+	if !p.Up {
+		return w.free(x, y)
+	}
+	for _, c := range corners(x, y) {
+		if t := w.Map[c]; t >= Solid && t != Wood || w.Occ[c] != nil {
+			return false
+		}
+	}
+	return true
+}
+
 func (w *World) slide(p *Player, dx, dy float64) {
-	if w.free(p.X+dx, p.Y+dy) {
+	if w.fits(p, p.X+dx, p.Y+dy) {
 		p.X += dx
 		p.Y += dy
 		return
@@ -157,7 +201,7 @@ func (w *World) slide(p *Player, dx, dy float64) {
 			if dx == 0 {
 				ox, oy = s, 0
 			}
-			if w.free(p.X+dx+ox*off, p.Y+dy+oy*off) && w.free(p.X+ox*v, p.Y+oy*v) {
+			if w.fits(p, p.X+dx+ox*off, p.Y+dy+oy*off) && w.fits(p, p.X+ox*v, p.Y+oy*v) {
 				p.X += ox * v
 				p.Y += oy * v
 				return
@@ -176,9 +220,11 @@ func (p *Player) Target() int {
 }
 
 func (w *World) updatePlayer(p *Player, in Input) {
-	fire, use := in.Fire && !p.pFire, in.Use && !p.pUse
-	gren, rage, ready := in.Grenade && !p.pGr, in.Rage && !p.pRg, in.Ready && !p.pRd
-	p.pFire, p.pUse, p.pGr, p.pRg, p.pRd = in.Fire, in.Use, in.Grenade, in.Rage, in.Ready
+	was := p.last
+	p.last = in
+	fire, use := in.Fire && !was.Fire, in.Use && !was.Use
+	alt, ready := in.Alt && !was.Alt, in.Ready && !was.Ready
+	gren := in.Grenade && !was.Grenade || alt && (p.Dead || p.Second == Baubles)
 	if !in.Fire {
 		p.fireLock = false
 	}
@@ -201,8 +247,19 @@ func (w *World) updatePlayer(p *Player, in Input) {
 
 	// ---- moving and aiming
 	p.Moving = math.Hypot(in.MX, in.MY) > 0.2
+	w.moves(p, in, was)
+	w.climb(p, in)
 	c := At(p.X, p.Y)
-	if p.Moving {
+	if p.DashT > 0 {
+		p.DashT--
+		w.slide(p, p.dashX*dashSpeed, 0)
+		w.slide(p, 0, p.dashY*dashSpeed)
+		if p.DashT == 0 {
+			p.lastCell = -1 // landed
+		}
+	} else if p.Kneel {
+		p.Moving = false
+	} else if p.Moving {
 		v := 1.1
 		if p.Carry > 0 {
 			v = 0.9
@@ -241,16 +298,21 @@ func (w *World) updatePlayer(p *Player, in Input) {
 	}
 	w.setBox(p)
 	c = At(p.X, p.Y)
-	was := p.lastCell
-	if c != was {
+	from := p.lastCell
+	if c != from {
 		p.lastCell = c
 		w.dirty = true
 	}
-	w.hazards(p, c, was)
+	if p.DashT == 0 { // over the pit in one leap
+		w.hazards(p, c, from)
+	} else if p.CarryFuse > 1 {
+		p.CarryFuse--
+	}
 	if p.Dead {
 		return
 	}
 	if w.Map[c] == Water {
+		p.Face = max(0, p.Face-0.01)
 		p.Blood = max(0, p.Blood-0.004) // the ice hole washes the suit
 	}
 	switch w.Pick[c] {
@@ -269,7 +331,7 @@ func (w *World) updatePlayer(p *Player, in Input) {
 	if ready && w.Phase == Day {
 		p.Ready = !p.Ready
 	}
-	if rage && p.Fury >= 100 {
+	if in.Ho && !was.Ho && p.Fury >= 100 {
 		p.Fury, p.RageT, p.Heat, p.Overheat = 0, 5*TPS, 0, false
 		w.ev(EvRage, p.X, p.Y, p.Idx, 0)
 	}
@@ -289,6 +351,8 @@ func (w *World) updatePlayer(p *Player, in Input) {
 	}
 	if in.Use && !p.useLock && p.actCD == 0 {
 		w.use(p, use)
+	} else if in.Alt && p.Second == Shovel && p.Carry == 0 && p.actCD == 0 {
+		w.swing(p, alt)
 	}
 
 	cool := 0.85
@@ -326,14 +390,14 @@ func (w *World) glide(p *Player, c int) {
 // drift moves a Santa who has no say in it; walls stop it.
 func (w *World) drift(p *Player, dx, dy float64) {
 	if dx != 0 {
-		if w.free(p.X+dx, p.Y) {
+		if w.fits(p, p.X+dx, p.Y) {
 			p.X += dx
 		} else {
 			p.VX *= -0.3
 		}
 	}
 	if dy != 0 {
-		if w.free(p.X, p.Y+dy) {
+		if w.fits(p, p.X, p.Y+dy) {
 			p.Y += dy
 		} else {
 			p.VY *= -0.3
@@ -353,6 +417,21 @@ func (w *World) throw(p *Player) {
 	w.ev(EvThrow, p.X, p.Y, p.Idx, 0)
 }
 
+// coverReach is how close a crate must be to shoot over it: the next cell, not the one behind.
+const coverReach = 11
+
+// Clear tells whether a bullet from p would reach x, y.
+func (w *World) Clear(p *Player, x, y float64) bool {
+	d := math.Hypot(x-p.X, y-p.Y)
+	for t := 0.0; t < d; t += 2 {
+		k := w.Map[At(p.X+(x-p.X)*t/d, p.Y+(y-p.Y)*t/d)]
+		if k >= Solid && !(k == Wood && w.Rules.Punch > 0) && !(p.Up && k < Border) {
+			return false
+		}
+	}
+	return true
+}
+
 func (w *World) shoot(p *Player, assist float64) {
 	a := p.Aim
 	if assist > 0 {
@@ -365,21 +444,25 @@ func (w *World) shoot(p *Player, assist float64) {
 			}
 			za := math.Atan2(dy, dx)
 			diff := math.Abs(math.Remainder(za-p.Aim, 2*math.Pi))
-			if diff < best && w.Sees(p.X, p.Y, z.X, z.Y) {
+			if diff < best && w.Clear(p, z.X, z.Y) {
 				best, a = diff, za
 			}
 		}
 	}
-	dmg := 1
+	a += (w.rng.Float64()*2 - 1) * p.spread()
+	dmg, pierce, heat := 1, 3, w.Rules.GunHeat
+	if p.Kneel {
+		pierce, heat = 5, heat*0.7
+	}
 	p.fireCD = 8
 	if p.RageT > 0 {
 		dmg, p.fireCD = 2, 4
-	} else if p.Heat += 13; p.Heat >= 100 {
+	} else if p.Heat += heat; p.Heat >= 100 {
 		p.Heat, p.Overheat = 100, true
 		w.ev(EvHot, p.X, p.Y, p.Idx, 0)
 	}
 	p.ShotT = 4
-	w.ray(p, a, gunRange, dmg, 3, bulletDmgFriend*dmg, 0)
+	w.ray(p, a, gunRange, dmg, pierce, bulletDmgFriend*dmg, 0)
 }
 
 // ray fires one bullet: it passes through pierce zombies and stops at the first Santa or wall.
@@ -387,16 +470,29 @@ func (w *World) ray(p *Player, a, reach float64, dmg, pierce, friend, knock int)
 	s, c := math.Sincos(a)
 	w.aimAt(c, s)
 	x, y := p.X, p.Y
-	var hits [3]*Zombie
-	n := 0
+	var hits [5]*Zombie
+	n, crate := 0, -1
 fly:
 	for d := 0.0; d < reach && n < pierce; d++ {
 		x, y = p.X+c*d, p.Y+s*d
 		cell := At(x, y)
 		if t := w.Map[cell]; t >= Solid {
+			if p.Up && t < Border { // over everybody's heads
+				continue
+			}
+			if t == Wood && w.Rules.Punch > 0 {
+				if cell != crate && d > coverReach {
+					w.ev(EvSpark, x, y, p.Idx, int(t))
+					w.damage(cell, bulletDmgWall, p.Idx)
+				}
+				crate = cell
+				continue
+			}
 			w.ev(EvSpark, x, y, p.Idx, int(t))
 			if t == Wood || t == Parcel {
 				w.damage(cell, bulletDmgWall, p.Idx)
+			} else if t == Yule {
+				w.hurtTree(1, p.Idx)
 			}
 			break
 		}
@@ -425,7 +521,7 @@ fly:
 				continue
 			}
 			z := w.Occ[cell+o]
-			if z == nil || z == hits[0] || z == hits[1] {
+			if z == nil || slices.Contains(hits[:n], z) {
 				continue
 			}
 			rx, ry := 4.0, 4.5
@@ -437,7 +533,10 @@ fly:
 			if math.Abs(z.X-x) > rx || math.Abs(z.Y-y) > ry {
 				continue
 			}
-			w.hurtZombie(z, dmg, p.Idx, dmg > 1)
+			if w.cause = ByRifle; p.Weapon != WGun {
+				w.cause = BySpecial
+			}
+			w.hurtZombie(z, w.trapped(z, dmg), p.Idx, dmg > 1)
 			if knock > 0 && !z.Dead {
 				w.shove(z, c, s, knock)
 			}
@@ -475,12 +574,35 @@ func (w *World) Sees(x0, y0, x1, y1 float64) bool {
 }
 
 // hurtPlayer: by is the shooter or bomber (-1 = none), squad the dead player whose zombie bit (-1 = none).
+// lastStand gives the only Santa left a chance, once a night.
+func (w *World) lastStand(p *Player) {
+	if w.Phase != Night || w.lastStood || w.Rules.LastStand <= 0 {
+		return
+	}
+	w.lastStood = true
+	p.RageT = max(p.RageT, int(w.Rules.LastStand*TPS))
+	p.Heat, p.Overheat = 0, false
+	w.ev(EvRage, p.X, p.Y, p.Idx, 0)
+	w.say("PUKKI "+Names[p.Idx]+" ON VIIMEINEN. RAIVO!", 3*TPS)
+}
+
 func (w *World) hurtPlayer(p *Player, dmg, by, squad int) {
 	if p.Dead || w.Phase == Over {
 		return
 	}
 	if p.RageT > 0 {
 		dmg = (dmg + 1) / 2
+	}
+	if w.killMsg != "" || by >= 0 {
+		dmg = max(1, int(float64(dmg)*w.Rules.Mishap+0.5))
+	}
+	switch {
+	case w.killMsg != "":
+		w.Toll[TollGround] += dmg
+	case by >= 0:
+		w.Toll[TollSantas] += dmg
+	default:
+		w.Toll[TollHorde] += dmg
 	}
 	p.HP -= dmg
 	p.HurtT = 8
@@ -493,6 +615,9 @@ func (w *World) hurtPlayer(p *Player, dmg, by, squad int) {
 		w.Players[squad].Claws += dmg
 	}
 	if p.HP > 0 {
+		if len(w.Players) == 1 && p.HP < 30 {
+			w.lastStand(p)
+		}
 		return
 	}
 	fuse := p.CarryFuse
@@ -507,6 +632,7 @@ func (w *World) hurtPlayer(p *Player, dmg, by, squad int) {
 		w.Pick[w.openNear(At(p.X, p.Y), func(c int) bool { return w.Map[c] == Snow || w.Map[c] == Rubble })] = PickWeapon + uint8(p.Weapon) - 1
 		p.Weapon = WGun
 	}
+	p.Up, p.Kneel, p.DashT, p.HoT = false, false, 0, 0
 	p.Dead = true
 	p.Deaths++
 	p.Ready = false
@@ -518,6 +644,13 @@ func (w *World) hurtPlayer(p *Player, dmg, by, squad int) {
 	for _, q := range w.Players {
 		if !q.Dead && math.Hypot(p.X-q.X, p.Y-q.Y) < 32 {
 			q.stain(0.25)
+		}
+	}
+	if w.Alive() == 1 {
+		for _, q := range w.Players {
+			if !q.Dead {
+				defer w.lastStand(q)
+			}
 		}
 	}
 	switch {
@@ -609,13 +742,16 @@ func (w *World) CanPlace(kind uint8, c int) bool {
 	if kind == KSpike {
 		return w.Map[c] == Pit
 	}
+	if kind == KWood && w.Map[c] == Yule { // mends it
+		return w.TreeHP < w.TreeMax
+	}
 	return w.Map[c] == Snow || w.Map[c] == Rubble || w.Map[c] == Ice
 }
 
 // CanDig tells whether "use" does something to cell c with empty hands.
 func (w *World) CanDig(c int) bool {
 	t := w.Map[c]
-	return w.Phase == Day && t != Border && t != Spawn && t != Water && w.bundleAt(c) == nil
+	return w.Phase == Day && t != Border && t != Yule && t != Spawn && t != Water && w.bundleAt(c) == nil
 }
 
 func (w *World) use(p *Player, pressed bool) {
@@ -633,7 +769,11 @@ func (w *World) use(p *Player, pressed bool) {
 			}
 			return
 		}
-		w.Map[c], w.HP[c], w.Fire[c] = KindTile[k], MaxHP[KindTile[k]], 0
+		if w.Map[c] == Yule {
+			w.mendTree(w.Rules.TreeCrate)
+		} else {
+			w.Map[c], w.HP[c], w.Fire[c] = KindTile[k], MaxHP[KindTile[k]], 0
+		}
 		if p.CarryFuse > 0 { // too late to put it down nicely
 			w.booms = append(w.booms, boom{c, 2, p.CarryFuse, p.Idx})
 			p.CarryFuse = 0
@@ -663,6 +803,13 @@ func (w *World) use(p *Player, pressed bool) {
 			return
 		}
 	}
+	w.dig(p, pressed)
+}
+
+// dig works on the cell in front: opens or fills a pit, breaks stones, takes a built block back.
+func (w *World) dig(p *Player, pressed bool) {
+	c := p.Target()
+	x, y := XY(c)
 	if !w.CanDig(c) {
 		if pressed {
 			w.ev(EvDeny, p.X, p.Y, p.Idx, 0)

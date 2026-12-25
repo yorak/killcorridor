@@ -417,6 +417,10 @@ func weapon(k int) *model { // lies along +x, grip at the origin, z = 0 is the h
 		m.add(stripe, 0, limb(v(-3, 0, 0.8), v(5.4, 0, 0.8), 1.3, 1.3))
 		m.add(black, 0, ball(v(6.3, 0, 0.8), 0.95))
 		m.add(gold, 0, ring(v(0, 0, 0.8), 1.2, 1, 0.35))
+	case 4: // the shovel
+		m.add(wood, 0, limb(v(-4.5, 0, 0.2), v(5, 0, 0.2), 0.5, 0.5))
+		m.add(wood, 0, limb(v(-4.5, -1.1, 0.2), v(-4.5, 1.1, 0.2), 0.5, 0.5))
+		m.add(steel, 0.2, box(v(7, 0, 0.1), v(2.4, 1.9, 0.35), 0.3))
 	}
 	return m
 }

@@ -226,7 +226,8 @@ func (w *World) impale(z *Zombie) {
 		w.Map[c], w.HP[c] = Pit, 0
 		w.dirty = true
 	}
-	w.hurtZombie(z, 4, z.lastBy, false)
+	w.cause = BySpikes
+	w.hurtZombie(z, int(w.Rules.SpikeBite), z.lastBy, false)
 }
 
 // hazards applies the ground under a Santa.
@@ -263,7 +264,7 @@ func (w *World) hazards(p *Player, c, was int) {
 		p.Burn--
 		if p.Burn%15 == 0 {
 			w.killMsg = "PUKKI " + Names[p.Idx] + " PALOI KARRELLE!"
-			w.hurtPlayer(p, 2, p.pushedBy, -1)
+			w.hurtPlayer(p, int(w.Rules.BurnHurt), p.pushedBy, -1)
 			w.killMsg = ""
 		}
 	}
@@ -276,11 +277,8 @@ func (w *World) hazards(p *Player, c, was int) {
 }
 
 func (w *World) pickWeapon(p *Player, k int) {
-	if p.Weapon == k {
-		p.Ammo += weaponAmmo[k]
-	} else {
-		p.Weapon, p.Ammo = k, weaponAmmo[k]
-	}
+	p.Ammo[k] += weaponAmmo[k]
+	p.Weapon = k
 	w.ev(EvWeapon, p.X, p.Y, p.Idx, k)
 }
 
@@ -290,8 +288,12 @@ func (w *World) special(p *Player) {
 	switch p.Weapon {
 	case WShotgun:
 		p.fireCD, p.ShotT = 32, 6
+		choke := 0.075
+		if p.Kneel {
+			choke = 0.035
+		}
 		for i := range 8 {
-			a := p.Aim + (float64(i)-3.5)*0.075 + (w.rng.Float64()-0.5)*0.05
+			a := p.Aim + (float64(i)-3.5)*choke + (w.rng.Float64()-0.5)*0.05
 			w.ray(p, a, 95, 1, 1, 5, 2)
 		}
 		p.push(-c*1.5, -s*1.5)
@@ -304,7 +306,7 @@ func (w *World) special(p *Player) {
 		p.push(-c*2.2, -s*2.2)
 		w.ev(EvRocket, p.X, p.Y, p.Idx, 0)
 	}
-	if p.Ammo--; p.Ammo <= 0 {
+	if p.Ammo[p.Weapon]--; p.Ammo[p.Weapon] <= 0 {
 		p.Weapon = WGun
 		p.fireLock = true
 	}
@@ -332,6 +334,7 @@ func (w *World) flame(p *Player) {
 			w.burnZ(z, p.Idx)
 			if w.rng.IntN(5) == 0 {
 				w.aimAt(c, s)
+				w.cause = ByFire
 				w.hurtZombie(z, 1, p.Idx, false)
 			}
 		}
@@ -421,7 +424,7 @@ func (w *World) updateNight() {
 	if w.bosses > 0 && w.Tick%(4*TPS) == 0 {
 		for _, i := range w.rng.Perm(w.NSpawners) {
 			if z := w.SpawnZombie(w.Spawners[i], Boss); z != nil {
-				z.HP = 30 + 18*len(w.Players) + 6*w.NightNo
+				z.HP = int(w.Rules.BossHealth * float64(30+18*len(w.Players)+6*w.NightNo))
 				z.MaxHP = z.HP
 				w.bosses--
 				w.ev(EvBoss, z.X, z.Y, 0, 0)

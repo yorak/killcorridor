@@ -341,6 +341,12 @@ func (v *view) consume(g *game, quiet bool) {
 				v.puff(pDust, x, y, 6, 0.4, 4, cSnow, 20)
 			}
 			snd("spark")
+		case sim.EvTree:
+			v.puff(pDust, x+rnd(-14, 14), y-rnd(4, 30), 6, 0.4, 4, cSnow, 24)
+			if e.N > 4 {
+				v.piece("splinter", x+rnd(-10, 10), y, 0, 0, 1, false)
+				snd("thud")
+			}
 		case sim.EvHit:
 			v.spray(x, y, 7, e.DX, e.DY, 1.3, 9)
 			if rand.IntN(3) == 0 {
@@ -436,6 +442,35 @@ func (v *view) consume(g *game, quiet bool) {
 				v.puff(pSmoke, x, y-6, 2, 0.3, 5, rgb{0.6, 0.6, 0.65}, 40)
 			}
 			snd("hot")
+		case sim.EvSwap:
+			p := w.Players[e.Who]
+			n := sim.WeaponNames[p.Weapon]
+			if e.N == 1 {
+				n = sim.SecondNames[p.Second]
+			}
+			v.pop(x, y-16, 34, n, cWhite)
+			snd("swap")
+		case sim.EvDash:
+			for range 7 {
+				v.puff(pDust, x, y+2, 5, 0.7, 5, cSnow, 20)
+			}
+			snd("dash")
+		case sim.EvShove:
+			v.shocks = append(v.shocks, shock{x, y, 2, 1.2})
+			snd("shove")
+		case sim.EvSwing:
+			snd("clang")
+		case sim.EvHop:
+			v.pop(x, y-20, 34, "HOPLAA!", cGold)
+			snd("place")
+		case sim.EvWipe:
+			v.spray(x, y-8, 6, 1, 0, 1, 6)
+			v.stamp("streak", rand.IntN(8), x+5, y+3, look{rot: rnd(-0.4, 0.4), scale: 0.3})
+			snd("wipe")
+		case sim.EvHo:
+			v.pop(x, y-18, 52, [4]string{"HO HO HO!", "OLET TUHMIEN LISTALLA!", "ONKO TÄÄLLÄ TUHMIA LAPSIA?", "HO HO HO! TULE HAKEMAAN!"}[e.N%4], cRed)
+			v.shocks = append(v.shocks, shock{x, y, 6, 1.5})
+			snd("ho")
 		case sim.EvRage:
 			v.pop(x, y-16, 60, "RAIVO!", cRed)
 			v.lamp(x, y, 160, rgb{2, 0.3, 0.2}, 40)

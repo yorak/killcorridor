@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"math"
 	"math/rand/v2"
 	"os"
 	"os/exec"
@@ -100,7 +101,7 @@ func (g *game) startGame() {
 	g.bots = nil
 	for range g.devs {
 		g.w.AddPlayer()
-		g.bots = append(g.bots, &sim.Bot{})
+		g.bots = append(g.bots, sim.NewBot(sim.Veteran, uint64(len(g.bots))))
 	}
 	g.snd.play(songDay)
 }
@@ -122,7 +123,7 @@ func (g *game) join(d *device) {
 	g.snd.effect("pick", 0)
 	if !g.lobby {
 		g.w.AddPlayer()
-		g.bots = append(g.bots, &sim.Bot{})
+		g.bots = append(g.bots, sim.NewBot(sim.Veteran, uint64(len(g.bots))))
 	}
 }
 
@@ -177,6 +178,18 @@ func (g *game) Update() error {
 	}
 	g.w.Update(in)
 	g.v.consume(g, g.skipping)
+	for _, e := range g.w.Events {
+		switch {
+		case e.Kind == sim.EvHurt && e.N > 2:
+			g.devs[e.Who].rumble(140, math.Min(1, 0.3+float64(e.N)/25), 0.5)
+		case e.Kind == sim.EvBoom:
+			for i, p := range g.w.Players {
+				if d := math.Hypot(p.X-e.X, p.Y-e.Y); d < 70 && !p.Dead {
+					g.devs[i].rumble(260, 1-d/80, 0.4)
+				}
+			}
+		}
+	}
 	if g.w.Phase == sim.Over {
 		if g.overT++; g.overT == 1 {
 			g.saveBest()

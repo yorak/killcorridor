@@ -116,7 +116,7 @@ func main() {
 		}
 		add("santa", d*7+6, func() *model { return santa(0, false, false) }, view{heading: d16(d), size: 56})
 		add("carry", d*7+6, func() *model { return santa(0, false, true) }, view{heading: d16(d), size: 56})
-		for k := range 4 {
+		for k := range 5 {
 			add(fmt.Sprintf("gun%d", k), d, func() *model { return weapon(k) }, view{heading: d16(d), size: 48, lift: 7})
 		}
 	}

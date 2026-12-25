@@ -1,0 +1,61 @@
+package sim
+
+// Rules are the numbers of the core loop that tools/quality measures and tunes.
+type Rules struct {
+	WaveBase   float64 // monsters of night n, before the crowd factor: WaveBase + WaveGrow*n
+	WaveGrow   float64
+	Crowd      float64 // how much each extra player adds, relative to the first
+	SpawnGap   float64 // stretches the time between two monsters
+	DawnHeal   float64
+	ReviveHP   float64
+	Dig        float64 // seconds before the sleigh, from the second day on
+	Build      float64 // seconds after it
+	Crates     float64 // bundles per sleigh, on top of the ones that scale with players
+	Spikes     float64
+	Parcels    float64
+	SpikeBite  float64 // damage to a monster stepping on spikes
+	BossHealth float64 // relative
+	Rush       float64 // the last third of a wave comes this much faster, 0..1
+	Punch      float64 // 1: bullets go through crates, splintering them, and over the one right in front
+	PitCost    float64 // how far monsters go round a pit, in cells (1: they do not see it)
+	PitHold    float64 // how many times slower they are inside
+	PitWound   float64 // bullets and blasts hurt this much more down there
+	Pace       float64 // speed of the monsters
+	Bite       float64 // how hard they hit
+	Tough      float64 // how much health they gain a night, relative to the first
+	GunHeat    float64 // per shot; the gun jams at 100
+	BurnHurt   float64 // damage a burning Santa takes, four times a second
+	TreeHP     float64 // of the Christmas tree the horde is after, before the crowd factor; 0 for no tree
+	TreeMend   float64 // share of it that grows back at dawn
+	TreeCrate  float64 // what a crate nailed to it repairs
+	GiftCost   float64 // how far monsters go round a parcel, in cells (1: they cannot resist a present)
+	Blast      float64 // damage of an explosion to a monster
+	Herd       float64 // how faithfully the horde keeps to the route marked by day, 0..1
+	DuskFuse   float64 // 1: parcels nobody put to use light themselves at nightfall
+	CrateTough float64 // crates take this many times the C64 beating
+	CrateBlast float64 // what an explosion does to a crate of 60, before CrateTough
+	Director   float64 // how strongly the next wave answers to how last night went, 0..1
+	Mishap     float64 // factor on what Santas suffer from each other, fire and spikes
+	MineReach  float64 // blast radius of a parcel that was put in place, in cells; a loose one has 2
+	CrateCost  float64 // how far monsters go round a crate rather than chew through it, in cells
+	LastStand  float64 // seconds of rage for the last Santa standing, once a night
+}
+
+// Baseline is the rule set before any tuning, for comparison: no tree, no director.
+var Baseline = Rules{
+	WaveBase: 8, WaveGrow: 6, Crowd: 0.45, SpawnGap: 1.2, DawnHeal: 40, ReviveHP: 60,
+	Dig: 15, Build: 45, Crates: 3, Spikes: 1, Parcels: 3, SpikeBite: 4, BossHealth: 1,
+	PitCost: 3, PitHold: 2, PitWound: 1,
+	Pace: 1, Bite: 1, GunHeat: 13, BurnHurt: 2,
+	GiftCost: 7, CrateTough: 1, CrateCost: 14, MineReach: 2, Mishap: 1, CrateBlast: 70, Blast: 10,
+	TreeMend: 0.25, TreeCrate: 40,
+}
+
+// Default is what New plays by; README.md tells how it was arrived at.
+var Default = Rules{
+	WaveBase: 30, WaveGrow: 10, Crowd: 0.7, SpawnGap: 0.8, DawnHeal: 40, ReviveHP: 60, Dig: 15,
+	Build: 60, Crates: 3, Spikes: 3, Parcels: 4, SpikeBite: 8, BossHealth: 1, Punch: 1, PitCost: 1,
+	PitHold: 4, PitWound: 3, Pace: 1.4, Bite: 3, Tough: 0.08, GunHeat: 16, BurnHurt: 1, TreeHP: 600,
+	TreeMend: 0.1, TreeCrate: 50, GiftCost: 1, Blast: 10, Herd: 0.9, DuskFuse: 1, CrateTough: 3,
+	CrateBlast: 30, Director: 1.5, Mishap: 0.4, MineReach: 3, CrateCost: 2, LastStand: 6,
+}
