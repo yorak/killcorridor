@@ -44,6 +44,30 @@ Santa joins the choir and the game. Start begins the first day. New players can 
 Without a second stick or a mouse you aim where you walk, and holding fire locks the aim. Esc, P or
 Select/Back pauses. F10 returns to the title screen. A pad unknown to the game is read as a PS3 one.
 
+### Setting up controllers on Linux
+
+The game reads `/dev/input/event*` itself and needs no configuration or mapping file. Pads can be plugged in
+while it runs. Each pad joins when its player presses R2 or the bottom face button in the lobby.
+
+| Pad | Setup |
+|---|---|
+| PS3, USB | Plug it in and press the PS button. The kernel driver is `hid_sony`. The simplest and safest choice |
+| PS3, Bluetooth | Needs BlueZ with its `sixaxis` plugin. Connect by USB, allow the pad when the desktop or `bluetoothctl` asks, unplug, press PS. Recent BlueZ may refuse it until `ClassicBondedOnly=false` is set in `/etc/bluetooth/input.conf` and the `bluetooth` service restarted; that weakens Bluetooth security for the whole machine, so prefer USB |
+| Xbox, USB | Plug it in. The kernel driver is `xpad` |
+| Xbox, Bluetooth | Pair it like any other device. The Xbox wireless USB dongle needs a separate driver such as `xone` |
+
+If a pad does nothing:
+
+1. `cat /proc/bus/input/devices` should list it. If not, it is the cable (some only charge), the pairing or
+   the driver.
+2. `sudo evtest` should show its buttons and sticks moving.
+3. If only root sees events, your user cannot read the device. Log in at the desktop rather than over SSH, or
+   install the distribution's udev rules for game devices (`steam-devices` or `game-devices-udev`).
+4. No rumble but otherwise fine: the device is readable but not writable. The same udev rules help.
+5. Close Steam: its controller support can add a second, virtual pad.
+
+This has not been tried with real pads. If the buttons are mixed up, the mapping is in `input.go`.
+
 **The Santas** differ in build and voice, not in strength: Dime-a-Dozen, Beanpole, Shortbread, Plum
 Pudding, Brother Bulk (a broad-shouldered monk) and Big Bottom. The ring at their feet shows whose is
 whose.
