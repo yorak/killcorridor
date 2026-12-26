@@ -11,6 +11,8 @@ Christmas melodies.
 | Title screen | Day: the sleigh has landed with a load of blocks |
 | ![Night: Christmas lights blow up a spruce](screenshots/night.png) | ![A present and the guns that come out of them](screenshots/present.png) |
 | Night: Christmas lights blow up a spruce | A yellow present, and guns lying in the snow (purple) |
+| ![Red text JOULUDUO! over the field](screenshots/combo.png) | |
+| A combo by both players, in bullet time | |
 
 `release/aaninayte.mp3` is a 44-second recording of the music: title → day → night while shooting.
 
@@ -53,13 +55,19 @@ time. You can go back for more while it waits.
 - **Dawn** gives +40 hp, grows three new spruces and brings a fallen elf back with 50 hp. Monsters
   sometimes drop a candy cane (+30 hp).
 - **Game over:** fire starts a new game with the same players. After 40 seconds the title returns.
-- **Two players:** 1.5 times as many monsters per night.
+- **Combos:** kills in quick succession form a chain. The 3rd, 5th, 8th and 12th kill of a chain start
+  1.5 s of bullet time: monsters move at quarter speed, elves at half speed, guns fire at full speed and
+  the music slows down. A big red message pops up, such as MASSAMURHA! or JOULURAUHA RIKOTTU!. If both
+  players scored in a short chain, it is JOULUDUO!. After bullet time there is a 5 s break before the next.
+- **Two players:** twice as many monsters per night, arriving more than twice as fast. They are a third
+  faster, hit 1.5 times as hard, get tougher every other night, and the nasty types come two nights earlier.
 
 ### Presents and guns
 
 Each elf carries one gun. The first sleigh of the day leaves one present per elf beside it. Walk on a
 present to open it, and a gun drops next to it, off your path. Walk on the gun to swap it for yours;
-your old gun is gone. If you don't like it, just leave it there. The gun's name is shown when it drops.
+your old gun is gone. If you don't like it, just leave it there: guns still
+lying in the snow melt away at nightfall, but unopened presents stay. The gun's name is shown when it drops.
 
 | Gun | Character |
 |---|---|
@@ -123,7 +131,7 @@ VICE requirements are the same as in the [base game](../c64-tappokaytava/README.
 
 | Command | What it checks |
 |---|---|
-| `python3 test/functest.py` | Real joystick ports, joining, sleigh order, every tool, reviving, restart, presents and guns |
+| `python3 test/functest.py` | Real joystick ports, joining, sleigh order, every tool, reviving, restart, presents, guns, combos and bullet time |
 | `python3 test/songs.py` | Song switching: title → day → night (speed by night) → dawn → day → death |
 | `python3 test/stress.py <1\|2> [gun 0–3]` | Night 8 with fast spawning, one or two players: monster count, path delay, fps |
 | `python3 test/profile.py <1\|2>` | Sampling profiler under the same load |
@@ -142,10 +150,12 @@ started from night 3 and were stopped after night 12:
 
 | Bot | Seeds 1, 2, 3 |
 |---|---|
-| 1 player, builds | 10, 8, 8 |
-| 2 players, build | 12+, 12+ (seeds 1 and 2) |
+| 1 player, builds | 10, 12 (seeds 1 and 2) |
+| 2 players, build | 7, 8, 8 |
+| 2 players, only shoot | 4 (seed 1) |
 
-One player who only shoots, with the gun fixed, from night 4:
+One player who only shoots, with the gun fixed, from night 4 (measured before bullet time was
+added):
 
 | Gun | Seeds 1, 2, 3 |
 |---|---|

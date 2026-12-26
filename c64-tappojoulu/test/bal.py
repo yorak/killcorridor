@@ -32,7 +32,7 @@ def run(np, lvl, seed, port, limit=10, first=1, gun=None, secs=280):
     fps = fr / ((cycles(v) - c0) / 985248.0)
     got, put = v.peek('bot_got', 10), v.peek('bot_put', 10)
     guns = [v.pl(p, 'gun') for p in range(np)]
-    r = dict(guns=guns, end='kuoli' if ph >= 3 else 'elossa', night=v.peek('night')[0], kills=v.peekw('kills'), fps=round(fps, 1), maxnz=maxnz,
+    r = dict(guns=guns, combo=v.peek('dbg_bt', 5), end='kuoli' if ph >= 3 else 'elossa', night=v.peek('night')[0], kills=v.peekw('kills'), fps=round(fps, 1), maxnz=maxnz,
              walls=walls, lit=litmax, got=[got[1:5], got[6:10]][:np], put=[put[1:5], put[6:10]][:np],
              stuck=v.peek('bot_stuck', 4)[::2], over=v.peekw('dbg_over'), ovf=v.peekw('dbg_ovfc'), dmg=[v.peekw(v.addr('dbg_dmg') + 2 * k) for k in range(5)], hp=log)
     v.shot(SC + 'b_%dp_%s_%d_g%s.png' % (np, lvl, seed, gun))

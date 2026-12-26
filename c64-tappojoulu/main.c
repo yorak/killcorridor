@@ -62,9 +62,14 @@ extern u16 flow_pops;
 extern u8 flow_ovf;
 extern u16 flow_src2;
 void __fastcall__ swap_pl(u8 n);
+#ifdef BOT /* bottikäännös on ilman musiikkia: tilaa botille */
+u8 music_speed;
+#define music_start(s) (music_speed = 4)
+#else
 void __fastcall__ music_start(u8 song);
-void __fastcall__ snow_step(u8 wind);
 extern u8 music_speed;
+#endif
+void __fastcall__ snow_step(u8 wind);
 #define M_TITLE 0
 #define M_DAY 1
 #define M_NIGHT 2
@@ -104,6 +109,7 @@ u16 kills, hiscore;
 u8 kdig[5];
 u16 day_t;
 u8 to_spawn, spawn_t, spawn_int, nspw;
+u8 duo; /* yö alkoi kaksinpelinä */
 u16 SPC[4];
 u8 spord[4];
 
@@ -224,7 +230,19 @@ u8 gnext;
 u8 ex_t;
 #define NEXQ 12
 u16 exq_c[NEXQ];
-u8 exq_t[NEXQ], exq_r[NEXQ], nexq; /* r=1 lumiukko, r=3 valokuusi */
+u8 exq_t[NEXQ], exq_r[NEXQ], exq_o[NEXQ], nexq; /* o = tekijä, r=1 lumiukko, r=3 valokuusi */
+
+/* ketjutapot: lyhyin välein tulevat tapot kasvattavat ketjua, kynnykset käynnistävät hidastuksen */
+#define COMBO_GAP 25
+u8 shooter;          /* kenen teko on käsittelyssä: 0 ei kenenkään, 1 tai 2 pelaaja */
+u8 combo_n, combo_t, combo_who;
+u8 bt_rest;          /* tauko (maailman ruutuja), ennen kuin hidastus voi taas alkaa */
+u8 bt, bt_speed;     /* hidastusta jäljellä (ruutuja), musiikin normaali nopeus */
+u8 dbg_bt[5];        /* testeille: kynnysten ylitykset, [4] = jouluduot */
+/* ponnahdusteksti: kaksinkertaiset kirjaimet merkeistä 160-, kirjain ruudussa */
+const char *pop_s, *pop_next;
+u8 pop_len, pop_i, pop_t;
+u16 pop_c;
 
 /* reittiesikatselu */
 #define NPATH 200
@@ -376,10 +394,11 @@ static void draw_all(void) {
 /* väliaikaiset merkit näkyvät kaksi ruutua: kaksi vuorottelevaa puskuria */
 static void tmp_add(u16 c, u8 ch, u8 col, u8 ttl) {
     (void)ttl;
+    /* täysi puskuri: ei piirretä, muuten merkki jäisi kentälle */
+    if (tcur) { if (ntmpb == NTMP) return; tmpb[ntmpb++] = c; }
+    else { if (ntmpa == NTMP) return; tmpa[ntmpa++] = c; }
     FS[c] = ch;
     FC[c] = col;
-    if (tcur) { if (ntmpb < NTMP) tmpb[ntmpb++] = c; }
-    else { if (ntmpa < NTMP) tmpa[ntmpa++] = c; }
 }
 static void tmp_update(void) {
     static u8 k;
@@ -556,11 +575,105 @@ static void zkill(u8 i, u8 big);
 static void zset_ch(u8 i);
 static void destroy_cell(u16 c);
 
+/* ---------------- ketjutapot ja hidastus ---------------- */
+static const char *const POPS[10] = {
+    "kolme kinkkua!", "nyt kiehuu gl]gi!",
+    "massamurha!", "joulukinkkuja!",
+    "verijoulu!", "joulurauha rikottu!",
+    "krampuskeitto!", "hiljainen y]!",
+    "jouluduo!", "tonttuduo tappaa!"};
+static const u8 DBL[16] = {0x00, 0x03, 0x0C, 0x0F, 0x30, 0x33, 0x3C, 0x3F, 0xC0, 0xC3, 0xCC, 0xCF, 0xF0, 0xF3, 0xFC, 0xFF};
+static void bt_end(void) {
+    if (!bt) return;
+    bt = 0;
+    bt_rest = 250;
+    music_speed = bt_speed;
+    bordcol = 0;
+}
+static void combo_add(u16 c) {
+    static u8 lv, x, y;
+    combo_who |= shooter;
+    combo_t = COMBO_GAP;
+    ++combo_n;
+    if (combo_n == 3) lv = 0;
+    else if (combo_n == 5) lv = 1;
+    else if (combo_n == 8) lv = 2;
+    else if (combo_n == 12) lv = 3;
+    else return;
+    if (!bt && bt_rest) return; /* harvinaisena herkku */
+    ++dbg_bt[lv];
+    if (!bt) { bt_speed = music_speed; music_speed <<= 1; }
+    bt = 75;
+    bordcol = 2;
+    sfx(2, 0x20, 0x0a, 0x30, -1, 40, 10);
+    if (combo_who == 3 && lv < 2) { ++dbg_bt[4]; lv = 8 + lv; }
+    else lv = (lv << 1) + (rnd() & 1);
+    pop_next = POPS[lv];
+    if (pop_len) return; /* vanha pyyhitään ensin, paikka pysyy */
+    y = (u8)(c / 40);
+    x = (u8)(c - ROW[y]);
+    pop_c = ROW[y > 4 ? y - 3 : y + 2] + x;
+}
+/* kirjain k kentälle; build = 1 tekee myös merkkikuviot */
+static void pop_letter(u8 k, u8 build) {
+    static u8 ch, i, j, q;
+    static u8 *g, *d;
+    static u16 c;
+    q = 160 + (k << 2);
+    if (build) {
+        ch = pop_s[k];
+        if (ch >= 0x40 && ch < 0x60) ch -= 0x40;
+        g = CHR + ch * 8;
+        d = CHR + (u16)q * 8;
+        for (i = 0; i < 8; ++i) {
+            j = i < 4 ? i << 1 : (i << 1) + 8; /* ylärivi: merkit 0-1, alarivi: 2-3 */
+            ch = g[i];
+            d[j] = d[j + 1] = DBL[ch >> 4];
+            d[j + 8] = d[j + 9] = DBL[ch & 15];
+        }
+    }
+    c = pop_c + (k << 1);
+    FS[c] = q; FS[c + 1] = q + 1; FS[c + 40] = q + 2; FS[c + 41] = q + 3;
+    FC[c] = FC[c + 1] = FC[c + 40] = FC[c + 41] = 2;
+}
+static void pop_erase(u8 k) {
+    static u16 c;
+    c = pop_c + (k << 1);
+    draw(c); draw(c + 1); draw(c + 40); draw(c + 41);
+}
+static void pop_update(void) {
+    static u8 k, x, y;
+    if (!pop_len) {
+        if (!pop_next) return;
+        pop_s = pop_next;
+        pop_next = 0;
+        pop_len = strlen(pop_s);
+        pop_i = 0;
+        pop_t = 60;
+        y = (u8)(pop_c / 40);
+        x = (u8)(pop_c - ROW[y]);
+        k = 39 - (pop_len << 1); /* suurin alkusarake */
+        x = x > pop_len ? x - pop_len : 1;
+        pop_c = ROW[y] + (x > k ? k : x ? x : 1);
+    }
+    if (pop_t && !pop_next) {
+        if (pop_i < pop_len) { pop_letter(pop_i++, 1); return; }
+        --pop_t;
+        if ((pop_t & 3) == 0) for (k = 0; k < pop_len; ++k) pop_letter(k, 0); /* hirviöt kävelevät yli */
+        return;
+    }
+    /* pois kirjain kerrallaan lopusta */
+    pop_t = 0;
+    if (pop_i) { pop_erase(--pop_i); if (pop_i) pop_erase(--pop_i); }
+    if (!pop_i) { pop_c += pop_len; pop_len = 0; } /* pop_c takaisin keskikohdaksi */
+}
+
 static void explode_q(u16 c, u8 r, u8 delay) {
     if (nexq >= NEXQ) return;
     exq_c[nexq] = c;
     exq_r[nexq] = r;
     exq_t[nexq] = delay;
+    exq_o[nexq] = shooter;
     ++nexq;
 }
 /* osuma pelaajaan; ei kutsuta SWAPin sisältä */
@@ -568,6 +681,7 @@ static void hurt(u8 who, u8 d) {
     static Player *p;
     p = who ? &p2 : &pl;
     if (p->on != ALIVE || p->pinv) return;
+    if (duo) d += d >> 1;
     p->php = p->php > d ? p->php - d : 0;
     p->pinv = 12;
     hud_dirty |= who ? H_HP << 3 : H_HP;
@@ -652,10 +766,13 @@ static void exq_update(void) {
     i = 0;
     while (i < nexq) {
         if (--exq_t[i] == 0) {
+            shooter = exq_o[i];
             do_explode(exq_c[i], exq_r[i]);
+            shooter = 0;
             --nexq;
             exq_c[i] = exq_c[nexq];
             exq_t[i] = exq_t[nexq];
+            exq_o[i] = exq_o[nexq];
             exq_r[i] = exq_r[nexq];
         } else ++i;
     }
@@ -707,6 +824,7 @@ static void zkill(u8 i, u8 big) {
     for (k = 0; zlist[k] != i; ++k) ;
     zlist[k] = zlist[--nz];
     ++kills;
+    combo_add(c);
     for (k = 4; ; --k) { if (++kdig[k] < 10) break; kdig[k] = 0; if (!k) break; }
     hud_dirty |= H_KILLS;
     blood(c);
@@ -734,12 +852,13 @@ static void zhurt(u8 i, u8 dmg) {
 }
 #define inpbox(n) (fl[n] & FL_PBOX)
 static u8 ztype(void) {
-    static u8 k, b;
+    static u8 k, b, n;
     k = rnd() & 63;
-    b = night < 3 ? 0 : night < 12 ? night + 2 : 14;
+    n = duo ? night + 2 : night;
+    b = n < 3 ? 0 : n < 12 ? n + 2 : 14;
     if (k < b) return 2;
-    if (night >= 2 && k < b + 8) return 3;
-    if (night >= 2 && k < b + 8 + night * 3) return 1;
+    if (n >= 2 && k < b + 8) return 3;
+    if (n >= 2 && k < b + 8 + n * 3) return 1;
     return 0;
 }
 static void zspawn(u16 c, u8 t) {
@@ -750,6 +869,7 @@ static void zspawn(u16 c, u8 t) {
     if (i == MAXZ) return;
     zt[i] = t;
     zh[i] = ZHP[t];
+    if (duo) zh[i] += night >> 1; /* kaksinpelissä sitkeämpiä yö yöltä */
     zc[i] = c;
     zy[i] = (u8)(c / 40);
     zx[i] = (u8)(c - ROW[zy[i]]);
@@ -769,6 +889,7 @@ static void zstep(u8 i) {
     c = zc[i];
     t = zt[i];
     tm = ZSTEP[t];
+    if (duo) tm -= tm >> 2; /* kaksinpelissä kolmanneksen nopeampia */
     zs_c = c;
     zs_k = (u8)(frame + i) & 3;
     r = zscan();
@@ -935,11 +1056,13 @@ static void ray(u8 d) {
     if (g == G_ROCKET) explode_q(c, 2, 1);
 }
 static void fire_gun(void) {
+    shooter = pi + 1;
     ray(pl.pdir);
     if (pl.gun == G_SHOT) {
         ray((pl.pdir + 1) & 7);
         ray((pl.pdir + 7) & 7);
     }
+    shooter = 0;
     S_SHOT();
     SPCOL(pi) = 7;
     pl.fire_cd = GCD[pl.gun];
@@ -1093,7 +1216,7 @@ static void player_update(void) {
         dy = DY[d];
         t = map[pl.pc];
         steps = 1 + ((frame & 3) == 0);
-        if (t == T_WATER) steps = frame & 1;
+        if (t == T_WATER || bt) steps = frame & 1; /* hidastuksessa puoli vauhtia */
         for (s = 0; s < steps; ++s) {
             if (dx) move_axis(dx, 0);
             if (dy) move_axis(0, dy);
@@ -1323,16 +1446,26 @@ static void set_spawners(u8 n) {
 static u8 spawners_for(u8 n) {
     return n <= 1 ? 1 : n <= 3 ? 2 : n <= 5 ? 3 : 4;
 }
+/* poimimattomat pyssyt katoavat yöksi, ettei väistellessä astu niihin */
+static void guns_melt(void) {
+    static u16 c;
+    for (c = 0; c < NC; ++c) {
+        if (fl[c] & FL_GUN) { fl[c] &= ~FL_GUN; hp[c] = 0; draw(c); }
+    }
+}
 static void start_night(void) {
     ++night;
     phase = 2;
     sleigh_off();
     preview_clear();
+    guns_melt();
     set_spawners(spawners_for(night));
     to_spawn = 8 + night * 6;
-    if (p2.on && pl.on) to_spawn += to_spawn >> 1; /* kaksinpeli: puolet lisää */
     if (to_spawn > 90) to_spawn = 90;
     spawn_int = night * 4 < 32 ? 44 - night * 4 : 12;
+    /* kaksinpeli: tuplasti hirviöitä, yli tuplatahdilla, ja kovempaa sakkia (ztype) */
+    duo = pl.on && p2.on;
+    if (duo) { to_spawn <<= 1; spawn_int = (spawn_int >> 1) - 2; }
     spawn_t = 60;
     fade_t = 32;
     fade_dir = 1;
@@ -1422,6 +1555,8 @@ static void game_init(void) {
     memset(kdig, 0, 5);
     ntmpa = ntmpb = 0;
     nexq = 0;
+    bt = bt_rest = combo_n = combo_t = combo_who = shooter = pop_len = 0;
+    pop_next = 0;
     pl.gun = p2.gun = G_PISTOL;
     npath = 0;
     ex_t = 0;
@@ -1482,7 +1617,7 @@ static void player_turn(void) {
 }
 
 static void game_update(void) {
-    static u8 k;
+    static u8 k, tick;
     ++frame;
     ++dbg_frames;
     if (dbg_cmd == 1) { dbg_cmd = 0; draw_all(); flow_dirty = 1; preview_dirty = 1; }
@@ -1503,11 +1638,19 @@ static void game_update(void) {
         player_turn();
         SWAP();
     }
-    zombies_update();
-    tmp_update();
-    gib_update();
-    lit_update();
-    exq_update();
+    /* hidastus: maailma etenee joka neljännessä ruudussa, pelaajat puolella vauhdilla ja ampuvat täyttä */
+    tick = !bt || !(frame & 3);
+    if (tick) {
+        zombies_update();
+        gib_update();
+        lit_update();
+        exq_update();
+        if (combo_t && --combo_t == 0) combo_n = combo_who = 0;
+        if (bt_rest && !bt) --bt_rest;
+    }
+    if (!bt || (frame & 1)) tmp_update();
+    if (bt && --bt == 0) { bt = 1; bt_end(); }
+    pop_update();
     sleigh_update();
     sfx_update();
     fade_update();
@@ -1526,14 +1669,14 @@ static void game_update(void) {
         --day_t;
         if ((day_t % 50) == 0) hud_dirty |= H_PHASE;
         if (day_t == 0) start_night();
-    } else if (phase == 2) {
+    } else if (phase == 2 && tick) {
         if (to_spawn) {
             if (--spawn_t == 0) {
-                spawn_t = spawn_int + (rnd() & 15);
+                spawn_t = spawn_int + (rnd() & (duo ? 7 : 15));
                 zspawn(SPC[spord[rnd() % nspw]], ztype());
-                if (night >= 5 && (rnd() & 1) && to_spawn) zspawn(SPC[spord[rnd() % nspw]], ztype());
+                if ((duo || night >= 5) && (rnd() & 1) && to_spawn) zspawn(SPC[spord[rnd() % nspw]], ztype());
             }
-        } else if (nz == 0) start_day();
+        } else if (nz == 0 && !bt) start_day();
         if ((frame & 127) == 0 && nz) sfx(2, 0x10, 0x0a, 0x03 + (rnd() & 1), -0, 20, 0);
     }
     if (shake) { --shake; fscroll = 0x18 | (rnd() & 3); } else fscroll = 0x18;
@@ -1551,6 +1694,7 @@ static void game_update(void) {
             SWAP();
         }
         if (pl.on != ALIVE && p2.on != ALIVE) {
+            bt_end();
             phase = 3;
             pdead_t = 150;
             nightsurv = night ? night - 1 : 0;
@@ -1593,10 +1737,12 @@ static void title(void) {
     for (i = 0; i < 25; ++i) clr_row(i, 1);
     big_text(10, 1, "tappo", 1, 2);
     big_text(10, 6, "joulu", 5, 2);
+#ifndef BOT /* tilaa botille */
     puts_at(3, 11, "pukki tuo reell[ lapion, piikit,", 1);
     puts_at(3, 12, "kuutiot ja valot. nouda, kanna,", 1);
     puts_at(3, 13, "aseta tulella. valot kuuseen: pum!", 1);
     puts_at(3, 15, "y]ll[ krampukset tulevat halvinta", 1);
+#endif
     puts_at(3, 16, "reitti[. tyhjin k[sin tuli ampuu.", 1);
     puts_at(3, 17, "lahjasta saa uuden pyssyn.", 1);
     puts_at(3, 18, "ohjain 2: vihre[ tonttu", 5);
