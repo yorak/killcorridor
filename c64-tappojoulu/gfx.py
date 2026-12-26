@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generoi Tappokäytävä C64 -version merkistön ja spritet (gfx.s, ca65)."""
+"""Generoi Tappojoulun merkistön ja spritet (gfx.s, ca65)."""
 import sys
 
 # --- multicolor-merkit: 4 px x 8 riviä. '.'=00 tausta $D021, 'r'=01 $D022 (punainen),
@@ -62,14 +62,16 @@ chars[82] = mc([".cc.", "crcc", "drdd", "dddr", "drdd", "ddcd", "drdd", ".dr."])
 chars[83] = mc([".cc.", ".rc.", "cccc", ".cc.", "ccrc", "cccc", "rccc", ".dd."])  # joulukuusi
 chars[84] = mc([".c..", ".rc.", "c.cc", ".c..", "c.rc", "cc.c", "r..c", ".dd."])  # kuusi vaurio
 chars[85] = mc([".cc.", ".rc.", "crcc", ".cr.", "ccrr", "rccc", "rrcc", ".dr."])  # kuusi veri
-chars[86] = mc(["cccd", "cccd", "dddd", "dccc", "dccc", "dddd", "cccd", "cccd"])  # hiekkasäkki
-chars[87] = mc(["c.cd", "cccd", "dd.d", "dc.c", "dccc", "d.dd", "cc.d", "cccd"])  # säkki vaurio
-chars[88] = mc(["crcd", "cccd", "drdd", "dccr", "drcc", "dddd", "ccrd", "crcd"])  # säkki veri
-chars[89] = mc(["cccc", "dd.d", "dd.d", "....", "d.dd", "d.dd", "....", "dd.d"])  # kivimuuri lumella
-chars[90] = mc(["c.cc", "d..d", "dd.d", "....", "d..d", "..dd", "....", "d..d"])  # kivimuuri vaurio
-chars[91] = mc(["crcc", "dr.d", "dd.r", "....", "d.dr", "r.dd", "....", "dr.d"])  # kivimuuri veri
-chars[92] = mc(["c..c", ".cc.", "rccr", "rccr", "cccc", "rccr", "rccr", "dddd"])  # lahjapommi
-chars[93] = mc(["c...", ".c..", "r.cr", "rcc.", "cc.c", "r.cr", "rc.r", "dddd"])  # lahja vaurio
+chars[86] = mc(["cccd", "cccd", "dddd", "dccc", "dccc", "dddd", "cccd", "cccd"])  # lumikuutio
+chars[87] = mc(["c.cd", "cccd", "dd.d", "dc.c", "dccc", "d.dd", "cc.d", "cccd"])  # kuutio vaurio
+chars[88] = mc(["crcd", "cccd", "drdd", "dccr", "drcc", "dddd", "ccrd", "crcd"])  # kuutio veri
+chars[89] = mc([".cc.", "dcrd", ".dd.", "cddr", ".dcd", "rddc", "ddcd", ".dd."])  # valokuusi A
+chars[90] = mc([".rr.", "drcd", ".dd.", "rddc", ".drd", "cddr", "ddrd", ".dd."])  # valokuusi B
+chars[91] = mc(["r..r", ".rr.", "ccrc", "ccrc", "rrrr", "ccrc", "ccrc", "ccrc"])  # lahja
+# pyssyt maassa (hires)
+chars[92] = hr(["........", "########", "########", ".##..###", "......##", "......##", "........", "........"])  # haulikko
+chars[93] = hr(["........", "..#.....", "########", "..######", "..##.##.", ".##..##.", ".##.....", "........"])  # sarjatuli
+chars[136] = hr(["........", "#######.", "########", "########", "#######.", "..#..#..", "..#..#..", "........"])  # singko
 chars[94] = mc(["....", ".d..", "dcd.", "....", "..dd", ".dc.", "....", "d..."])  # raunio (lattia)
 chars[95] = mc(["..r.", ".dr.", "dcd.", "rr..", "..dd", "rdc.", "..r.", "d..."])  # raunio+veri
 
@@ -118,7 +120,6 @@ for t in range(4):
                 chars[104 + t * 8 + w * 4 + f * 2 + a] = mc(art)
 
 # ---------------- esineet, tuli ----------------
-chars[136] = mc(["..d.", ".cc.", "cccc", "rrrr", "cccc", ".cc.", "....", "...."])  # joulupallo
 chars[137] = mc([".rc.", "c..r", "r..c", "c...", "r...", "c...", "r...", "...."])  # karkkikeppi
 chars[138] = mc(["..r.", ".rc.", "rccr", "rccr", ".cr.", "rccr", ".rr.", "...."])  # tuli A
 chars[139] = mc([".r..", ".cr.", "rcc.", "rccr", "rcrr", ".cc.", "rccr", "...."])  # tuli B
@@ -138,7 +139,7 @@ for q in range(16):
 chars[27] = hr([".##..##.", "...##...", "..####..", ".##..##.", ".######.", ".##..##.", ".##..##.", "........"])
 chars[29] = hr([".##..##.", "..####..", ".##..##.", ".##..##.", ".##..##.", ".##..##.", "..####..", "........"])
 
-# ---------------- spritet (MC 12x21): '.'=00 'b'=01 $D025 musta, 's'=10 oma väri, 'r'=11 $D026 punainen
+# ---------------- spritet (MC 12x21): '.'=00 'b'=01 $D025 iho, 's'=10 oma väri, 'r'=11 $D026 punainen
 SP = {'.': 0, 'b': 1, 's': 2, 'r': 3}
 def spr(rows, hires=False):
     data = []
@@ -157,21 +158,22 @@ def spr(rows, hires=False):
         data += [(bits >> 16) & 255, (bits >> 8) & 255, bits & 255]
     return data + [0]
 
-PR0 = ["s.....", ".rrr..", "rrrrr.", "sssss.", "..ssb.", ".ssss.", "..sss.", ".rrbbb", ".rrrr.", ".bbbb.", ".ssss.", "..b.b.", ".bb.bb"]
-PR1 = ["s.....", ".rrr..", "rrrrr.", "sssss.", "..ssb.", ".ssss.", "..sss.", ".rrbbb", ".rrrr.", ".bbbb.", ".ssss.", "..bb..", "..bbb."]
-PU0 = ["..s...", "..rr..", ".rrrr.", ".ssss.", ".ssss.", "..ss.b", ".rrrrb", ".rrrrb", ".bbbb.", ".rrrr.", ".ssss.", ".b..b.", ".b..b."]
-PU1 = ["..s...", "..rr..", ".rrrr.", ".ssss.", ".ssss.", "..ss.b", ".rrrrb", ".rrrrb", ".bbbb.", ".rrrr.", ".ssss.", "..bb..", "..bb.."]
-PD0 = ["...s..", "..rr..", ".rrrr.", ".ssss.", ".bssb.", ".ssss.", "..ss..", ".rrrr.", ".bbbb.", ".rbrr.", ".ssss.", ".b..b.", ".b..b."]
-PD1 = ["...s..", "..rr..", ".rrrr.", ".ssss.", ".bssb.", ".ssss.", "..ss..", ".rrrr.", ".bbbb.", ".rbrr.", ".ssss.", "..bb..", "..bb.."]
+# pelaajat ovat tonttuja: lakki ja takki omalla värillä, naama 'b', pyssy ja saappaat punaiset
+PR0 = ["s.....", ".sss..", "sssss.", "rrrrr.", ".bbbb.", ".bbbb.", "..bb..", ".ssrrr", ".ssbb.", ".rrrr.", ".ssss.", "..r.r.", ".rr.rr"]
+PR1 = ["s.....", ".sss..", "sssss.", "rrrrr.", ".bbbb.", ".bbbb.", "..bb..", ".ssrrr", ".ssbb.", ".rrrr.", ".ssss.", "..rr..", "..rrr."]
+PU0 = ["..s...", "..ss..", ".ssss.", ".rrrr.", ".ssss.", "..bb.r", ".ssssr", ".ssssb", ".rrrr.", ".ssss.", ".ssss.", ".r..r.", ".r..r."]
+PU1 = ["..s...", "..ss..", ".ssss.", ".rrrr.", ".ssss.", "..bb.r", ".ssssr", ".ssssb", ".rrrr.", ".ssss.", ".ssss.", "..rr..", "..rr.."]
+PD0 = ["...s..", "..ss..", ".ssss.", ".rrrr.", ".bbbb.", ".bbbb.", "..bb..", ".ssss.", ".srrs.", ".rrrr.", ".ssss.", ".r..r.", ".r..r."]
+PD1 = ["...s..", "..ss..", ".ssss.", ".rrrr.", ".bbbb.", ".bbbb.", "..bb..", ".ssss.", ".srrs.", ".rrrr.", ".ssss.", "..rr..", "..rr.."]
 sprites = []
 sprites += [spr(PR0), spr(PR1), spr(mirror(PR0)), spr(mirror(PR1)), spr(PU0), spr(PU1), spr(PD0), spr(PD1)]  # 128-135
 sprites += [spr(["rr", "rs"]), spr([".r.", "rsr", ".b."]), spr(["sss", "rbr"]), spr(["rsr", "srs", "rsr"])]   # 136-139 sisuskalut
-sprites += [spr([".b.", "rsr", "rrr", ".r."])]  # 140 joulupallokranaatti
+sprites += [spr([".b.", "rsr", "rrr", ".r."])]  # 140 rauniokappale
 EX = [
     ["......", "......", "..rr..", ".rssr.", ".rssr.", "..rr..", "......"],
     ["..rr..", ".rssr.", "rssssr", "rssssr", "rssssr", ".rssr.", "..rr.."],
-    [".r.rr.", "rssssr", "ssssss", "sssbss", "ssssss", "rssssr", ".rr.r."],
-    [".b..b.", "b.rb.b", ".rb.r.", "b.r..b", ".b.rb.", "b..b.b", ".b..b."],
+    [".r.rr.", "rssssr", "ssssss", "sssrss", "ssssss", "rssssr", ".rr.r."],
+    [".r..r.", "r.sr.r", ".sr.s.", "r.s..r", ".r.sr.", "r..r.r", ".r..r."],
 ]
 for e in EX:
     rows = []
@@ -179,7 +181,22 @@ for e in EX:
         rr = ''.join(ch * 2 for ch in r)
         rows += [rr, rr, rr]
     sprites.append(spr(rows))                       # 141-144 räjähdys
-sprites.append(spr(["##########", "#........#", "#........#", "#........#", "#........#", "#........#", "#........#", "#........#", "#........#", "##########"], hires=True))  # 145 kursori
+# tavarat: sama kuva reen yllä ja pelaajan kohderuudussa (hires 10x10)
+ICONS = [
+    ["...####...", "...#..#...", "....##....", "....##....", "....##....", "..######..", "..######..", "..######..", "...####...", "....##...."],  # 145 lapio
+    ["#........#", ".#..#..#..", ".#..#..#..", ".##.##.##.", ".##.##.##.", ".##.##.##.", "##########", "##########", "..........", "#........#"],  # 146 piikit
+    ["##########", "#........#", "#.######.#", "#.#....#.#", "#.#.##.#.#", "#.#.##.#.#", "#.#....#.#", "#.######.#", "#........#", "##########"],  # 147 kuutiot
+    ["#........#", ".#......#.", "..######..", ".##....##.", ".##.##.##.", ".##.##.##.", "....##....", "....##....", "....##....", "#........#"],  # 148 valot
+]
+for ic in ICONS:
+    sprites.append(spr(ic, hires=True))
+REIN = ["s..s........", "ss.s.s......", ".sss.s......", "..sss.......", ".ssss.......", "rsbss.......", ".sssss......",
+        "...sssssss..", "...rsssssss.", "...rssssssss", "...ssssssss.", "...ssssssss."]
+sprites += [spr(REIN + ["...s.s..s.s.", "...s.s..s.s.", "...s.s..s.s."]),
+            spr(REIN + ["..ss.s..ss..", ".s....s...s.", "s......s...s"])]                                  # 149-150 poro
+sprites.append(spr(["...rr.......", "..rrrr......", "s.ssss......", "...bbb......", "..sssb......", "..ssss..ss..",
+                    "..rssrr.ssss", ".brrrrr.ssss", "bbrrrrr.ssss", "rssssssssssr", "rrrrrrrrrrrr", "rrrrrrrrrrrr",
+                    ".rrrrrrrrrr.", "..rrrrrrrr..", "..s......s..", "s.s......s..", ".ssssssssss."]))                  # 151 reki ja pukki
 
 with open(sys.argv[1] if len(sys.argv) > 1 else 'gfx.s', 'w') as f:
     f.write('; generoitu gfx.py:llä\n.export _gfx_chars, _gfx_sprites, _gfx_nsprites, _snowbase, _snowbuf\n.segment "RODATA"\n')
