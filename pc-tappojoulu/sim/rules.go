@@ -73,7 +73,7 @@ var Baseline = Rules{
 
 // Default is what New plays by; README.md tells how it was arrived at.
 var Default = Rules{
-	WaveBase: 22, WaveGrow: 5, Crowd: 0.7, SpawnGap: 0.8, DawnHeal: 40, ReviveHP: 60, DigT: 30, SpikeT: 30, WallT: 45, LightT: 25, GiftT: 25, Day1: 1.6, Day2: 1.3, Night1: 0.35, Night2: 0.6,
+	WaveBase: 22, WaveGrow: 6.5, Crowd: 0.7, SpawnGap: 0.8, DawnHeal: 40, ReviveHP: 60, DigT: 30, SpikeT: 30, WallT: 45, LightT: 25, GiftT: 25, Day1: 1.6, Day2: 1.3, Night1: 0.25, Night2: 0.4,
 	Crates: 3, Spikes: 3, Parcels: 4, SpikeBite: 8, BossHealth: 1, Punch: 1, PitCost: 4,
 	PitHold: 8, PitWound: 1, Pace: 1.4, Bite: 3, Tough: 0.08, GunHeat: 24, BurnHurt: 1, TreeHP: 900,
 	TreeMend: 0.1, TreeCrate: 50, GiftCost: 1, Blast: 10, Herd: 0.9, CrateTough: 80,

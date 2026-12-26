@@ -115,7 +115,7 @@ func (w *World) AddPlayer() *Player {
 		last: Input{Ready: true}} // the press that started the game is not a "ready"
 	w.Players = append(w.Players, p)
 	full := w.TreeHP == w.TreeMax
-	w.TreeMax = int(w.Rules.TreeHP * w.crowd())
+	w.TreeMax = int(w.Rules.TreeHP * max(1, w.crowd()))
 	if full {
 		w.TreeHP = w.TreeMax
 	}
@@ -664,7 +664,7 @@ func (w *World) hurtPlayer(p *Player, dmg, by, squad int) {
 		dmg = (dmg + 1) / 2
 	}
 	if w.killMsg != "" || by >= 0 {
-		dmg = max(1, int(float64(dmg)*w.Rules.Mishap+0.5))
+		dmg = max(1, int(float64(dmg)*w.mishap()+0.5))
 	}
 	switch {
 	case w.killMsg != "":
