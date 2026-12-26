@@ -18,4 +18,4 @@ terrain to funnel it into kill corridors and mow it down.
 Each folder has its own README with controls, build steps and tests. Ready-to-run C64 images
 (`.prg`, `.d64`) are in each C64 game's `release/` folder, and PC binaries in `pc-tappojoulu/release/`.
 
-In-game text is Finnish.
+In-game text is Finnish, except in Tappojoulu PC, which is in English.
