@@ -257,8 +257,7 @@ func (g *game) DrawFinalScreen(dst ebiten.FinalScreen, src *ebiten.Image, geo eb
 func main() {
 	window := flag.Bool("window", false, "start in a window instead of full screen")
 	mute := flag.Bool("mute", false, "no sound")
-	demo := flag.Int("demo", 0, "let `n` bots play (1-6)")
-	skip := flag.Int("skip", 0, "with -demo: fast-forward `s` seconds before showing anything")
+	demo, skip := demoFlags()
 	seed := flag.Uint64("seed", 0, "world seed, 0 = random")
 	quality := flag.Int("quality", 0, "picture detail 2-4, 0 = lower it by itself if the game does not keep up")
 	flag.Parse()

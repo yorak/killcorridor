@@ -323,7 +323,7 @@ func (w *World) updatePlayer(p *Player, in Input) {
 	from := p.lastCell
 	if c != from {
 		p.lastCell = c
-		w.dirty = true
+		w.moved = true
 	}
 	if p.DashT == 0 { // over the pit in one leap
 		w.hazards(p, c, from)
@@ -841,7 +841,7 @@ func (w *World) use(p *Player, pressed bool) {
 		if w.Map[c] == Yule {
 			w.mendTree(w.Rules.TreeCrate)
 		} else {
-			w.Map[c], w.HP[c], w.Fire[c] = KindTile[k], MaxHP[KindTile[k]], 0
+			w.Map[c], w.HP[c], w.Fire[c] = KindTile[k], w.Fresh(KindTile[k]), 0
 		}
 		if p.CarryFuse > 0 { // too late to put it down nicely
 			w.booms = append(w.booms, boom{c, 2, p.CarryFuse, p.Idx})

@@ -84,7 +84,12 @@ type Bot struct {
 	mouth int     // where to shoot into it from
 	tired int     // tick until which it carries nothing
 	grab  [2]bool // holding a shoulder button to pick something up
-	idle  int     // ticks of the day without anything to do
+	gap   int     // the way in we leave open, and the direction out of it
+	out   int
+	day   int // for which day that was planned
+	prey  int // cell of the last target
+	vain  int // how long it has had a target and no shot
+	idle  int // ticks of the day without anything to do
 }
 
 func NewBot(s Skill, seed uint64) *Bot {
@@ -125,6 +130,13 @@ func (b *Bot) walkTo(w *World, p *Player, goal int, in *Input) (there bool) {
 		return false
 	}
 	in.MX, in.MY = x-p.X, y-p.Y
+	if b.Smart && w.Map[n] == Spike { // over our own stakes in one leap
+		wait := p.dashCD > 0 || w.Tick/2%8 > 5
+		if wait {
+			in.MX, in.MY = 0, 0
+		}
+		in.Dash = !wait
+	}
 	return false
 }
 
@@ -137,8 +149,13 @@ func (b *Bot) Think(w *World, p *Player) Input {
 			b.mouth = b.stand(w, p)
 		} else if w.Tick/2%30 == p.Idx && b.Smart {
 			b.lane = b.lane[:0]
+			for i := 0; b.gap > 0 && i < corridor+5; i++ {
+				if c := b.axis(i); w.Map[c] < Solid {
+					b.lane = append(b.lane, c)
+				}
+			}
 			for _, c := range w.Route {
-				if r := ring(c); r > 2 && r < 14 && (w.Tight(c) || trap(w, c)) {
+				if r := ring(c); b.gap == 0 && r > 2 && r < 14 && trap(w, c) {
 					b.lane = append(b.lane, c)
 				}
 			}
@@ -200,6 +217,10 @@ func (b *Bot) haunt(w *World, p *Player, in *Input) {
 
 func (b *Bot) build(w *World, p *Player, in *Input) {
 	w.laden = p.Carry > 0
+	if b.Smart && b.Plan&Walls > 0 && (b.day != w.NightNo+1 || b.gap == 0) && len(w.Ways) > 0 {
+		b.day = w.NightNo + 1
+		b.chooseGap(w)
+	}
 	defer func() { w.laden = false }()
 	if p.CarryFuse > 0 {
 		in.Fire = b.press()
@@ -216,6 +237,18 @@ func (b *Bot) build(w *World, p *Player, in *Input) {
 		}
 		if b.spot <= 0 || !w.CanPlace(k, b.spot) {
 			b.spot = b.pick(w, p, k)
+		}
+		if k == KSpike && b.gap > 0 && b.spot > 0 { // the outermost first, then backwards to safety
+			for i := corridor - 1; i >= 0; i-- {
+				if c := b.axis(i); w.CanPlace(k, c) || w.Map[c] == Pit && w.pbox[c] > 0 {
+					b.spot = c
+					if from := b.axis(i - 1); At(p.X, p.Y) != from && w.Map[from] < Solid {
+						b.walkTo(w, p, from, in)
+						return
+					}
+					break
+				}
+			}
 		}
 		if b.spot <= 0 {
 			in.Fire = b.press()
@@ -237,23 +270,44 @@ func (b *Bot) build(w *World, p *Player, in *Input) {
 		b.walkTo(w, p, b.post(p), in)
 		return
 	}
+	if b.gap > 0 && w.T < 9*TPS && w.sleighAt < 0 && ring(At(p.X, p.Y)) >= ring(b.gap) && b.home(w, p) > 0 { // night is falling
+		b.walkTo(w, p, b.home(w, p), in)
+		return
+	}
 	if b.collect(w, p, in) {
 		return
 	}
 	var best *Bundle
+	armed := false
+	for i := 0; b.gap > 0 && i < corridor; i++ {
+		armed = armed || w.Map[b.axis(i)] == Spike
+	}
 	bd := math.Inf(1)
 	pits := 0
-	for _, t := range w.Map {
-		if t == Pit {
+	for c, t := range w.Map {
+		if t == Pit && ring(c) < 14 {
 			pits++
 		}
 	}
+	if b.gap > 0 {
+		pits = 0
+		for i := range corridor {
+			if w.Map[b.axis(i)] == Pit {
+				pits++
+			}
+		}
+	}
+	for _, q := range w.Players { // somebody is already on it
+		if q.Carry == int(KSpike)+1 {
+			pits -= q.CarryN
+		}
+	}
 	pit := pits > 0
-	if b.Smart && b.Plan&Pits > 0 && pits < 3+2*len(w.Players) && w.T > w.sleighAt/3 && b.dig(w, p, in) {
+	if b.Smart && b.Plan&Pits > 0 && (b.gap > 0 || pits < 3+2*len(w.Players)) && w.T > w.sleighAt/3 && b.dig(w, p, in) {
 		return
 	}
 	for i, l := range w.Bundles {
-		if !b.Plan.uses(l.Kind) || l.Z != 0 || l.Fuse != 0 || l.Kind == KSpike && !pit {
+		if !b.Plan.uses(l.Kind) || l.Z != 0 || l.Fuse != 0 || l.Kind == KSpike && (!pit || armed && ring(At(l.X, l.Y)) >= ring(b.gap)) {
 			continue
 		}
 		if d := math.Hypot(l.X-p.X, l.Y-p.Y) + float64((i+p.Idx)%len(w.Players))*40 + b.later(l.Kind); d < bd {
@@ -306,24 +360,37 @@ func (b *Bot) later(k uint8) float64 {
 	if !b.Smart {
 		return 0
 	}
+	if b.Plan&Walls > 0 { // spikes last: we still have to walk through there
+		return [4]float64{KWood: 0, KSpike: 200, KParcel: 160, KPresent: 0}[k]
+	}
 	return [4]float64{KWood: 240, KSpike: 0, KParcel: 120, KPresent: 0}[k]
 }
 
 // dig opens pits on the horde's route, where spikes can go.
 func (b *Bot) dig(w *World, p *Player, in *Input) bool {
 	pits := 0
-	for _, t := range w.Map {
-		if t == Pit {
+	for c, t := range w.Map {
+		if t == Pit && ring(c) < 14 {
 			pits++
 		}
 	}
 	if pits > 4+3*len(w.Players) || len(w.Route) == 0 {
 		return false
 	}
-	if b.spot <= 0 || w.Map[b.spot] != Snow && w.Map[b.spot] != Rubble {
+	if b.spot <= 0 || trap(w, b.spot) || !w.CanDig(b.spot) || w.Map[b.spot] == Wood || w.Map[b.spot] == Parcel {
 		b.spot = -1
 		bd := math.Inf(1)
+		for i := 0; b.gap > 0 && i < corridor; i++ { // in the corridor
+			c := b.axis(i)
+			x, y := XY(c)
+			if d := math.Hypot(x-p.X, y-p.Y); d < bd && (w.Map[c] == Snow || w.Map[c] == Rubble || w.Map[c] == Rock || w.Map[c] == Tree) && w.CanDig(c) {
+				b.spot, bd = c, d
+			}
+		}
 		for i, c := range w.Route {
+			if b.spot > 0 || b.gap > 0 || ring(c) > 13 {
+				continue
+			}
 			if (i/2+p.Idx)%3 != 0 || w.Map[c] != Snow && w.Map[c] != Rubble || w.pbox[c] > 0 {
 				continue
 			}
@@ -419,9 +486,7 @@ func (b *Bot) pick(w *World, p *Player, k uint8) int {
 	switch k {
 	case KWood:
 		if w.Rules.CrateCost >= 8 {
-			if best = b.gate(w, p); best == 0 {
-				best = b.funnel(w, p)
-			}
+			best = b.brick(w, p)
 		} else { // they chew: a plug right behind the spikes, so that the queue has to wait in them
 			for i := 1; i < len(w.Route); i++ {
 				c, up := w.Route[i], w.Route[i-1]
@@ -437,7 +502,14 @@ func (b *Bot) pick(w *World, p *Player, k uint8) int {
 				try(c-side, 15)
 			}
 		}
-		for y := H/2 - 2; y <= H/2+1 && best == 0; y++ {
+		if b.gap > 0 && best == 0 { // the square is closed: a second layer, but never into the mouth
+			for c := range w.Map {
+				if ring(c) == ring(b.gap)+1 && apart(c, b.axis(1)) > 1 {
+					try(c, 0)
+				}
+			}
+		}
+		for y := H/2 - 2; y <= H/2+1 && best == 0 && b.gap == 0; y++ {
 			for x := W/2 - 2; x <= W/2+1; x++ {
 				if c := C(x, y); ring(c) == 1 {
 					try(c, 0)
@@ -455,6 +527,9 @@ func (b *Bot) pick(w *World, p *Player, k uint8) int {
 					near = min(near, apart(c, o))
 				}
 				if near < int(w.Rules.Glow) {
+					if b.gap > 0 { // where they queue
+						near += apart(c, b.axis(corridor+2))
+					}
 					try(c, float64(near)*4)
 				}
 			}
@@ -478,11 +553,19 @@ func (b *Bot) pick(w *World, p *Player, k uint8) int {
 			try(c, extra)
 		}
 	case KSpike:
+		for i := 0; b.gap > 0 && i < corridor; i++ {
+			try(b.axis(i), -60)
+		}
+		if best > 0 {
+			return best
+		}
 		for _, c := range w.Route {
-			try(c, 0)
+			if ring(c) < 14 {
+				try(c, 0)
+			}
 		}
 		for c := range NC {
-			if best == 0 || ring(c) == 2 {
+			if ring(c) == 2 {
 				try(c, 20)
 			}
 		}
@@ -491,20 +574,48 @@ func (b *Bot) pick(w *World, p *Player, k uint8) int {
 }
 
 // post is where a bot waits for the horde.
+// home is a place behind the gap to wait in, 0 without a corridor.
+func (b *Bot) home(w *World, p *Player) int {
+	if b.gap == 0 {
+		return 0
+	}
+	c := b.axis(-2) + sides(b.out)[0]*[6]int{0, 2, -2, 1, -1, 3}[p.Idx%6]
+	if w.Map[c] >= Solid || trap(w, c) {
+		return 0
+	}
+	return c
+}
+
 func (b *Bot) post(p *Player) int { return C(W/2-5+(p.Idx%3)*5, H/2-2+(p.Idx/3)*5) }
 
 func (b *Bot) fight(w *World, p *Player, in *Input) {
+	defer func() { // no shot for a while: go and find one
+		if in.Fire || b.prey == 0 {
+			b.vain = max(0, b.vain-6)
+		} else {
+			b.vain = min(b.vain+1, 90)
+		}
+	}()
 	if p.CarryFuse > 0 || p.Carry > 0 {
 		in.Fire = b.press()
 	}
 	goal := b.post(p)
+	if c := b.home(w, p); c > 0 {
+		goal = c
+	}
 	if b.mouth > 0 && w.Map[b.mouth] < Solid {
 		goal = b.mouth
 	}
 	if c := b.wants(w, p, 70); c >= 0 {
 		goal = c
 	}
+	hunt := b.vain > 25 && b.prey > 0 &&
+		(b.gap == 0 || ring(b.prey) < ring(b.gap) || w.ToSpawn == 0 && len(w.Zombies) < 4) // else let them come
+	if hunt {
+		goal = b.prey
+	}
 	b.aim(w, goal)
+	b.prey = 0
 
 	// Target: the nearest one in sight, snowmen only from a safe distance.
 	var t *Zombie
@@ -526,9 +637,20 @@ func (b *Bot) fight(w *World, p *Player, in *Input) {
 		}
 	}
 
+	if t != nil {
+		b.prey = t.Cell
+	}
+	if hunt && t != nil && math.Hypot(t.X-p.X, t.Y-p.Y) > 30 {
+		b.walkTo(w, p, goal, in)
+	}
+	push := in.MX != 0 || in.MY != 0
+
 	// Weigh the nine possible steps.
 	best := math.Inf(-1)
 	for k := range 9 {
+		if push {
+			break
+		}
 		var mx, my float64
 		if k > 0 {
 			my, mx = math.Sincos(float64(k) * math.Pi / 4)
@@ -585,6 +707,9 @@ func (b *Bot) fight(w *World, p *Player, in *Input) {
 	if b.Smart && ad > 20 && t.gnaw <= w.Tick && patient && !w.Sees(p.X, p.Y, t.X, t.Y) && p.Gun() != WNailer {
 		return // no holes in our own wall
 	}
+	if b.Smart && p.Gun() == WRocket && (ad < 45 || !w.Sees(p.X, p.Y, t.X, t.Y)) {
+		return // that would be our own wall, or our own beard
+	}
 	reach := gunReach[p.Gun()]
 	if other := p.Slots[Guns][1-p.Sel[Guns]].K; other >= 0 && w.Tick/2%12 == p.Idx { // the right tool for the distance
 		o := gunReach[other]
@@ -606,7 +731,7 @@ func (b *Bot) fight(w *World, p *Player, in *Input) {
 				friends++
 			}
 		}
-		in.Grenade = n >= 3 && (friends == 0 || !b.Lane)
+		in.Grenade = n >= 3 && (friends == 0 || !b.Lane) && (!b.Smart || w.Sees(p.X, p.Y, gx, gy))
 	}
 }
 
@@ -809,93 +934,182 @@ func (b *Bot) handy(w *World, p *Player, near float64, in *Input) {
 	in.Alt = true
 }
 
-// toll is what the ways from all gates to the tree cost the horde: their length, and the traps on them.
-func (b *Bot) toll(w *World) (v float64) {
-	to, goals := &b.plan, YuleCells[:]
-	w.toTree = w.TreeHP > 0
-	if !w.toTree {
-		goals = []int{C(W/2, H/2)}
-	}
-	w.solve(to, goals)
-	for _, s := range w.Spawners[:w.NSpawners] {
-		v += math.Min(400, float64(to[s]))
-		for _, c := range w.Trace(to, s) {
-			switch w.Map[c] {
-			case Pit, Spike, Parcel:
-				v += 6
-			case Wood: // the wall is closed, now they chew
-				v -= 40
+// The kill corridor. A good player picks one gap in a square around the tree, closes the other places
+// where the horde would cross the square, crate by crate, and makes the gap a short corridor with
+// spiked pits in it. The horde goes round a pit in the open; between two walls it cannot.
+
+const corridor = 4 // cells of it, the gap being the innermost
+
+// chooseGap finds the cell of the square that is cheapest to turn into the only way in.
+func (b *Bot) chooseGap(w *World) {
+	if b.gap > 0 { // yesterday's still stands
+		n := 0
+		for i := range corridor {
+			for _, s := range sides(b.out) {
+				if w.Map[b.axis(i)+s] >= Solid {
+					n++
+				}
 			}
 		}
-	}
-	w.toTree = false
-	return
-}
-
-// funnel finds the place where one more crate does most to lengthen the horde's way and to lead all
-// of it through the same traps.
-func (b *Bot) funnel(w *World, p *Player) int {
-	var cs []int
-	for _, c := range w.Route {
-		if r := ring(c); r < 6 || r > 16 {
-			continue
+		if n >= corridor {
+			return
 		}
-		cs = append(cs, c)
 	}
-	if len(cs) == 0 {
-		return 0
-	}
-	now := b.toll(w)
-	best, bv := 0, 1.0
-	for range 14 {
-		c := cs[b.rng.IntN(len(cs))]
-		if t := w.Map[c]; t == Pit || t == Spike || !w.CanPlace(KWood, c) {
-			continue
-		}
-		old, hp := w.Map[c], w.HP[c]
-		w.Map[c] = Wood
-		v := b.toll(w) - now
-		w.Map[c], w.HP[c] = old, hp
-		for _, o := range nb4 { // walls grow from what is there
-			if t := w.Map[c+o]; t >= Solid {
-				v++
+	b.gap, b.out = 0, 0
+	best := math.Inf(1)
+	for r := 4; r <= 5; r++ {
+		var cross []int
+		for _, way := range w.Ways {
+			if c := crossing(way, r); c > 0 {
+				cross = append(cross, c)
 			}
 		}
-		x, y := XY(c)
-		if v -= math.Hypot(x-p.X, y-p.Y) / 60; v > bv {
-			best, bv = c, v
-		}
-	}
-	return best
-}
-
-// gate puts crates on both sides of the horde's ways, a few cells deep: a corridor.
-func (b *Bot) gate(w *World, p *Player) int {
-	best, bd := 0, math.Inf(1)
-	for i := 1; i < len(w.Route)-1; i++ {
-		c := w.Route[i]
-		if r := ring(c); r < laneFrom || r >= laneFrom+laneLong || w.Tight(c) {
+		if len(cross) == 0 {
 			continue
 		}
-		side := W // the way goes sideways, the walls are above and below
-		if d := w.Route[i+1] - w.Route[i-1]; d == 2*W || d == -2*W {
-			side = 1
+		wet, wood := 0.0, 0.0
+		for c, t := range w.Map {
+			if ring(c) == r {
+				if t == Water || t == Ice {
+					wet++
+				} else if t == Wood {
+					wood++
+				}
+			}
 		}
-		for _, o := range []int{side, -side} {
-			n := c + o
-			if w.Map[n] >= Solid || !w.CanPlace(KWood, n) || slices.Contains(w.Route, n) {
+		for c := range w.Map {
+			if ring(c) != r {
 				continue
 			}
-			x, y := XY(n)
-			if d := math.Hypot(x-p.X, y-p.Y) + 6*float64(ring(c)); d < bd {
-				best, bd = n, d
+			x, y := c%W, c/W
+			out := 0
+			switch {
+			case y > H/2-3 && y < H/2+2 && x < W/2:
+				out = -1
+			case y > H/2-3 && y < H/2+2:
+				out = 1
+			case x > W/2-4 && x < W/2+3 && y < H/2:
+				out = -W
+			case x > W/2-4 && x < W/2+3:
+				out = W
+			default:
+				continue // too close to a corner
 			}
+			v := wet - wood*0.7
+			for i := -1; i < corridor+2; i++ {
+				switch t := w.Map[c+out*(i-1)]; {
+				case t == Pit || t == Spike:
+					v -= 5
+				case t == Water || t == Border:
+					v += 50
+				case t >= Solid:
+					v += 4
+				}
+			}
+			for _, o := range cross {
+				v += float64(apart(o, c)) / float64(len(cross)) * 1.5
+			}
+			for i := range corridor {
+				for _, s := range sides(out) {
+					if w.Map[c+out*i+s] >= Solid {
+						v -= 1.5
+					}
+				}
+			}
+			if v < best {
+				best, b.gap, b.out = v, c, out
+			}
+		}
+	}
+}
+
+func sides(out int) [2]int {
+	if out == W || out == -W {
+		return [2]int{1, -1}
+	}
+	return [2]int{W, -W}
+}
+
+// crossing is where a way comes into the square of radius r for the last time, or 0.
+func crossing(way []int, r int) int {
+	for i := len(way) - 1; i >= 0; i-- {
+		if ring(way[i]) == r {
+			for i > 0 && ring(way[i-1]) == r {
+				i--
+			}
+			return way[i]
+		}
+	}
+	return 0
+}
+
+// axis is the i-th cell of the corridor, from the gap outwards.
+func (b *Bot) axis(i int) int { return b.gap + b.out*i }
+
+// brick is where the next crate goes: across a way that misses the gap, else along the corridor.
+func (b *Bot) brick(w *World, p *Player) int {
+	if b.gap == 0 {
+		return 0
+	}
+	best, bd := 0, math.Inf(1)
+	try := func(c int, extra float64) bool {
+		if !w.CanPlace(KWood, c) {
+			return false
+		}
+		x, y := XY(c)
+		if d := math.Hypot(x-p.X, y-p.Y) + extra; d < bd {
+			best, bd = c, d
+		}
+		return true
+	}
+	keep := map[int]bool{}
+	for i := -2; i < corridor+9; i++ { // the mouth has to stay open
+		keep[b.axis(i)] = true
+	}
+	r := ring(b.gap)
+	plug := func(c int, extra float64) bool { // c, or the cells inside of it where no crate can stand
+		if t := w.Map[c]; t == Water || t == Ice || trap(w, c) || t == Spawn {
+			for _, o := range nb4 {
+				if n := c + o; ring(n) == r-1 && !keep[n] && w.Map[n] < Solid {
+					return try(n, extra)
+				}
+			}
+			return false
+		}
+		return !keep[c] && try(c, extra)
+	}
+	for i := range corridor { // the posts of the gate first
+		for _, s := range sides(b.out) {
+			try(b.axis(i)+s, float64(i)*30)
+		}
+	}
+	if best > 0 && bd < 90 {
+		return best
+	}
+	for _, way := range w.Ways {
+		if slices.Contains(way, b.gap) {
+			continue
+		}
+		for i, c := range way {
+			if ring(c) == r && (i+1 >= len(way) || ring(way[i+1]) < r) {
+				plug(c, 0)
+			}
+		}
+	}
+	if best == 0 { // and the rest of the square, before the horde finds it
+		for c := range w.Map {
+			if x, y := c%W, c/W; ring(c) == r && w.Map[c] < Solid && min(max(W/2-1-x, x-W/2), max(H/2-1-y, y-H/2)) < r {
+				plug(c, 0)
+			}
+		}
+	}
+	for i := corridor; i < corridor+4 && best == 0; i++ { // all of them pass: make it longer
+		for _, s := range sides(b.out) {
+			try(b.axis(i)+s, 0)
 		}
 	}
 	return best
 }
-
-var laneFrom, laneLong = 5, 5
 
 // stand picks a place from where p sees as much of the killing ground as possible that the Santas
 // before p do not cover yet.
@@ -913,7 +1127,7 @@ func (b *Bot) stand(w *World, p *Player) int {
 		for y := H/2 - 7; y < H/2+7; y++ {
 			for x := W/2 - 7; x < W/2+7; x++ {
 				c := C(x, y)
-				if r := ring(c); r < 2 || r > 6 || w.Map[c] >= Solid || trap(w, c) || slices.Contains(b.lane, c) {
+				if r := ring(c); r < 2 || r > 6 || b.gap > 0 && r >= ring(b.gap) || w.Map[c] >= Solid || trap(w, c) || slices.Contains(b.lane, c) {
 					continue
 				}
 				cx, cy := XY(c)
