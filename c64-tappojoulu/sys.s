@@ -1,6 +1,9 @@
 ; Tappojoulu – raster-IRQ ja zombien reitityskenttä (SPFA, aikaviipaloitu)
 .include "zeropage.inc"
-.import _music_play, _snowbase, _snowbuf
+.ifndef BOT
+.import _music_play
+.endif
+.import _snowbase, _snowbuf
 .export _snow_step, _flow_src2, _swap_pl
 .import _pl, _p2
 .export _flow_pops, _flow_ovf, _irq_init, _frame_flag, _rnd, _seed, _fieldbg, _hudbg, _fscroll, _bordcol, _flow_start, _flow_run, _flow_cur, _flow_busy, _flow_reset
@@ -102,7 +105,9 @@ irq:
         sta irqstate
         lda #1
         sta _frame_flag
+.ifndef BOT
         jsr _music_play
+.endif
         jmp $ea81               ; ei $EA31: näppäimistöä ei lueta lainkaan
 
 ; ---------------- u8 rnd(void): 16-bit Galois LFSR ----------------

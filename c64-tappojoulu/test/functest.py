@@ -230,9 +230,13 @@ def guns(port):
         give(v, 0, 0, 0); v.joy(R); v.wait_frames(20); v.joy(0); v.wait_frames(2)
         check('pyssyn päälle: vaihtuu', v.pl(0, 'gun') == t and not v.peek(FL + g[0])[0] & 128, t)
         v.setpl(0, 'gun', 0)
+    v.setpl(1, 'px', 100, 0); v.poke(HP + 505, 2); v.poke(FL + 505, 128); v.poke(FL + 510, 2)
+    v.poke('day_t', 2, 0); v.wait_frames(6)
+    check('poimimaton pyssy katoaa yöksi, avaamaton lahja jää', v.peek('phase')[0] == 2 and not any(f & 128 for f in v.peek(FL, 920)) and v.peek(FL + 510)[0] & 2)
+    v.setpl(1, 'px', 300 & 255, 1); v.poke('to_spawn', 200); v.poke('spawn_t', 250)
     # jokainen pyssy tappaa; singon räjähdys ei satuta ampujaa
     for g in range(4):
-        clear(v); c = stand(v, R, 10, 11); v.setpl(0, 'gun', g); v.setpl(0, 'heat', 0, 0, 0); v.setpl(0, 'php', 100)
+        clear(v); v.poke('spawn_t', 250); c = stand(v, R, 10, 11); v.setpl(0, 'gun', g); v.setpl(0, 'heat', 0, 0, 0); v.setpl(0, 'php', 100)
         v.sync(); z = c + 4; k = v.peekw('kills')
         v.poke('zt', 0); v.poke('zh', 1); v.poke('ztm', 250); v.poke('zc', z & 255, z >> 8)
         v.poke('zx', z % 40); v.poke('zy', z // 40); v.poke('zlist', 0); v.poke('nz', 1); v.poke(OCC + z, 1)
@@ -241,7 +245,43 @@ def guns(port):
     v.quit()
 
 
-T = dict(ports=ports, cargo=cargo, tools=tools, coop=coop, guns=guns)
+def horde(v, cells, hp=1):
+    """Hirviöt annettuihin ruutuihin; paikallaan 250 ruutua."""
+    v.sync()
+    for i, z in enumerate(cells):
+        for n, x in (('zt', 0), ('zh', hp), ('ztm', 250), ('zx', z % 40), ('zy', z // 40), ('zlist', i)):
+            v.poke(v.addr(n) + i, x)
+        v.poke(v.addr('zc') + 2 * i, z & 255, z >> 8); v.poke(OCC + z, i + 1)
+    v.poke('nz', len(cells))
+
+
+def combo(port):
+    """Ketjutapot: hidastus, musiikki, punainen teksti, ja kaikki palautuu ennalleen."""
+    v = boot(port, (16, 16)); v.wait_frames(5); v.sync(); v.poke('day_t', 2, 0); v.wait_frames(100)
+    clear(v); v.poke('to_spawn', 200); v.poke('spawn_t', 250); stand(v, R, 5, 11)
+    v.setpl(1, 'px', 300 & 255, 1, 11 * 8 + 4); v.setpl(1, 'pdir', 4); v.wait_frames(4)
+    sp = v.peek('music_speed')[0]
+    horde(v, [11 * 40 + x for x in (8, 9)]); v.joy(F, 0); v.wait_frames(3); v.joy(0, 0); v.wait_frames(3)
+    check('kaksi tappoa ei vielä riitä', v.peek('combo_n')[0] == 2 and v.peek('bt')[0] == 0)
+    v.wait_frames(40); check('ketju katkeaa', v.peek('combo_n')[0] == 0)
+    horde(v, [11 * 40 + x for x in (8, 9, 34, 33)] + [15 * 40 + 8])
+    scr0 = v.peek(0xC050, 920); z0 = v.peek('ztm', 5)[4]
+    v.joy(F, F); v.wait_frames(3); v.joy(0, 0); v.wait_frames(8)
+    check('yhteinen ketju: jouluduo ja hidastus', v.peek('dbg_bt', 5)[4] == 1 and v.peek('bt')[0] > 0, (v.peek('dbg_bt', 5), v.peek('bt')))
+    check('musiikki puolta hitaampi', v.peek('music_speed')[0] == 2 * sp)
+    a = v.peek(v.addr('ztm') + 4)[0]; v.wait_frames(20); b = v.peek(v.addr('ztm') + 4)[0]
+    check('hirviöt neljännesvauhtia', a - b == 5, a - b)
+    scr = v.peek(0xC050, 920); pop = [i for i, c in enumerate(scr) if c >= 160]
+    check('teksti kentällä punaisena', len(pop) == 36 and all(v.peek(0xD850 + i)[0] & 15 == 2 for i in pop[:6]), len(pop))
+    v.shot(SC + 'p_duo.png')
+    v.wait_frames(130)
+    check('hidastus ohi, tahti palautui', v.peek('bt')[0] == 0 and v.peek('music_speed')[0] == sp, v.peek('music_speed'))
+    scr = v.peek(0xC050, 920)
+    check('teksti pyyhitty', not any(c >= 160 for c in scr))
+    v.quit()
+
+
+T = dict(ports=ports, cargo=cargo, tools=tools, coop=coop, guns=guns, combo=combo)
 if __name__ == '__main__':
     if len(sys.argv) > 2 and sys.argv[1] == '-one':
         T[sys.argv[2]](6700 + list(T).index(sys.argv[2]))
