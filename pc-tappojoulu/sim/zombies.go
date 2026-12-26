@@ -28,6 +28,7 @@ type Zombie struct {
 	X, Y   float64 // drawn position, glides between cells
 	fx, fy float64
 	t, tt  int // ticks left of the current step, and its length
+	gnaw   int // tick until which it is busy with a crate
 	climb  int // progress up a crate somebody stands on
 	Left   bool
 	Frame  int
@@ -322,6 +323,8 @@ func (z *Zombie) wait(n int) {
 	z.t, z.tt = n, n
 }
 
+const dizzy = 100 // ticks the boss sees stars after charging into a crate
+
 func (w *World) stepZombie(z *Zombie) {
 	step := int(float64(zStep[z.Type])/w.Rules.Pace + 0.5)
 	if z.Type == Boss {
@@ -396,6 +399,15 @@ func (w *World) stepZombie(z *Zombie) {
 	w.toTree = f == &w.TreeFlow
 	n := w.downhill(f, z.Cell, k)
 	w.toTree = false
+	if len(w.Gifts) > 0 && z.Type != Boss {
+		if c := w.party(z); c == z.Cell {
+			z.Bite = 16
+			z.wait(16 + w.rng.IntN(8))
+			return
+		} else if c >= 0 {
+			n = c
+		}
+	}
 	if n < 0 { // nobody left to eat: mill around
 		n = z.Cell + nb4[k]
 		if w.Map[n] >= Solid || w.Occ[n] != nil || w.rng.IntN(3) > 0 {
@@ -437,6 +449,22 @@ func (w *World) stepZombie(z *Zombie) {
 	if w.Map[n] >= Solid {
 		x, y := XY(n)
 		w.ev(EvThud, x, y, 0, 0)
+		if w.Map[n] == Parcel && w.Rules.Lure > 0 && z.Type != Boss && z.Burn == 0 {
+			w.unwrap(n)
+			z.wait(20)
+			return
+		}
+		if w.Map[n] == Wood && z.charge > 0 && w.Rules.Lure > 0 { // head first into a crate
+			w.damage(n, 999, z.Owner)
+			z.charge = 0
+			z.gnaw = w.Tick + dizzy
+			w.ev(EvDizzy, z.X, z.Y, 0, 0)
+			z.wait(dizzy)
+			return
+		}
+		if w.Map[n] == Wood {
+			z.gnaw = w.Tick + 40
+		}
 		w.damage(n, zWall[z.Type], z.Owner)
 		if z.Burn > 0 && flammable(w.Map[n]) {
 			w.ignite(n, z.burnBy)
@@ -463,10 +491,14 @@ func (w *World) stepZombie(z *Zombie) {
 
 // trapped is the damage a bullet or a blast does to z: down in a pit there is nowhere to go.
 func (w *World) trapped(z *Zombie, dmg int) int {
+	k := 1.0
 	if t := w.Map[z.Cell]; t == Pit || t == Spike {
-		return int(float64(dmg)*w.Rules.PitWound + 0.5)
+		k = w.Rules.PitWound
 	}
-	return dmg
+	if z.gnaw > w.Tick {
+		k *= w.Rules.Splinter
+	}
+	return int(float64(dmg)*k + 0.5)
 }
 
 func (w *World) hurtZombie(z *Zombie, dmg, by int, big bool) {

@@ -19,7 +19,7 @@ var limits = map[string][2]float64{
 	"SpikeBite": {5, 14}, "PitHold": {2, 5}, "PitWound": {1.5, 4}, "Pace": {1, 1.8}, "Bite": {2, 6},
 	"Tough": {0, 0.15}, "GunHeat": {12, 24}, "TreeHP": {250, 900}, "TreeMend": {0.05, 0.3}, "TreeCrate": {25, 80},
 	"Blast": {7, 16}, "CrateTough": {1.5, 4}, "Director": {0.6, 2}, "Mishap": {0.3, 0.6}, "LastStand": {3, 8},
-	"BossHealth": {0.7, 1.6},
+	"BossHealth": {0.7, 1.6}, "MineBite": {1, 4}, "Splinter": {1, 3}, "Lure": {5, 14}, "Unwrap": {2, 6},
 }
 
 // trial is how one rule set did on the same worlds as the others of its generation.

@@ -478,6 +478,12 @@ func (v *view) consume(g *game, quiet bool) {
 			snd("rage")
 		case sim.EvThrow:
 			snd("throw")
+		case sim.EvDizzy:
+			v.pop(x, y-26, 52, "TÄRSKY!", cGold)
+			snd("clang")
+		case sim.EvUnwrap:
+			v.pop(x, y-16, 40, "PAKETTI AUKEAA!", cGold)
+			snd("swap")
 		case sim.EvLit:
 			if e.N == 1 {
 				v.pop(x, y-16, 48, "HEITÄ SE!", cRed)

@@ -495,13 +495,21 @@ func (w *World) slam(z *Zombie) {
 			p.push(dx/(d+1)*3.4, dy/(d+1)*3.4)
 		}
 	}
+	tree := false
 	for dy := -2; dy <= 2; dy++ {
 		for dx := -2; dx <= 2; dx++ {
 			x, y := z.Cell%W+dx, z.Cell/W+dy
 			if x < 1 || y < 1 || x > W-2 || y > H-2 {
 				continue
 			}
-			w.damage(C(x, y), 30, z.Owner)
+			if w.Map[C(x, y)] == Yule {
+				tree = true
+			} else {
+				w.damage(C(x, y), 30, z.Owner)
+			}
 		}
+	}
+	if tree { // once, however many of its cells are near
+		w.hurtTree(15, z.Owner)
 	}
 }

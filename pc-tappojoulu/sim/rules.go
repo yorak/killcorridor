@@ -38,6 +38,10 @@ type Rules struct {
 	Mishap     float64 // factor on what Santas suffer from each other, fire and spikes
 	MineReach  float64 // blast radius of a parcel that was put in place, in cells; a loose one has 2
 	CrateCost  float64 // how far monsters go round a crate rather than chew through it, in cells
+	MineBite   float64 // blast damage of a placed parcel, relative to Blast
+	Lure       float64 // from how far monsters gather round a parcel being unwrapped, in cells; 0: they just break it
+	Unwrap     float64 // seconds that takes
+	Splinter   float64 // everything hurts a monster this much more while it is busy with a crate
 	LastStand  float64 // seconds of rage for the last Santa standing, once a night
 }
 
@@ -48,14 +52,15 @@ var Baseline = Rules{
 	PitCost: 3, PitHold: 2, PitWound: 1,
 	Pace: 1, Bite: 1, GunHeat: 13, BurnHurt: 2,
 	GiftCost: 7, CrateTough: 1, CrateCost: 14, MineReach: 2, Mishap: 1, CrateBlast: 70, Blast: 10,
-	TreeMend: 0.25, TreeCrate: 40,
+	TreeMend: 0.25, TreeCrate: 40, MineBite: 1, Splinter: 1,
 }
 
 // Default is what New plays by; README.md tells how it was arrived at.
 var Default = Rules{
-	WaveBase: 30, WaveGrow: 10, Crowd: 0.7, SpawnGap: 0.8, DawnHeal: 40, ReviveHP: 60, Dig: 15,
+	WaveBase: 25, WaveGrow: 8, Crowd: 0.7, SpawnGap: 0.8, DawnHeal: 40, ReviveHP: 60, Dig: 15,
 	Build: 60, Crates: 3, Spikes: 3, Parcels: 4, SpikeBite: 8, BossHealth: 1, Punch: 1, PitCost: 1,
-	PitHold: 4, PitWound: 3, Pace: 1.4, Bite: 3, Tough: 0.08, GunHeat: 16, BurnHurt: 1, TreeHP: 600,
-	TreeMend: 0.1, TreeCrate: 50, GiftCost: 1, Blast: 10, Herd: 0.9, DuskFuse: 1, CrateTough: 3,
-	CrateBlast: 30, Director: 1.5, Mishap: 0.4, MineReach: 3, CrateCost: 2, LastStand: 6,
+	PitHold: 4, PitWound: 3, Pace: 1.4, Bite: 3, Tough: 0.08, GunHeat: 24, BurnHurt: 1, TreeHP: 600,
+	TreeMend: 0.1, TreeCrate: 50, GiftCost: 1, Blast: 10, Herd: 0.9, DuskFuse: 1, CrateTough: 5,
+	CrateBlast: 30, Director: 1.5, Mishap: 0.4, MineReach: 4, CrateCost: 2, LastStand: 6,
+	MineBite: 4, Splinter: 2, Lure: 12, Unwrap: 4,
 }
