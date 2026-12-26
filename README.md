@@ -11,6 +11,10 @@ terrain to funnel it into kill corridors and mow it down.
 | [`c64-tappojoulu/`](c64-tappojoulu/) | **Tappojoulu** | Commodore 64 Christmas edition: Santa vs. Krampus, SID soundtrack |
 | [`pc-tappojoulu/`](pc-tappojoulu/) | **Tappojoulu PC** | Linux and Windows, one-screen co-op for 1–6 players (Go) |
 
+| [Tappokäytävä](web-tappokaytava/) | [Tappokäytävä C64](c64-tappokaytava/) | [Tappojoulu](c64-tappojoulu/) |
+|---|---|---|
+| [![Tappokäytävä web](web-tappokaytava/screenshots/night-corridor.jpg)](web-tappokaytava/) | [![Tappokäytävä C64](c64-tappokaytava/screenshots/night8-horde.png)](c64-tappokaytava/) | [![Tappojoulu](c64-tappojoulu/screenshots/night.png)](c64-tappojoulu/) |
+
 Each folder has its own README with controls, build steps and tests. Ready-to-run C64 images
 (`.prg`, `.d64`) are in each C64 game's `release/` folder, and PC binaries in `pc-tappojoulu/release/`.
 

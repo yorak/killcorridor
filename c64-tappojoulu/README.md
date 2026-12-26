@@ -4,7 +4,12 @@ A Christmas edition of [Tappokäytävä C64](../c64-tappokaytava/). Santa fights
 monsters in falling snow, with an original SID soundtrack built on public-domain Christmas
 melodies. Gameplay and balance are identical to the base game.
 
-![Title, day, night and death screen](release/screenshots.png)
+| | |
+|---|---|
+| ![Title screen with falling snow](screenshots/title.png) | ![Day: snowfield, spruces and the monsters' route](screenshots/day.png) |
+| Title screen, with snow falling | Day: the red dots preview the monsters' route |
+| ![Night: Krampuses in the corridor, blood in the snow](screenshots/night.png) | ![Death screen](screenshots/death.png) |
+| Night 4: bullets through a line of Krampuses, blood trails in the snow | Santa has fallen |
 
 `release/aaninayte.mp3` is a 44-second recording of the music: title → day → night while shooting.
 
