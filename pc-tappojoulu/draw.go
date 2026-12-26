@@ -784,7 +784,11 @@ func (v *view) queueLights(w *sim.World) {
 			if u := w.Unwrapping(c); u >= 0 {
 				k += f32(u) * f32(0.8+0.8*math.Sin(v.clock*(18+22*u)))
 			}
-			v.lit(x, y+4, 88, mix.mul(k*(0.12+0.88*n)), true, 0)
+			if w.Under(c) == sim.Tree {
+				v.lit(x, y+4, 88, mix.mul(k*(0.12+0.88*n)), true, 0)
+			} else { // hung on a wall, often in rows: a glow on both sides of it
+				v.lit(x, y+4, 48, mix.mul(k*0.6*(0.12+0.88*n)), false, 0)
+			}
 		}
 	}
 	for _, d := range w.Drops {

@@ -164,7 +164,7 @@ func (b *Bot) Think(w *World, p *Player) Input {
 		switch {
 		case p.Dead:
 			b.haunt(w, p, &b.mind)
-		case w.Phase == Day:
+		case w.Phase == Day && len(w.Zombies) == 0:
 			b.build(w, p, &b.mind)
 		default:
 			b.drift += -b.drift*0.08 + b.rng.NormFloat64()*b.AimErr*0.4
@@ -174,7 +174,7 @@ func (b *Bot) Think(w *World, p *Player) Input {
 			}
 		}
 	}
-	if p.Dead || w.Phase == Day {
+	if p.Dead || w.Phase == Day && len(w.Zombies) == 0 {
 		in := b.mind
 		if !p.Dead {
 			b.take(w, p, &in)

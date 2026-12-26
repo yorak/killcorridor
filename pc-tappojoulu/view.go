@@ -127,6 +127,7 @@ type view struct {
 	stopCD  int
 	bannerT int
 	dusk    int // the tick it fell
+	sizzle  int // the last warning about lights
 	banner  string
 	hp      [sim.MaxPlayers]float64 // lagging health bars
 	stepAt  [sim.MaxPlayers]float64
@@ -584,7 +585,10 @@ func (v *view) consume(g *game, quiet bool) {
 			v.pop(x, y-26, 52, "CRUNCH!", cGold)
 			snd("clang")
 		case sim.EvUnwrap:
-			v.pop(x, y-16, 40, "THE TREE IS SIZZLING!", cGold)
+			if w.Tick-v.sizzle > 2*sim.TPS || w.Tick < v.sizzle {
+				v.sizzle = w.Tick
+				v.pop(x, y-16, 40, "THE LIGHTS ARE SIZZLING!", cGold)
+			}
 			snd("swap")
 		case sim.EvLit:
 			if e.N == 1 {

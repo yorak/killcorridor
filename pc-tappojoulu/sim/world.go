@@ -397,7 +397,12 @@ func (w *World) Alive() (n int) {
 	return
 }
 
-func (w *World) crowd() float64 { return 1 - w.Rules.Crowd + w.Rules.Crowd*float64(len(w.Players)) }
+func (w *World) crowd() float64 {
+	if len(w.Players) == 1 {
+		return 0.75 // nobody watches your back
+	}
+	return 1 - w.Rules.Crowd + w.Rules.Crowd*float64(len(w.Players))
+}
 
 func (w *World) startNight() {
 	w.Phase = Night
@@ -418,6 +423,18 @@ func (w *World) startNight() {
 	w.tidy()
 	w.planNight()
 	w.ev(EvNight, 0, 0, 0, w.NightNo)
+}
+
+// mishap is how much Santas suffer from each other, fire and spikes: accidents happen from the first
+// minute, but it takes a few nights before they kill.
+func (w *World) mishap() float64 {
+	switch {
+	case w.NightNo < 2:
+		return w.Rules.Mishap * 0.5
+	case w.NightNo == 2:
+		return w.Rules.Mishap * 0.75
+	}
+	return w.Rules.Mishap
 }
 
 // gentle is the share of a full wave that comes in the first nights.

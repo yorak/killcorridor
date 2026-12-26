@@ -3,9 +3,9 @@
 One-screen co-op for 1–6 Santas, based on the [C64 Christmas edition](../c64-tappojoulu/): same
 theme, monsters and songs, on a larger map, with lit and very bloody graphics.
 
-![Title and lobby, a corridor with spike pits, lit spruces, and night 2](release/screenshots.jpg)
+![Title, the sleigh in the middle, spikes, and nights 1 and 3](release/screenshots.jpg)
 
-![A kill corridor by day, with the horde's routes, and at night](release/corridor.jpg)
+![Palisades with one gap, spikes in it, lights on walls and spruces](release/corridor.jpg)
 
 ## Run
 
@@ -254,30 +254,37 @@ players (60 sessions per stage). Data: `tools/quality/history.json`, drawn by `t
 An earlier version of this file claimed a gain from 0.546 to 0.575 for stage 6. With the present, better
 bots that gain is not there (0.527).
 
-Those stages were played before the present corridor rules. Stages 8–10 still had a hidden rule, triple damage
-in narrow places, which is gone: crates now only steer. The present rules score 0.535 with the present
-bots, so the total has not changed.
+Those stages were played before the first playtest with people. The rules after it, with the day in stages,
+score 0.554 with bots that have learned them (genre half 0.705, Browne & Maire half 0.403); the rules just before it
+scored 0.535 (0.735 and 0.336). Uncertainty went from -0.32 to -0.19. The bots changed too, so not all of that is the
+rules' doing.
 
-**Strategies**, nights that expert bots last, 48 new worlds per number, standard error 0.15–0.35:
+**Strategies**, nights that expert bots last, 48 new worlds per number, standard error in brackets:
 
 | | 3 players | 4 players | 6 players |
 |---|---|---|---|
-| Gun only | 2.3 | 2.9 | 2.6 |
-| Pits | 3.0 | 3.0 | 3.3 |
-| Crates and pits | 3.2 | 3.3 | 3.3 |
-| Pits and lights | 2.8 | 3.6 | 4.0 |
-| Crates, pits and lights | 3.8 | 3.8 | 3.8 |
+| Gun only | 4.6 (0.2) | 5.0 (0.1) | 6.1 (0.2) |
+| Pits | 4.6 (0.2) | 5.3 (0.2) | 7.9 (0.4) |
+| Palisades and pits | 4.8 (0.3) | 7.1 (0.6) | 8.3 (0.5) |
+| Pits and lights | 4.8 (0.3) | 6.3 (0.4) | 8.5 (0.5) |
+| Palisades, pits and lights | 5.7 (0.4) | 6.7 (0.5) | 9.9 (0.6) |
 
-- **Crates steer.** In the open 0.1–0.3 sets of spikes lie on each way of the horde, between crates 0.9–1.3,
-  and the share of ways through the same spot goes from 0.4 to 0.6.
-- **Crates pay** for three players: one night more. With four or six the difference is within the
-  error. Over all team sizes it is +0.4 ± 0.2.
+**Skill**, nights with everything allowed, 48 worlds:
+
+| Bots | 1 player | 2 | 3 | 4 | 6 |
+|---|---|---|---|---|---|
+| Beginners | 1.3 | 1.8 | 2.1 | 2.1 | 1.8 |
+| Average | 2.1 | 3.3 | 4.4 | 4.4 | 4.5 |
+
+- The first two nights were tuned on the beginners. Most of what killed them was their own spikes, fire and friends,
+  so accidents do half the damage until night 2 and three quarters during it.
+- Of the average teams of 3-6, 2 in 144 lost the first two nights. Of the beginners, 44 in 144 did.
 
 **Limits**
 
-- Bots are not people. They talk to nobody, and fun is not measured.
-- Uncertainty is negative and has got worse: many nights are decided before they end.
-- One or two players last five to seven minutes. The rules are tuned for 3–6.
+- Bots are not people. They talk to nobody, finish the stages of a day faster, and fun is not measured.
+- Uncertainty is still negative: many nights are decided before they end.
+- A single player lasts about six minutes. The rules are tuned for 3–6.
 
 ## Tests
 

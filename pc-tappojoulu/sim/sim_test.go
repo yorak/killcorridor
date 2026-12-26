@@ -51,6 +51,10 @@ func zomb(t *testing.T, w *World, x, y, typ int) *Zombie {
 func TestFriendlyFireKillsAndTurnsIntoGhost(t *testing.T) {
 	w := arena(3)
 	w.night()
+	w.NightNo = 3 // the first nights forgive more
+	if early := (&World{Rules: w.Rules}).mishap(); early >= w.mishap() {
+		t.Fatalf("accidents hurt %v at first and %v later", early, w.mishap())
+	}
 	run(w, 60*20, Input{Fire: true, AX: 1})
 	if w.Players[0].FF == 0 || !w.Players[1].Dead {
 		t.Fatalf("friend survived: ff=%d hp=%d", w.Players[0].FF, w.Players[1].HP)
@@ -528,7 +532,7 @@ func TestSpikesHurtSantasToo(t *testing.T) {
 	p := w.Players[0]
 	w.Map[C(22, 15)], w.HP[C(22, 15)] = Spike, 10
 	run(w, 120, Input{MX: 1})
-	if p.HP != 100-int(34*w.Rules.Mishap+0.5) || p.Blood == 0 || w.HP[C(22, 15)] != 9 {
+	if p.HP != 100-int(34*w.mishap()+0.5) || p.Blood == 0 || w.HP[C(22, 15)] != 9 {
 		t.Fatalf("hp %d blood %.2f", p.HP, p.Blood)
 	}
 }
@@ -541,7 +545,7 @@ func TestExplosionThrowsIntoSpikes(t *testing.T) {
 	}
 	w.booms = append(w.booms, boom{C(18, 15), 2, 1, -1})
 	run(w, 60)
-	if p.HP > 100-int(59*w.Rules.Mishap) {
+	if p.HP > 100-int(59*w.mishap()) {
 		t.Fatalf("hp %d at %.0f", p.HP, p.X)
 	}
 }
