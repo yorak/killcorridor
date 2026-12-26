@@ -21,19 +21,20 @@ theme, monsters and songs, on a larger map, with lit and very bloody graphics.
 
 ## Controls
 
-Made for PS3 and Xbox pads. Press R2 or the bottom face button to join, Start to begin. New players
-can also join mid-game.
+Made for PS3 and Xbox pads. In the lobby, press R2 or the bottom face button to *start to sing*: your
+Santa joins the choir and the game. Start begins the first day. New players can also join mid-game.
 
 | | Pad (PS / Xbox) | WASD + mouse | Arrows / numpad | IJKL |
 |---|---|---|---|---|
 | Move, aim | Sticks | WASD, mouse | Arrows | IJKL |
-| Primary weapon | R2 / RT | Space, left button | Right Ctrl, 0 | B |
-| Next primary: rifle, shotgun, flamethrower, rockets | R1 / RB | 1, wheel | Insert, 8 | O |
-| Secondary: shovel or baubles | L2 / LT | X, right button. Bauble: Q | Home, 7. Bauble: Enter, 2 | Y. Bauble: G |
-| Next secondary | L1 / LB | | | |
+| Gun | R2 / RT | Space, left button | Right Ctrl, 0 | B |
+| Swap guns. Hold: take, trade or drop | R1 / RB | 1, wheel | Insert, 8 | O |
+| Tool | L2 / LT | X, right button. Bauble: Q | Home, 7. Bauble: Enter, 2 | Y. Bauble: G |
+| Swap tools. Hold: take, trade or drop | L1 / LB | 2 | Numpad /, Pause | 8 |
+| Reload an empty gun | Hold R2, aim stick up, then down | Hold fire, mouse or W then S | Hold fire, up then down | Hold B, I then K |
 | Pick up, place, dig | □ / X | E | Right Shift, 1 | H |
-| Dash | ✕ / A | Shift | End, 4 | N |
-| Shove | ○ / B | F | Page Down, 5 | M |
+| Dash, tackle | ✕ / A | Shift | End, 4 | N |
+| Rage, when the bar is full | ○ / B | F | Page Down, 5 | M |
 | Kneel (hold) | △ / Y | C | Page Up, 6 | U |
 | Ho ho ho | L3 | R | Backspace, 3 | T |
 | Wipe your face | R3 | V | 9 | 7 |
@@ -42,16 +43,20 @@ can also join mid-game.
 Without a second stick or a mouse you aim where you walk, and holding fire locks the aim. Esc, P or
 Select/Back pauses. F10 returns to the title screen. A pad unknown to the game is read as a PS3 one.
 
+**The Santas** differ in build and voice, not in strength: Dime-a-Dozen, Beanpole, Shortbread, Plum
+Pudding, Brother Bulk (a broad-shouldered monk) and Big Bottom. The ring at their feet shows whose is
+whose.
+
 **Moves**
 
 | Move | Good for | Catch |
 |---|---|---|
-| Shovel | Knocks a monster back a cell, digs by day | Also hits friends |
 | Dash | Leaps over pits and spikes, puts out flames | You may land in the next one |
-| Shove | Sends monsters onto spikes, kicks lit parcels away | Friends fly as well |
-| Kneel | No spread, deeper penetration, cooler rifle | You cannot move |
+| Tackle: dash into somebody | Sends monsters onto spikes and lit fuses flying | Friends fly as well |
+| Kneel | No spread, deeper penetration, no kick from the minigun | You cannot move |
 | Boost | Walk at a crate while a friend kneels beside you: you climb it and shoot over everything | Monsters climb after you in a couple of seconds, and crates break |
-| Ho ho ho | Monsters nearby leave the tree and come for you. With full anger it is also the rage | They come for you |
+| Rage | Five seconds of endless, wilder fire | Friends in the way |
+| Ho ho ho | Monsters nearby leave the tree and come for you | They come for you |
 | Wipe | Blood in your eyes spoils your aim | Takes half a second |
 
 ## How to play
@@ -59,27 +64,59 @@ Select/Back pauses. F10 returns to the title screen. A pad unknown to the game i
 Keep the big Christmas tree in the middle standing. The horde wants it more than it wants you, and
 comes along the route marked by day. The game ends when the tree falls or every Santa is dead.
 
-**Day.** Dig pits and clear rocks and trees. Then Santa's sleigh flies over and drops bundles. Pick
-one up, carry it and place it piece by piece. When everyone is ready, the sleigh comes at once;
-when everyone is ready again, the night starts.
+**Day.** Dig pits and clear rocks. Then Santa's sleigh flies over and drops its load. When everyone
+is ready, the sleigh comes at once; when everyone is ready again, the night starts.
 
-| Bundle | Pieces | Use |
-|---|---|---|
-| Wooden crates | 4 | Hold the horde up; monsters busy with a crate take double damage. Rifle bullets go through, wearing the crate down. A crate placed next to the tree when it is hurt repairs it |
-| Spikes | 3 | Only into a pit, so dig first |
-| Exploding parcel | 1 | The horde cannot resist a present: it gathers round, unwraps it for four seconds and blows up. Shoot it earlier if the party is big enough. A blast tears nearby parcels open too |
-| Special weapon | 1 | Walk over it to take it. When the ammo runs out you are back to the rifle |
+| Load | Use |
+|---|---|
+| Crates, 4 | Walls. The horde goes round them, so you decide where it walks. A crate placed on the hurt tree repairs it |
+| Spikes, 3 | Only into a pit, so dig first |
+| Christmas lights | Only onto a spruce. Monsters passing within seven cells gather round it, fiddle with the bulbs for four seconds, and it blows up. Shoot it earlier if the party is big enough |
+| Big present | Walk into it and tear it open: a gun or a tool, sometimes two, sometimes a stowaway elf or lights that are already sizzling |
 
-- You cannot shoot while carrying. Fire drops the bundle, except a parcel, which it throws.
+- Spruces stay where they are and none grow back, so every blast spends one. Unlit ones are dark; a lit
+  one can be seen across the map at night.
+- Bundles are carried in both hands. Fire drops one, except lights, which it throws.
 - By day, the dig button also takes a placed piece back and refills a pit.
 - Red dots show the horde's route. A yellow cross marks a block it would rather break.
 
-**Night.** No digging, but you can still carry and place.
+**The kill corridor.** Two walls of crates with the route between them:
 
-- **Friendly fire is always on.** Bullets hurt other Santas. Explosions hurt everyone, the thrower
-  included.
-- **Bullets destroy** crates, slowly, and parcels. Spikes lie below the line of fire: they wear out in use
-  and explosions destroy them.
+- Monsters in a narrow place take three times the damage, and three times again in a pit. Shoot along
+  the corridor, not at its walls.
+- Leave it open. A closed wall gets chewed through.
+- Do not let the queue jam: five or more monsters pressed against a crate climb over it on each
+  other's backs.
+
+**Weapons.** You start with a pistol, a shovel and baubles. Each hand has room for two; hold the
+shoulder button to trade with what lies on the ground.
+
+| Gun | Together with |
+|---|---|
+| Pistol | Never runs out |
+| Rifle | Corridors: goes through several monsters |
+| Shotgun | Pits: shoves them in |
+| Flamethrower | Leaf blower. Burns your walls too |
+| Rockets | Anything, roughly in that direction |
+| Nail gun | Pins monsters in a pit or a corridor. Mends crates |
+| Freezer | Stops the queue; the frozen take triple damage. Turns water to ice, puts out fires and fuses |
+| Candy hook | Drags monsters over the spikes, friends out of trouble, and you to a wall |
+| Spark lights | A tight queue: jumps from monster to monster, and to Santas too close. Strongest in water |
+| Minigun | A kneeling Santa. Otherwise it pushes you backwards |
+
+| Tool | Together with |
+|---|---|
+| Shovel | Knocks back, digs by day |
+| Baubles | To throw. Two more every morning |
+| Chainsaw | The mouth of the corridor; every kill refuels it. Fells trees and crates, sets off lights |
+| Jackhammer | Opens pits at night too, right under their feet. Cracks ice and rock |
+| Leaf blower | Blows monsters onto spikes, sizzling lights back, and fire onwards |
+
+**Night.** No digging without a jackhammer, but you can still carry and place.
+
+- **Friendly fire is always on.** Explosions hurt everyone, the thrower included.
+- **Bullets destroy** crates, slowly, and set off lit spruces. Spikes lie below the line of fire: they
+  wear out in use and explosions destroy them.
 - **Suits get bloody** from wounds and close kills. Wading through an ice hole washes them.
 
 **Things that go wrong**
@@ -88,22 +125,16 @@ when everyone is ready again, the night starts.
 |---|---|
 | Spikes | Santas fall on them too: 34 hp and stuck for a moment |
 | Explosions, shotgun, boss | Throw everybody nearby, often into the pit you just dug |
-| Parcels | A hit or a fire lights the fuse, also when it is in your hands. Throw it. Parcels left lying about at dusk light themselves |
-| Fire | Burns down crates and trees, sets off parcels, and burning monsters run faster and spread it. Water puts a Santa out |
+| Lights | A hit or a fire lights the fuse, also when they are in your hands. Throw them. Those left lying about at dusk light themselves |
+| Fire | Burns down crates and trees, and burning monsters run faster and spread it. Water puts a Santa out |
 | Ice | You slide. Digging or blowing it up opens a hole |
 | Hell gates | Standing on one at night burns and throws you off |
 
-| Weapon | Note |
-|---|---|
-| Shotgun | Shoves its targets |
-| Flamethrower | Lights everything, your walls included |
-| Rockets | Do not fly quite straight |
-
 **It gets worse.** Elves and snowmen from night 2, trolls from night 3. From night 3 a dark sleigh
-bombs you with lit parcels, and some of Santa's own deliveries arrive already burning. From night 4
-some nights have a blizzard that pushes everybody around, and every fourth night brings
-Suurkrampus. A crate in the way of his charge leaves him seeing stars, and a placed parcel takes a
-sixth of his health. Snow covers most of the blood each morning.
+bombs you with sizzling lights, and some of Santa's own deliveries arrive already burning. From night
+4 some nights have a blizzard that pushes everybody around, and every fourth night brings the Grand
+Krampus. A crate in the way of his charge leaves him seeing stars. Snow covers most of the blood each
+morning.
 
 **Dead Santas** become ghosts that steer part of the horde, marked with their colour:
 
@@ -111,7 +142,7 @@ sixth of his health. Snow covers most of the blood each morning.
 |---|---|
 | Fire | Plant a flag. The squad takes the cheapest route there, then attacks |
 | Dig | Remove the flag, attack at once |
-| Grenade | Swap the squad for the monsters closest to the cursor |
+| Bauble | Swap the squad for the monsters closest to the cursor |
 
 Orders end 45 seconds after the last monster has spawned, so a ghost cannot stall the night. The
 dead return at dawn with 60 hp. The game ends when every Santa is dead at the same time, so a solo
