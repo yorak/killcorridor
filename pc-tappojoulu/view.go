@@ -57,6 +57,13 @@ type decal struct {
 	l    look
 }
 
+// arc is a lightning, or a rope.
+type arc struct {
+	x, y, x2, y2 float64
+	t, max, i    int
+	rope         bool
+}
+
 type lamp struct {
 	x, y, r   float64
 	c         rgb
@@ -95,6 +102,7 @@ type view struct {
 	lamps   []lamp
 	pops    []popup
 	tracers []tracer
+	arcs    []arc
 	shocks  []shock
 	pools   []pool
 	tiles   [sim.NC]uint8
@@ -210,6 +218,13 @@ func (v *view) piece(n string, x, y, dx, dy, force float64, gory bool) {
 	s := force * rnd(0.3, 1.1)
 	v.add(particle{k: pPiece, name: n, i: rand.IntN(8), x: x, y: y, z: rnd(3, 9), vx: math.Cos(a) * s, vy: math.Sin(a) * s, vz: rnd(0.9, 2.1) * math.Sqrt(force),
 		life: 400, rot: rnd(0, 6), vr: rnd(-0.35, 0.35), size: 1, gory: gory})
+}
+
+// scrap lets a piece of wrapping paper fly.
+func (v *view) scrap(x, y, force float64) {
+	a, s := rnd(0, 2*math.Pi), rnd(0.3, 1)*force
+	v.add(particle{k: pPiece, name: "paper", i: rand.IntN(5), x: x, y: y, z: rnd(4, 12), vx: math.Cos(a) * s, vy: math.Sin(a) * s * 0.8, vz: rnd(1.2, 2.6),
+		life: 400, rot: rnd(0, 6), vr: rnd(-0.5, 0.5), size: rnd(0.7, 1.2)})
 }
 
 func (v *view) puff(k pkind, x, y, z, spread, size float64, c rgb, life int) {
@@ -362,7 +377,7 @@ func (v *view) consume(g *game, quiet bool) {
 				for range 4 {
 					v.gore(sim.Krampus, x+rnd(-8, 8), y+rnd(-8, 8), 0, 0, true)
 				}
-				v.pop(x, y-20, 90, "SUURKRAMPUS KAATUI!", cGold)
+				v.pop(x, y-20, 90, "GRAND KRAMPUS IS DOWN!", cGold)
 				v.stop = 24
 				v.shake = 26
 			}
@@ -386,7 +401,7 @@ func (v *view) consume(g *game, quiet bool) {
 			v.spray(x, y, 3, 0, 0, 1.5, 34)
 			v.stamp("splat", rand.IntN(8), x, y, look{rot: rnd(0, 6), scale: 0.6})
 			if e.N == 9 {
-				v.pop(x, y-14, 44, "AUTS!", cRed)
+				v.pop(x, y-14, 44, "OUCH!", cRed)
 				v.shake = math.Min(12, v.shake+5)
 			}
 			snd("impale")
@@ -427,7 +442,7 @@ func (v *view) consume(g *game, quiet bool) {
 		case sim.EvPick:
 			switch e.N {
 			case 1:
-				v.pop(x, y-14, 34, "+2 PALLOA", cGold)
+				v.pop(x, y-14, 34, "+2 BAUBLES", cGold)
 			case 2:
 				v.pop(x, y-14, 34, "+30 HP", cGreen)
 			}
@@ -435,6 +450,93 @@ func (v *view) consume(g *game, quiet bool) {
 		case sim.EvWeapon:
 			v.pop(x, y-16, 46, sim.WeaponNames[e.N]+"!", cGold)
 			snd("rage")
+		case sim.EvClimb:
+			v.puff(pDust, x, y-8, 6, 0.4, 4, cSnow, 20)
+			snd("thud")
+		case sim.EvDry:
+			v.pop(x, y-16, 38, "CLICK", cGrey)
+			snd("click")
+		case sim.EvPump:
+			if e.N > 0 {
+				v.pop(x, y-16, 40, "CHA-CHAK!", cGold)
+				for range 4 {
+					v.piece("splinter", x, y, 1, 0, 0.8, false)
+				}
+			}
+			snd("pump")
+		case sim.EvRip:
+			for range 5 {
+				v.scrap(x, y, 1.5)
+			}
+			snd("rip")
+		case sim.EvPresent:
+			for range 26 {
+				v.scrap(x, y, 2.6)
+			}
+			v.sparks(x, y, 8, 18, 2.2, cGold)
+			switch e.N {
+			case sim.GiftElf:
+				v.pop(x, y-24, 48, "STOWAWAY ELF!", cGreen)
+				snd("roar")
+			case sim.GiftBomb:
+				v.pop(x, y-24, 48, "WRONG PRESENT!", cRed)
+			case sim.GiftTwo:
+				v.pop(x, y+10, 40, "TWO OF THEM!", cGold)
+			}
+			snd("rip")
+		case sim.EvLift:
+			v.pop(x, y-34, 54, sim.WeaponNames[e.N]+"!", cGold)
+			v.lamp(x, y, 110, rgb{1.5, 1.1, 0.5}, 40)
+			snd("tadaa")
+		case sim.EvEmpty:
+			v.pop(x, y-16, 34, "EMPTY", cGrey)
+			v.piece("splinter", x, y, 0, 0, 1.2, false)
+			snd("deny")
+		case sim.EvFrost:
+			if p := w.Players[e.Who]; true {
+				s, c := math.Sincos(p.Aim)
+				for range 7 {
+					k := rnd(1.6, 3)
+					v.add(particle{k: pDust, x: x + c*7, y: y - 3 + s*7, z: 2, vx: c*k + rnd(-.4, .4), vy: s*k + rnd(-.4, .4), life: 22, size: 3, grow: 0.3, rot: rnd(0, 6), c: rgb{0.6, 0.88, 1}, i: rand.IntN(4)})
+				}
+				v.lamp(x+c*25, y+s*25, 60, rgb{0.25, 0.6, 1}, 8)
+			}
+			snd("frost")
+		case sim.EvFreeze:
+			v.sparks(x, y, 5, 8, 1.2, rgb{0.6, 0.9, 1})
+			if e.N == 1 {
+				v.lamp(x, y, 50, rgb{0.4, 0.9, 1.4}, 14)
+				snd("freeze")
+			}
+		case sim.EvHook:
+			v.arcs = append(v.arcs, arc{x, y - 4, e.X2, e.Y2 - 3, 12, 12, 0, true})
+			snd("hook")
+		case sim.EvZap:
+			v.arcs = append(v.arcs, arc{x, y - 5, e.X2, e.Y2 - 5, 9, 9, e.N, false})
+			v.lamp(e.X2, e.Y2, 60, bulbs[e.N%4].mul(1.6), 9)
+			v.sparks(e.X2, e.Y2, 6, 4, 1.6, bulbs[e.N%4])
+			snd("zap")
+		case sim.EvSpin:
+			snd("spin")
+		case sim.EvSaw:
+			v.sparks(x, y, 4, 3, 1.6, rgb{1, 0.8, 0.4})
+			v.shake = math.Min(10, v.shake+0.25)
+			snd("saw")
+		case sim.EvHammer:
+			v.puff(pDust, x, y, 8, 0.6, 6, cSnow, 22)
+			v.sparks(x, y, 2, 6, 1.6, rgb{1, 0.8, 0.4})
+			v.shocks = append(v.shocks, shock{x, y, 3, 1.1})
+			v.shake = math.Min(10, v.shake+0.8)
+			snd("hammer")
+		case sim.EvBlow:
+			if p := w.Players[e.Who]; true {
+				s, c := math.Sincos(p.Aim)
+				for range 4 {
+					k := rnd(2.2, 3.6)
+					v.add(particle{k: pDust, x: x + c*9, y: y - 3 + s*9, z: 1, vx: c*k + rnd(-.3, .3), vy: s*k + rnd(-.3, .3), life: 24, size: 2.5, grow: 0.25, rot: rnd(0, 6), c: cSnow, i: rand.IntN(4)})
+				}
+			}
+			snd("blow")
 		case sim.EvDeny:
 			snd("deny")
 		case sim.EvHot:
@@ -443,12 +545,7 @@ func (v *view) consume(g *game, quiet bool) {
 			}
 			snd("hot")
 		case sim.EvSwap:
-			p := w.Players[e.Who]
-			n := sim.WeaponNames[p.Weapon]
-			if e.N == 1 {
-				n = sim.SecondNames[p.Second]
-			}
-			v.pop(x, y-16, 34, n, cWhite)
+			v.pop(x, y-16, 34, sim.WeaponNames[e.N], cWhite)
 			snd("swap")
 		case sim.EvDash:
 			for range 7 {
@@ -461,32 +558,32 @@ func (v *view) consume(g *game, quiet bool) {
 		case sim.EvSwing:
 			snd("clang")
 		case sim.EvHop:
-			v.pop(x, y-20, 34, "HOPLAA!", cGold)
+			v.pop(x, y-20, 34, "UPSY-DAISY!", cGold)
 			snd("place")
 		case sim.EvWipe:
 			v.spray(x, y-8, 6, 1, 0, 1, 6)
 			v.stamp("streak", rand.IntN(8), x+5, y+3, look{rot: rnd(-0.4, 0.4), scale: 0.3})
 			snd("wipe")
 		case sim.EvHo:
-			v.pop(x, y-18, 52, [4]string{"HO HO HO!", "OLET TUHMIEN LISTALLA!", "ONKO TÄÄLLÄ TUHMIA LAPSIA?", "HO HO HO! TULE HAKEMAAN!"}[e.N%4], cRed)
+			v.pop(x, y-18, 52, [4]string{"HO HO HO!", "YOU'RE ON MY NAUGHTY LIST!", "ANY NAUGHTY CHILDREN HERE?", "HO HO HO! COME AND GET IT!"}[e.N%4], cRed)
 			v.shocks = append(v.shocks, shock{x, y, 6, 1.5})
 			snd("ho")
 		case sim.EvRage:
-			v.pop(x, y-16, 60, "RAIVO!", cRed)
+			v.pop(x, y-16, 60, "RAGE!", cRed)
 			v.lamp(x, y, 160, rgb{2, 0.3, 0.2}, 40)
 			v.shocks = append(v.shocks, shock{x, y, 4, 3})
 			snd("rage")
 		case sim.EvThrow:
 			snd("throw")
 		case sim.EvDizzy:
-			v.pop(x, y-26, 52, "TÄRSKY!", cGold)
+			v.pop(x, y-26, 52, "CRUNCH!", cGold)
 			snd("clang")
 		case sim.EvUnwrap:
-			v.pop(x, y-16, 40, "PAKETTI AUKEAA!", cGold)
+			v.pop(x, y-16, 40, "THE TREE IS SIZZLING!", cGold)
 			snd("swap")
 		case sim.EvLit:
 			if e.N == 1 {
-				v.pop(x, y-16, 48, "HEITÄ SE!", cRed)
+				v.pop(x, y-16, 48, "THROW IT!", cRed)
 			}
 			snd("hot")
 		case sim.EvIgnite:
@@ -521,7 +618,7 @@ func (v *view) consume(g *game, quiet bool) {
 		case sim.EvSleigh:
 			if e.N == 1 {
 				if !quiet {
-					v.pop(pw/2, 60, 80, "PIMEÄ REKI!", cRed)
+					v.pop(pw/2, 60, 80, "THE DARK SLEIGH!", cRed)
 				}
 				snd("night")
 			}
@@ -539,7 +636,7 @@ func (v *view) consume(g *game, quiet bool) {
 		case sim.EvBoss:
 			v.shake = math.Min(14, v.shake+7)
 			if e.N == 0 && !quiet {
-				v.pop(x, y-14, 70, "SUURKRAMPUS!", cRed)
+				v.pop(x, y-14, 70, "GRAND KRAMPUS!", cRed)
 			}
 			snd("roar")
 		case sim.EvSlam:
@@ -561,13 +658,13 @@ func (v *view) consume(g *game, quiet bool) {
 					g.snd.setSpeed(2)
 				}
 			}
-			v.say(fmt.Sprintf("YÖ %d", e.N))
+			v.say(fmt.Sprintf("NIGHT %d", e.N))
 			snd("night")
 		case sim.EvDawn:
 			if !quiet {
 				g.snd.play(songDawn)
 			}
-			v.say("AAMU")
+			v.say("MORNING")
 			v.thaw = true
 		case sim.EvOver:
 			if !quiet {
@@ -763,6 +860,13 @@ func (v *view) step(w *sim.World) {
 		}
 	}
 	v.lamps = ls
+	as := v.arcs[:0]
+	for _, a := range v.arcs {
+		if a.t--; a.t > 0 {
+			as = append(as, a)
+		}
+	}
+	v.arcs = as
 	ts := v.tracers[:0]
 	for _, t := range v.tracers {
 		if t.t--; t.t > 0 {

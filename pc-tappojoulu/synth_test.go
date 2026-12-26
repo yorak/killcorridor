@@ -82,3 +82,29 @@ func writeWav(p string, x []float64) {
 		panic(err)
 	}
 }
+
+// TestChoir: one Santa or six, they are heard, in tune and unclipped.
+func TestChoir(t *testing.T) {
+	for _, n := range []int{1, 6} {
+		s := newSynth()
+		s.play(songTitle)
+		s.sing(n)
+		render(s, 2)
+		x := render(s, 8)
+		rms, peak := loudness(x)
+		t.Logf("%d singers rms %.3f peak %.3f", n, rms, peak)
+		if rms < 0.03 || peak > 0.97 {
+			t.Errorf("%d singers: rms %.3f peak %.3f", n, rms, peak)
+		}
+		if y, _ := s.singing(); y == "" {
+			t.Error("humming")
+		}
+	}
+	bars := 0.0
+	for _, y := range carol {
+		bars += y.beats / 4
+	}
+	if bars != 16 {
+		t.Errorf("%.2f bars", bars)
+	}
+}

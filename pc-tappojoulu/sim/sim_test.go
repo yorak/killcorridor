@@ -19,8 +19,10 @@ func arena(n int) *World {
 	for i := range n {
 		p := w.AddPlayer()
 		w.put(p, 20+4*i, 15)
+		p.Slots[Guns][0] = holding(WRifle, -1)
 	}
 	w.dirty = true
+	w.Rules.Reload = 0
 	return w
 }
 func (w *World) put(p *Player, x, y int) {
@@ -639,7 +641,7 @@ func TestShoveFriendIntoSpikes(t *testing.T) {
 	w.put(q, 21, 15)
 	c := C(23, 15)
 	w.Map[c], w.HP[c] = Spike, 10
-	run(w, 1, Input{AX: 1, Shove: true})
+	run(w, 1, Input{AX: 1, Dash: true})
 	run(w, 40)
 	if q.HP == 100 {
 		t.Fatalf("friend is fine at %.0f", q.X/Cell)
@@ -664,23 +666,218 @@ func TestShovelHitsAndDigs(t *testing.T) {
 	}
 }
 
-func TestCyclingWeapons(t *testing.T) {
+func TestTwoSlotsPerHand(t *testing.T) {
 	w := arena(1)
 	p := w.Players[0]
-	w.pickWeapon(p, WShotgun)
-	w.pickWeapon(p, WRocket)
-	for _, want := range []int{WGun, WShotgun, WRocket} {
-		run(w, 1, Input{Next: true})
-		run(w, 1, Input{})
-		if p.Weapon != want {
-			t.Fatalf("weapon %d, want %d", p.Weapon, want)
-		}
+	hold := func(n int, in Input) { run(w, n, in); run(w, 1, Input{}) }
+	lay := func(k int) { w.Drops = append(w.Drops, &Drop{X: p.X, Y: p.Y, K: k, N: weaponAmmo[k]}) }
+	lay(WShotgun)
+	hold(longPress, Input{Next: true})
+	if p.Gun() != WShotgun || p.slot(WRifle) == nil || len(w.Drops) != 0 {
+		t.Fatalf("holds %v, %d on the ground", p.Slots, len(w.Drops))
 	}
-	run(w, 1, Input{Next2: true})
+	hold(3, Input{Next: true}) // a tap
+	if p.Gun() != WRifle {
+		t.Fatal("no swap")
+	}
+	lay(WRocket)
+	hold(longPress, Input{Next: true}) // both full: the rifle has to go
+	if p.Gun() != WRocket || p.slot(WRifle) != nil || len(w.Drops) != 1 || w.Drops[0].K != WRifle {
+		t.Fatalf("holds %v", p.Slots)
+	}
+	w.Drops = nil
+	hold(longPress, Input{Next: true}) // nothing there: drop it
+	if p.Gun() != WShotgun || len(w.Drops) != 1 || w.Drops[0].K != WRocket {
+		t.Fatalf("holds %v", p.Slots)
+	}
+	w.Drops = nil
+	hold(longPress, Input{Next: true})
+	if p.Gun() != WShotgun || len(w.Drops) != 0 {
+		t.Fatal("empty hands")
+	}
+	hold(3, Input{Next2: true})
 	run(w, 1, Input{Alt: true})
-	if p.Second != Baubles || len(w.Grenades) != 1 {
+	if p.Tool() != TBaubles || len(w.Grenades) != 1 {
 		t.Fatal("no bauble in the air")
 	}
+}
+
+func armed(w *World, k int) *Player {
+	p := w.Players[0]
+	*p.In(hand(k)) = loaded(k)
+	return p
+}
+
+func TestEmptyGunGivesWayToThePistol(t *testing.T) {
+	w := arena(1)
+	w.night()
+	p := armed(w, WRocket)
+	p.In(Guns).N = 1
+	run(w, 2, Input{Fire: true, AX: 1})
+	if p.Gun() != WPistol || p.In(Guns).N != -1 {
+		t.Fatalf("holds %v", p.Slots)
+	}
+}
+
+func TestPresentsHoldWeapons(t *testing.T) {
+	w := New(3)
+	p := w.AddPlayer()
+	if p.Gun() != WPistol {
+		t.Fatal("more than a pistol to start with")
+	}
+	seen := map[int]bool{}
+	for range 300 {
+		w.Drops = []*Drop{{X: p.X, Y: p.Y, K: -1, T: 1}}
+		w.updateDrops()
+		for _, d := range w.Drops {
+			seen[d.K] = true
+			if d.N <= 0 {
+				t.Fatalf("%s without ammo", WeaponNames[d.K])
+			}
+		}
+	}
+	if len(seen) != 12 {
+		t.Fatalf("%d kinds", len(seen))
+	}
+}
+
+func TestNailsPinAndMend(t *testing.T) {
+	w := arena(1)
+	w.night()
+	armed(w, WNailer)
+	z := zomb(t, w, 26, 15, Troll)
+	run(w, 2, Input{Fire: true, AX: 1})
+	c := z.Cell
+	run(w, 60)
+	if z.Cell != c || !w.Pinned(z) {
+		t.Fatal("walked off")
+	}
+	z.Dead, w.Occ[z.Cell] = true, nil
+	w.Map[C(24, 15)], w.HP[C(24, 15)] = Wood, 10
+	run(w, 30, Input{Fire: true, AX: 1})
+	if w.HP[C(24, 15)] <= 10 {
+		t.Fatal("not mended")
+	}
+}
+
+func TestFrostStopsMonstersFiresAndFuses(t *testing.T) {
+	w := arena(1)
+	w.night()
+	armed(w, WFreezer)
+	z := zomb(t, w, 23, 15, Krampus)
+	w.Map[C(22, 15)] = Water
+	run(w, 100, Input{Fire: true, AX: 1})
+	if !w.Frozen(z) || w.Map[C(22, 15)] != Ice {
+		t.Fatalf("frozen %v, map %d", w.Frozen(z), w.Map[C(22, 15)])
+	}
+	x, y := XY(C(22, 15))
+	b := &Bundle{Kind: KParcel, N: 1, X: x, Y: y, Fuse: 200}
+	w.Bundles = []*Bundle{b}
+	run(w, 60, Input{Fire: true, AX: 1})
+	if b.Fuse != 0 {
+		t.Fatal("still ticking")
+	}
+}
+
+func TestHookPullsOverSpikesAndSavesFriends(t *testing.T) {
+	w := arena(2)
+	w.night()
+	armed(w, WHook)
+	q := w.Players[1]
+	w.put(q, 3, 3)
+	w.Map[C(24, 15)], w.HP[C(24, 15)] = Spike, 10
+	z := zomb(t, w, 27, 15, Krampus)
+	run(w, 2, Input{Fire: true, AX: 1})
+	if !z.Dead && z.HP == z.MaxHP {
+		t.Fatal("not impaled")
+	}
+	z.Dead = true
+	w.Occ[z.Cell] = nil
+	run(w, 60)
+	w.put(q, 30, 15)
+	run(w, 40, Input{Fire: true, AX: 1})
+	if q.X > w.Players[0].X+20 || q.HP < 100 {
+		t.Fatalf("friend at %.0f with %d hp", q.X/Cell, q.HP)
+	}
+}
+
+func TestLightsLikeATightQueue(t *testing.T) {
+	w := arena(1)
+	w.night()
+	armed(w, WLights)
+	var zs []*Zombie
+	for x := 25; x < 31; x++ {
+		zs = append(zs, zomb(t, w, x, 15, Troll))
+	}
+	run(w, 1, Input{Fire: true, AX: 1})
+	for i, z := range zs {
+		if z.HP == z.MaxHP {
+			t.Fatalf("%d not hit", i)
+		}
+	}
+}
+
+func TestMinigunKicksUnlessKneeling(t *testing.T) {
+	for _, kneel := range []bool{false, true} {
+		w := arena(1)
+		w.night()
+		p := armed(w, WMinigun)
+		x := p.X
+		run(w, 90, Input{Fire: true, AX: 1, Kneel: kneel})
+		if moved := x - p.X; (moved > 8) == kneel || p.In(Guns).N == weaponAmmo[WMinigun] {
+			t.Fatalf("kneel %v: moved %.1f, %d left", kneel, moved, p.In(Guns).N)
+		}
+	}
+}
+
+func TestToolsOfTheTrade(t *testing.T) {
+	w := arena(1)
+	w.night()
+	p := armed(w, THammer)
+	run(w, 1, Input{Alt: true, AX: 1})
+	if w.Map[C(21, 15)] != Pit {
+		t.Fatal("no pit at night")
+	}
+	w = arena(1)
+	w.night()
+	p = armed(w, TBlower)
+	z := zomb(t, w, 22, 15, Krampus)
+	w.Map[C(25, 15)], w.HP[C(25, 15)] = Spike, 10
+	run(w, 60, Input{Alt: true, AX: 1})
+	if !z.Dead && z.HP == z.MaxHP {
+		t.Fatal("not blown onto the spikes")
+	}
+	w = arena(1)
+	w.night()
+	p = armed(w, TChainsaw)
+	z = zomb(t, w, 21, 15, Troll)
+	run(w, 60, Input{Alt: true, AX: 1})
+	if !z.Dead || p.In(Tools).N >= weaponAmmo[TChainsaw] {
+		t.Fatalf("troll %d hp, fuel %d", z.HP, p.In(Tools).N)
+	}
+}
+
+func TestBarriersSteerTheHorde(t *testing.T) {
+	w := tree(1)
+	w.night()
+	w.put(w.Players[0], 3, 3)
+	gap := C(44, 20)
+	for y := 8; y < 24; y++ {
+		if c := C(44, y); c != gap {
+			w.Map[c], w.HP[c] = Wood, MaxHP[Wood]
+		}
+	}
+	w.dirty = true
+	run(w, 2)
+	z := zomb(t, w, 54, 15, Krampus)
+	for range 60 * 30 {
+		run(w, 1)
+		w.Players[0].HP = 100
+		if z.Cell == gap {
+			return
+		}
+	}
+	t.Fatalf("at %d,%d", z.Cell%W, z.Cell/W)
 }
 
 func TestBoostOntoACrateAndMonstersClimbAfter(t *testing.T) {
@@ -782,5 +979,133 @@ func TestABlastHurtsTheTreeOnce(t *testing.T) {
 	w.explode(boom{YuleCells[0] - 1, 2, 1, -1})
 	if hp-w.TreeHP != 15 {
 		t.Fatalf("lost %d", hp-w.TreeHP)
+	}
+}
+
+func TestLightsGoOnASpruceAndDrawTheHorde(t *testing.T) {
+	w := tree(1)
+	p := w.Players[0]
+	c := C(21, 15)
+	p.Carry, p.CarryN = int(KParcel)+1, 1
+	run(w, 1, Input{Use: true, AX: 1})
+	if p.Carry == 0 {
+		t.Fatal("hung in the air")
+	}
+	run(w, 12, Input{})
+	w.Map[c], w.HP[c] = Tree, MaxHP[Tree]
+	run(w, 1, Input{Use: true, AX: 1})
+	if w.Map[c] != Parcel {
+		t.Fatal("no lights")
+	}
+	w.put(p, 3, 3)
+	w.night()
+	for i := range 4 {
+		zomb(t, w, 15+i, 19, Krampus)
+	}
+	run(w, 60*9)
+	if w.Map[c] == Parcel || w.KillsBy[ByBlast] < 3 {
+		t.Fatalf("map %d, %d blown up", w.Map[c], w.KillsBy[ByBlast])
+	}
+}
+
+func TestUnwrappingShowsItOff(t *testing.T) {
+	w := New(3)
+	p := w.AddPlayer()
+	w.Drops = []*Drop{{X: p.X, Y: p.Y, K: -1}}
+	run(w, 40)
+	if p.LiftT == 0 {
+		t.Fatal("nothing held up")
+	}
+	k := p.Lifted()
+	run(w, liftTicks+2)
+	if p.slot(k) == nil && len(w.Drops) == 0 {
+		t.Fatalf("lost the %s", WeaponNames[k])
+	}
+}
+
+func TestCrowdClimbsOverTheWall(t *testing.T) {
+	for _, n := range []int{2, 9} {
+		w := tree(1)
+		w.put(w.Players[0], 3, 3)
+		w.night()
+		for y := 1; y < H-1; y++ { // no way round, but only one crate thick
+			w.Map[C(40, y)], w.HP[C(40, y)] = Wood, 9999
+		}
+		w.dirty = true
+		run(w, 8)
+		for i := range n {
+			zomb(t, w, 42+i%3, 14+i/3, Krampus)
+		}
+		over := false
+		for range 60 * 15 {
+			run(w, 1)
+			for _, z := range w.Zombies {
+				over = over || z.Cell%W < 40
+			}
+		}
+		if over != (n > 5) {
+			t.Fatalf("%d monsters: over %v", n, over)
+		}
+	}
+}
+
+func TestReloadUpAndDown(t *testing.T) {
+	gestures := map[string][2]Input{
+		"stick": {{Fire: true, AY: -1}, {Fire: true, AY: 1}},
+		"keys":  {{Fire: true, MY: -1}, {Fire: true, MY: 1}},
+		"mouse": {{Fire: true, Pointer: true, PX: 300, PY: 90}, {Fire: true, Pointer: true, PX: 300, PY: 130}},
+	}
+	for n, g := range gestures {
+		w := arena(1)
+		w.Rules.Reload = 1
+		w.night()
+		p := armed(w, WPistol)
+		still := Input{Fire: true, AX: 1}
+		if n == "mouse" {
+			still = Input{Fire: true, Pointer: true, PX: 300, PY: 124}
+		}
+		run(w, 60*8, still)
+		if !w.Dry(p) {
+			t.Fatalf("%s: %d rounds left", n, p.In(Guns).M)
+		}
+		run(w, 10, still)
+		run(w, 6, g[0])
+		if !w.Dry(p) {
+			t.Fatalf("%s: half a stroke is enough", n)
+		}
+		run(w, 1, g[1])
+		if w.Dry(p) || p.In(Guns).M != Magazine[WPistol] {
+			t.Fatalf("%s: still %d", n, p.In(Guns).M)
+		}
+	}
+}
+
+func TestRageHasItsOwnButton(t *testing.T) {
+	w := arena(1)
+	w.Rules.Reload = 1
+	w.night()
+	p := armed(w, WPistol)
+	p.Fury = 100
+	run(w, 1, Input{Ho: true})
+	if p.RageT > 0 {
+		t.Fatal("laughed into a rage")
+	}
+	run(w, 1, Input{})
+	run(w, 1, Input{Rage: true})
+	run(w, 200, Input{Fire: true, AX: 1})
+	if p.RageT == 0 || p.In(Guns).M < Magazine[WPistol] {
+		t.Fatal("rage counts its bullets")
+	}
+}
+
+func TestDashTacklesMonsters(t *testing.T) {
+	w := arena(1)
+	w.night()
+	z := zomb(t, w, 23, 15, Krampus)
+	w.Map[C(25, 15)], w.HP[C(25, 15)] = Spike, 10
+	run(w, 1, Input{MX: 1, Dash: true})
+	run(w, 20, Input{MX: 1})
+	if !z.Dead && z.HP == z.MaxHP {
+		t.Fatal("not tackled onto the spikes")
 	}
 }

@@ -105,10 +105,24 @@ var sfxDefs = map[string]sfxDef{
 	"impale":  {'s', 900, 90, 0.16, 0.42, 0.3, 0},
 	"rocket":  {'n', 2500, 13000, 0.7, 0.34, 0.5, 0},
 	"roar":    {'s', 95, 38, 1.5, 0.8, 0.22, 0},
+	"click":   {'p', 2400, 1800, 0.03, 0.2, 0.9, 0},
+	"pump":    {'n', 4200, 1500, 0.09, 0.42, 0.5, 0.045},
+	"rip":     {'n', 6500, 11000, 0.22, 0.34, 0.75, 0.07},
+	"tadaa":   {'p', 520, 1050, 0.55, 0.30, 0.5, 0.14},
+	"frost":   {'n', 9000, 7000, 0.14, 0.14, 0.7, 0},
+	"freeze":  {'t', 2600, 1700, 0.25, 0.22, 1, 0.06},
+	"hook":    {'t', 1400, 300, 0.2, 0.3, 1, 0},
+	"zap":     {'s', 1800, 200, 0.16, 0.3, 0.8, 0.03},
+	"spin":    {'s', 60, 420, 0.4, 0.22, 0.4, 0},
+	"saw":     {'s', 95, 130, 0.17, 0.3, 0.5, 0.03},
+	"hammer":  {'n', 1300, 250, 0.13, 0.5, 0.3, 0},
+	"blow":    {'n', 1500, 1900, 0.17, 0.2, 0.25, 0},
 	"break":   {'n', 3200, 700, 0.16, 0.34, 0.3, 0},
 }
 
 type synth struct {
+	choir     choir
+	solo      float64 // how far the music has stepped back for the choir
 	mu        sync.Mutex
 	v         [3]voice
 	cur       int
@@ -407,13 +421,20 @@ func (s *synth) next() (l, r float64) {
 		s.frame()
 	}
 	s.now++
-	m := s.musicVol * 0.42 * (1 - 0.6*s.duck)
+	quiet := 0.0
+	if len(s.choir.voices) > 0 {
+		quiet = 1
+	}
+	s.solo += (quiet - s.solo) * 0.0001
+	m := s.musicVol * 0.42 * (1 - 0.6*s.duck) * (1 - s.solo)
 	s.duck *= 0.99994
 	for i := range s.v {
 		o := s.v[i].sample() * m
 		l += o * (1 - s.v[i].pan)
 		r += o * (1 + s.v[i].pan)
 	}
+	cl, cr := s.choir.next()
+	l, r = l+cl*0.42, r+cr*0.42
 	for i := 0; i < len(s.sfx); i++ {
 		o, done := s.sfx[i].sample()
 		if done {

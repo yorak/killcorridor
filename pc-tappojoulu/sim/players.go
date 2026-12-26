@@ -18,7 +18,7 @@ type Input struct {
 	Use     bool // pick up, place, dig
 	Grenade bool // a bauble, whatever the secondary is
 	Dash    bool
-	Shove   bool
+	Rage    bool // when the fury is full
 	Kneel   bool
 	Ho      bool // laugh, or rage once angry enough
 	Wipe    bool
@@ -49,10 +49,18 @@ type Player struct {
 
 	Kills     int
 	Deaths    int
-	FF        int // damage dealt to other Santas
-	Weapon    int
-	Ammo      [4]int
-	Second    int // Shovel or Baubles
+	FF        int        // damage dealt to other Santas
+	Slots     [2][2]Held // by hand, Guns and Tools
+	Sel       [2]int     // the slot in use
+	Spin      int        // of the minigun
+	ToolT     int        // ticks since the tool was at work, for the front end
+	hold      [2]int     // ticks a shoulder button has been down
+	chill     int
+	pumped    int     // the last half of the reloading stroke, -1 for up
+	pumpY     float64 // how far the mouse has gone
+	steady    int     // ticks to ignore the aim stick after reloading
+	LiftT     int     // ticks left of showing everybody what was in the present
+	lift      Held    // that
 	Burn      int
 	CarryFuse int
 	VX, VY    float64 // knockback and sliding
@@ -125,7 +133,7 @@ func (w *World) revive(p *Player) {
 	p.Blood = 0
 	p.Flag = -1
 	p.Burn, p.CarryFuse, p.VX, p.VY, p.stuck, p.pushedBy = 0, 0, 0, 0, 0, -1
-	p.Weapon, p.Ammo, p.Second = WGun, [4]int{}, Shovel
+	w.outfit(p)
 	p.Face, p.DashT, p.HoT, p.WipeT, p.Up, p.Kneel = 0, 0, 0, 0, false, false
 	p.lastCell = -1
 	w.setBox(p)
@@ -224,7 +232,7 @@ func (w *World) updatePlayer(p *Player, in Input) {
 	p.last = in
 	fire, use := in.Fire && !was.Fire, in.Use && !was.Use
 	alt, ready := in.Alt && !was.Alt, in.Ready && !was.Ready
-	gren := in.Grenade && !was.Grenade || alt && (p.Dead || p.Second == Baubles)
+	gren := in.Grenade && !was.Grenade || alt && (p.Dead || p.Tool() == TBaubles)
 	if !in.Fire {
 		p.fireLock = false
 	}
@@ -245,13 +253,27 @@ func (w *World) updatePlayer(p *Player, in Input) {
 		return
 	}
 
+	if p.LiftT > 0 {
+		if p.LiftT--; in.Dash && !was.Dash {
+			p.LiftT = 0
+		}
+		if p.LiftT == 0 {
+			w.receive(p)
+		}
+		in = Input{AX: in.AX, AY: in.AY, Pointer: in.Pointer, PX: in.PX, PY: in.PY, Dash: in.Dash}
+		fire, use, alt, ready, gren = false, false, false, false, false
+		p.fireLock = true
+	}
+
 	// ---- moving and aiming
+	w.reload(p, &in, was)
 	p.Moving = math.Hypot(in.MX, in.MY) > 0.2
 	w.moves(p, in, was)
 	w.climb(p, in)
 	c := At(p.X, p.Y)
 	if p.DashT > 0 {
 		p.DashT--
+		w.tackle(p)
 		w.slide(p, p.dashX*dashSpeed, 0)
 		w.slide(p, 0, p.dashY*dashSpeed)
 		if p.DashT == 0 {
@@ -317,13 +339,16 @@ func (w *World) updatePlayer(p *Player, in Input) {
 	}
 	switch w.Pick[c] {
 	case PickBaubles:
+		if p.slot(TBaubles) == nil {
+			if free := &p.Slots[Tools][1-p.Sel[Tools]]; free.K < 0 {
+				*free = loaded(TBaubles)
+			}
+		}
 		p.Grenades = min(9, p.Grenades+2)
 		w.ev(EvPick, p.X, p.Y, p.Idx, 1)
 	case PickCane:
 		p.HP = min(100, p.HP+30)
 		w.ev(EvPick, p.X, p.Y, p.Idx, 2)
-	case PickWeapon, PickWeapon + 1, PickWeapon + 2:
-		w.pickWeapon(p, int(w.Pick[c]-PickWeapon)+1)
 	}
 	w.Pick[c] = PickNone
 
@@ -331,7 +356,7 @@ func (w *World) updatePlayer(p *Player, in Input) {
 	if ready && w.Phase == Day {
 		p.Ready = !p.Ready
 	}
-	if in.Ho && !was.Ho && p.Fury >= 100 {
+	if in.Rage && !was.Rage && p.Fury >= 100 {
 		p.Fury, p.RageT, p.Heat, p.Overheat = 0, 5*TPS, 0, false
 		w.ev(EvRage, p.X, p.Y, p.Idx, 0)
 	}
@@ -344,17 +369,21 @@ func (w *World) updatePlayer(p *Player, in Input) {
 	} else if p.Carry > 0 && fire {
 		w.dropCarry(p)
 		p.fireLock = true
-	} else if in.Fire && p.Carry == 0 && !p.fireLock && p.fireCD == 0 && p.Weapon != WGun {
-		w.special(p)
-	} else if in.Fire && p.Carry == 0 && !p.fireLock && !p.Overheat && p.fireCD == 0 {
+	} else if in.Fire && p.Carry == 0 && !p.fireLock && p.fireCD == 0 && p.Gun() > WRifle {
+		w.special(p, in.Assist)
+	} else if in.Fire && p.Carry == 0 && !p.fireLock && !p.Overheat && p.fireCD == 0 && !w.Dry(p) {
 		w.shoot(p, in.Assist)
 	}
 	if in.Use && !p.useLock && p.actCD == 0 {
 		w.use(p, use)
-	} else if in.Alt && p.Second == Shovel && p.Carry == 0 && p.actCD == 0 {
-		w.swing(p, alt)
+	} else if in.Alt && p.Carry == 0 && p.actCD == 0 {
+		w.tool(p, alt)
 	}
 
+	if !in.Fire && p.Spin > 0 {
+		p.Spin--
+	}
+	p.chill = max(0, p.chill-1)
 	cool := 0.85
 	if p.Overheat || !in.Fire {
 		cool = 1.6
@@ -407,7 +436,7 @@ func (w *World) drift(p *Player, dx, dy float64) {
 }
 
 func (w *World) throw(p *Player) {
-	if p.Grenades == 0 {
+	if p.Grenades == 0 || p.slot(TBaubles) == nil {
 		w.ev(EvDeny, p.X, p.Y, p.Idx, 0)
 		return
 	}
@@ -432,7 +461,8 @@ func (w *World) Clear(p *Player, x, y float64) bool {
 	return true
 }
 
-func (w *World) shoot(p *Player, assist float64) {
+// assisted bends p's aim to the closest target within assist radians.
+func (w *World) assisted(p *Player, assist float64) float64 {
 	a := p.Aim
 	if assist > 0 {
 		best := assist
@@ -449,14 +479,26 @@ func (w *World) shoot(p *Player, assist float64) {
 			}
 		}
 	}
+	return a
+}
+
+// shoot fires the pistol or the rifle; both get hot.
+func (w *World) shoot(p *Player, assist float64) {
+	a := w.assisted(p, assist)
 	a += (w.rng.Float64()*2 - 1) * p.spread()
 	dmg, pierce, heat := 1, 3, w.Rules.GunHeat
 	if p.Kneel {
 		pierce, heat = 5, heat*0.7
 	}
 	p.fireCD = 8
+	if p.Gun() == WPistol {
+		pierce, heat, p.fireCD = pierce-2, heat*0.8, 13
+	}
+	defer w.spend(p, Guns, 1)
 	if p.RageT > 0 {
 		dmg, p.fireCD = 2, 4
+	} else if w.Rules.Reload > 0 {
+		p.Heat = 0
 	} else if p.Heat += heat; p.Heat >= 100 {
 		p.Heat, p.Overheat = 100, true
 		w.ev(EvHot, p.X, p.Y, p.Idx, 0)
@@ -479,6 +521,11 @@ fly:
 		if t := w.Map[cell]; t >= Solid {
 			if p.Up && t < Border { // over everybody's heads
 				continue
+			}
+			if t == Wood && w.nails {
+				w.HP[cell] = min(MaxHP[Wood], w.HP[cell]+12)
+				w.ev(EvSpark, x, y, p.Idx, int(t))
+				break
 			}
 			if t == Wood && w.Rules.Punch > 0 {
 				if cell != crate && d > coverReach {
@@ -505,6 +552,9 @@ fly:
 		if q := w.santaAt(x, y, p); q != nil {
 			q.pushedBy = p.Idx
 			q.push(c*0.5, s*0.5)
+			if w.nails { // by the boot
+				q.stuck = 45
+			}
 			w.hurtPlayer(q, friend, p.Idx, -1)
 			if !q.Dead {
 				w.lightCarried(q)
@@ -536,7 +586,10 @@ fly:
 			if math.Abs(z.X-x) > rx || math.Abs(z.Y-y) > ry {
 				continue
 			}
-			if w.cause = ByRifle; p.Weapon != WGun {
+			if w.nails {
+				w.nail(z)
+			}
+			if w.cause = ByRifle; p.Gun() > WRifle {
 				w.cause = BySpecial
 			}
 			w.hurtZombie(z, w.trapped(z, dmg), p.Idx, dmg > 1)
@@ -586,7 +639,7 @@ func (w *World) lastStand(p *Player) {
 	p.RageT = max(p.RageT, int(w.Rules.LastStand*TPS))
 	p.Heat, p.Overheat = 0, false
 	w.ev(EvRage, p.X, p.Y, p.Idx, 0)
-	w.say("PUKKI "+Names[p.Idx]+" ON VIIMEINEN. RAIVO!", 3*TPS)
+	w.say(""+Names[p.Idx]+" IS THE LAST ONE. RAGE!", 3*TPS)
 }
 
 func (w *World) hurtPlayer(p *Player, dmg, by, squad int) {
@@ -631,10 +684,18 @@ func (w *World) hurtPlayer(p *Player, dmg, by, squad int) {
 	p.HP = 0
 	p.Burn = 0
 	p.VX, p.VY = 0, 0
-	if p.Weapon != WGun { // someone else may have it
-		w.Pick[w.openNear(At(p.X, p.Y), func(c int) bool { return w.Map[c] == Snow || w.Map[c] == Rubble })] = PickWeapon + uint8(p.Weapon) - 1
-		p.Weapon = WGun
+	for h := range p.Slots { // someone else may have them
+		for _, it := range p.Slots[h] {
+			if it.K > WPistol && it.K != TShovel && it.K != TBaubles && it.N > 0 {
+				w.addDrop(it, p.X, p.Y)
+			}
+		}
 	}
+	if p.LiftT > 0 {
+		w.addDrop(p.lift, p.X, p.Y)
+		p.LiftT = 0
+	}
+	w.outfit(p)
 	p.Up, p.Kneel, p.DashT, p.HoT = false, false, 0, 0
 	p.Dead = true
 	p.Deaths++
@@ -660,18 +721,18 @@ func (w *World) hurtPlayer(p *Player, dmg, by, squad int) {
 	case w.killMsg != "" && by < 0:
 		w.say(w.killMsg, 3*TPS)
 	case by == p.Idx:
-		w.say("PUKKI "+Names[p.Idx]+" RÄJÄYTTI ITSENSÄ!", 3*TPS)
+		w.say(""+Names[p.Idx]+" BLEW UP. OWN FAULT!", 3*TPS)
 	case by >= 0:
-		w.say("PUKKI "+Names[by]+" TAPPOI KAVERIN: "+Names[p.Idx]+"!", 3*TPS)
+		w.say(""+Names[by]+" KILLED A FRIEND: "+Names[p.Idx]+"!", 3*TPS)
 	case squad >= 0:
-		w.say("HAAMU "+Names[squad]+" NAPPASI PUKIN "+Names[p.Idx]+"!", 3*TPS)
+		w.say("GHOST "+Names[squad]+" GOT "+Names[p.Idx]+"!", 3*TPS)
 	default:
-		w.say("PUKKI "+Names[p.Idx]+" KAATUI - NYT SE OHJAA LAUMAA!", 3*TPS)
+		w.say(""+Names[p.Idx]+" IS DEAD - AND NOW LEADS THE HORDE!", 3*TPS)
 	}
 }
 
-// Names of the player colours.
-var Names = [MaxPlayers]string{"PUNA", "VIHREÄ", "SINI", "KELTA", "LILA", "TURKOOSI"}
+// Names of the Santas. No two are built alike.
+var Names = [MaxPlayers]string{"DIME-A-DOZEN", "BEANPOLE", "SHORTBREAD", "PLUM PUDDING", "BROTHER BULK", "BIG BOTTOM"}
 
 func (w *World) updateGhost(p *Player, in Input, fire, use, gren bool) {
 	if in.Pointer {
@@ -745,6 +806,9 @@ func (w *World) CanPlace(kind uint8, c int) bool {
 	if kind == KSpike {
 		return w.Map[c] == Pit
 	}
+	if kind == KParcel && w.Rules.Spruces > 0 {
+		return w.Map[c] == Tree
+	}
 	if kind == KWood && w.Map[c] == Yule { // mends it
 		return w.TreeHP < w.TreeMax
 	}
@@ -767,7 +831,9 @@ func (w *World) use(p *Player, pressed bool) {
 			if pressed {
 				w.ev(EvDeny, p.X, p.Y, p.Idx, 0)
 				if k == KSpike {
-					w.say("PIIKIT VAIN KUOPPAAN - KAIVA ENSIN", TPS)
+					w.say("SPIKES GO INTO A PIT - DIG FIRST", TPS)
+				} else if k == KParcel && w.Rules.Spruces > 0 {
+					w.say("HANG THE LIGHTS ON A SPRUCE", TPS)
 				}
 			}
 			return
@@ -817,7 +883,7 @@ func (w *World) dig(p *Player, pressed bool) {
 		if pressed {
 			w.ev(EvDeny, p.X, p.Y, p.Idx, 0)
 			if w.Phase == Night {
-				w.say("YÖLLÄ EI KAIVETA", TPS)
+				w.say("NO DIGGING AT NIGHT", TPS)
 			}
 		}
 		return
@@ -836,6 +902,8 @@ func (w *World) dig(p *Player, pressed bool) {
 		w.Map[c], w.HP[c] = Snow, 0
 		if t == Spike {
 			w.Map[c] = Pit
+		} else if t == Parcel && w.Rules.Spruces > 0 {
+			w.Map[c], w.HP[c] = Tree, MaxHP[Tree]
 		}
 		p.useLock = true
 		w.ev(EvPick, p.X, p.Y, p.Idx, 0)

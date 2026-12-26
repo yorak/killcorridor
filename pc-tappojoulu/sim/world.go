@@ -49,7 +49,7 @@ const (
 	KWood uint8 = iota
 	KSpike
 	KParcel
-	KWeapon // KWeapon + weapon-1: turns into a pickup when it lands
+	KPresent // a big one: turns into a Drop when it lands
 )
 
 var KindTile = [3]uint8{Wood, Spike, Parcel}
@@ -59,7 +59,6 @@ const (
 	PickNone uint8 = iota
 	PickBaubles
 	PickCane
-	PickWeapon // PickWeapon + weapon-1
 )
 
 // Bundle is a loose delivery lying on (or falling to) the ground.
@@ -128,8 +127,23 @@ const (
 	EvFirework
 	EvBoss
 	EvSlam
-	EvWeapon
-	EvSwap // N 0: primary, 1: secondary
+	EvWeapon  // N is the weapon picked up
+	EvEmpty   // N is the weapon thrown away
+	EvPresent // N is GiftGun...
+	EvRip     // paper flies
+	EvDry     // the magazine of N is empty
+	EvPump    // half a stroke of reloading: N -1 up, 1 down
+	EvClimb   // a monster goes over a crate
+	EvLift    // look what I got: N
+	EvFrost
+	EvFreeze // N 1: somebody
+	EvHook   // to X2, Y2
+	EvZap    // to X2, Y2, the N-th jump
+	EvSpin
+	EvSaw
+	EvHammer
+	EvBlow
+	EvSwap // N is the weapon now in hand
 	EvDash
 	EvShove
 	EvSwing
@@ -170,7 +184,10 @@ const (
 )
 
 type World struct {
+	Drops           []*Drop
+	nails           bool   // the ray in the air is a nail
 	Gifts           []gift // parcels being unwrapped
+	lit             []int  // where the lit spruces are
 	KillsBy         [NCauses]int
 	cause           int // of the damage being done
 	Rules           Rules
@@ -222,6 +239,7 @@ type World struct {
 	WindX, WindY float64
 	raids, raidT int
 	bosses       int
+	laden        bool // ... and with both hands full: cannot dig through
 	careful      bool // solve routes for someone with a sense of self-preservation
 	killMsg      string
 	hitX, hitY   float64
@@ -268,7 +286,7 @@ func NewWith(seed uint64, r Rules) *World {
 	w.T = firstDig + w.sleighAt
 	w.setSpawners()
 	w.dirty = true
-	w.say("PÄIVÄ: SUOJELKAA JOULUKUUSTA! KAIVAKAA KUOPPIA MERKITYLLE REITILLE", 6*TPS)
+	w.say("DAY: PROTECT THE CHRISTMAS TREE! DIG PITS ALONG THE MARKED WAY", 6*TPS)
 	return w
 }
 
@@ -383,6 +401,9 @@ func (w *World) startNight() {
 	for _, p := range w.Players {
 		p.Ready = false
 		p.Flag = -1
+		for i := range p.Slots[Guns] {
+			p.Slots[Guns][i].fill()
+		}
 	}
 	if w.Rules.DuskFuse > 0 {
 		for _, b := range w.Bundles {
@@ -433,9 +454,9 @@ func (w *World) startDay() {
 		}
 	}
 	if back {
-		w.say("AAMU! KAATUNEET PUKIT PALAAVAT. KAIVA!", 3*TPS)
+		w.say("MORNING! THE FALLEN RETURN. DIG!", 3*TPS)
 	} else {
-		w.say("AAMU! HAAVAT PARANEVAT, +2 PALLOA. KAIVA!", 3*TPS)
+		w.say("MORNING! WOUNDS HEAL, +2 BAUBLES. DIG!", 3*TPS)
 	}
 	w.ev(EvDawn, 0, 0, 0, 0)
 }
@@ -477,11 +498,9 @@ func (w *World) launchSleigh() {
 	add(KWood, 4, int(w.Rules.Crates)+n)
 	add(KSpike, 3, int(w.Rules.Spikes)+(n+1)/2)
 	add(KParcel, 1, int(w.Rules.Parcels)+n/2+min(4, w.NightNo/2))
-	for range 1 + n/2 {
-		add(KWeapon+uint8(w.rng.IntN(3)), 1, 1)
-	}
+	add(KPresent, 1, 1+n/2+int(w.Rules.Presents*float64(n+1)/2))
 	w.Sleigh = s
-	w.say("PUKIN REKI! KERÄÄ PAKETIT JA RAKENNA TAPPOKÄYTÄVÄ", 4*TPS)
+	w.say("THE SLEIGH! OPEN PRESENTS, LIGHT UP SPRUCES, BUILD A KILL CORRIDOR", 4*TPS)
 	w.ev(EvSleigh, s.X, s.Y, 0, 0)
 }
 
@@ -522,9 +541,13 @@ func (w *World) settle(b *Bundle) {
 		return w.Map[c] < Solid && w.Map[c] != Spawn && w.Map[c] != Water && (o == nil || o == b)
 	})
 	b.X, b.Y = XY(c)
-	if b.Kind >= KWeapon {
+	if b.Kind == KPresent {
 		w.removeBundle(b)
-		w.Pick[c] = PickWeapon + b.Kind - KWeapon
+		it := nothing // guess what
+		if w.Rules.Presents == 0 {
+			it = loaded(w.randomWeapon())
+		}
+		w.Drops = append(w.Drops, &Drop{X: b.X, Y: b.Y, K: it.K, N: it.N})
 	}
 }
 
@@ -602,7 +625,7 @@ func (w *World) hurtTree(dmg, by int) {
 	w.Phase = Over
 	w.Route = nil
 	if by >= 0 {
-		w.say("PUKKI "+Names[by]+" KAATOI JOULUKUUSEN!", 5*TPS)
+		w.say(""+Names[by]+" FELLED THE CHRISTMAS TREE!", 5*TPS)
 	}
 	w.ev(EvOver, 0, 0, by, 1)
 }
@@ -761,6 +784,7 @@ func (w *World) Update(in []Input) {
 	w.updateRockets()
 	w.updateFire()
 	w.updateGifts()
+	w.updateDrops()
 	w.updateBooms()
 	w.updateFlow()
 	w.updateZombies()

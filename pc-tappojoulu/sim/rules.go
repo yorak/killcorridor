@@ -42,6 +42,12 @@ type Rules struct {
 	Lure       float64 // from how far monsters gather round a parcel being unwrapped, in cells; 0: they just break it
 	Unwrap     float64 // seconds that takes
 	Splinter   float64 // everything hurts a monster this much more while it is busy with a crate
+	Spruces    float64 // 1: explosives are strings of lights, and only go on a spruce; 0: parcels to put anywhere
+	Glow       float64 // from how far a lit spruce draws monsters, in cells
+	Heap       float64 // this many monsters jammed at a crate climb over it on each other's backs; 0: never
+	Reload     float64 // 1: guns have magazines, to be reloaded by hand; 0: they overheat
+	Squeeze    float64 // damage to monsters in a narrow place, times this
+	Presents   float64 // 1: Santas start with a pistol and the sleigh brings guns in big presents; 0: endless rifles
 	LastStand  float64 // seconds of rage for the last Santa standing, once a night
 }
 
@@ -57,10 +63,10 @@ var Baseline = Rules{
 
 // Default is what New plays by; README.md tells how it was arrived at.
 var Default = Rules{
-	WaveBase: 25, WaveGrow: 8, Crowd: 0.7, SpawnGap: 0.8, DawnHeal: 40, ReviveHP: 60, Dig: 15,
+	WaveBase: 22, WaveGrow: 5, Crowd: 0.7, SpawnGap: 0.8, DawnHeal: 40, ReviveHP: 60, Dig: 15,
 	Build: 60, Crates: 3, Spikes: 3, Parcels: 4, SpikeBite: 8, BossHealth: 1, Punch: 1, PitCost: 1,
-	PitHold: 4, PitWound: 3, Pace: 1.4, Bite: 3, Tough: 0.08, GunHeat: 24, BurnHurt: 1, TreeHP: 600,
+	PitHold: 4, PitWound: 3, Pace: 1.4, Bite: 3, Tough: 0.08, GunHeat: 24, BurnHurt: 1, TreeHP: 900,
 	TreeMend: 0.1, TreeCrate: 50, GiftCost: 1, Blast: 10, Herd: 0.9, DuskFuse: 1, CrateTough: 5,
-	CrateBlast: 30, Director: 1.5, Mishap: 0.4, MineReach: 4, CrateCost: 2, LastStand: 6,
-	MineBite: 4, Splinter: 2, Lure: 12, Unwrap: 4,
+	CrateBlast: 30, Director: 0.3, Mishap: 0.4, MineReach: 4, CrateCost: 14, LastStand: 6,
+	MineBite: 4, Splinter: 2, Lure: 12, Unwrap: 4, Squeeze: 3, Heap: 5, Reload: 1, Presents: 1, Spruces: 1, Glow: 7,
 }
