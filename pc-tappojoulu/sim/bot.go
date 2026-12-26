@@ -492,8 +492,10 @@ func (b *Bot) fight(w *World, p *Player, in *Input) {
 		b.stunts(w, p, near, in)
 	}
 	in.Ho = in.Ho || p.Fury >= 100 && near < 45 && w.Tick/2%5 == 0
+	patient := b.Tricks
 	if b.Tricks {
 		if x, y, ok := b.parcelAmong(w, p); ok {
+			patient = false
 			ax, ay = x-p.X, y-p.Y
 			ad = math.Hypot(ax, ay)
 		}
@@ -516,7 +518,7 @@ func (b *Bot) fight(w *World, p *Player, in *Input) {
 		special := p.Ammo[1]+p.Ammo[2]+p.Ammo[3] > 0
 		in.Next = p.Weapon != WGun && ad > reach*1.3 || p.Weapon == WGun && special && ad < 50
 	}
-	in.Fire = ad < reach && !(b.Tricks && p.Weapon == WGun && p.Heat > 85)
+	in.Fire = ad < reach && !(patient && b.spoils(w, p, math.Atan2(in.AY, in.AX))) && !(b.Tricks && p.Weapon == WGun && p.Heat > 85)
 	if p.Grenades > 0 && w.Tick/2%15 == p.Idx*2 {
 		ts, tc := math.Sincos(p.Aim)
 		gx, gy := p.X+tc*68, p.Y+ts*68
@@ -555,7 +557,7 @@ func (b *Bot) stunts(w *World, p *Player, near float64, in *Input) {
 
 // parcelAmong finds a parcel worth shooting: monsters around it, no Santas.
 func (b *Bot) parcelAmong(w *World, p *Player) (x, y float64, ok bool) {
-	most := 2
+	most := 4
 	for c, t := range w.Map {
 		if t != Parcel {
 			continue
@@ -581,6 +583,21 @@ func (b *Bot) parcelAmong(w *World, p *Player) (x, y float64, ok bool) {
 		}
 	}
 	return
+}
+
+// spoils tells whether a shot in direction a would waste a parcel: one nobody has found yet, or one
+// where the party is not complete.
+func (b *Bot) spoils(w *World, p *Player, a float64) bool {
+	s, c := math.Sincos(a)
+	for d := 6.0; d < gunRange; d += 4 {
+		n := At(p.X+c*d, p.Y+s*d)
+		if t := w.Map[n]; t == Parcel {
+			return w.Unwrapping(n) < 0.8
+		} else if t >= Solid && t != Wood || w.Occ[n] != nil {
+			return false // that one will take the bullet
+		}
+	}
+	return false
 }
 
 func (b *Bot) value(w *World, p *Player, x, y float64, t *Zombie) (v float64) {

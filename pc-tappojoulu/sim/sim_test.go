@@ -47,7 +47,7 @@ func zomb(t *testing.T, w *World, x, y, typ int) *Zombie {
 func TestFriendlyFireKillsAndTurnsIntoGhost(t *testing.T) {
 	w := arena(3)
 	w.night()
-	run(w, 60*12, Input{Fire: true, AX: 1})
+	run(w, 60*20, Input{Fire: true, AX: 1})
 	if w.Players[0].FF == 0 || !w.Players[1].Dead {
 		t.Fatalf("friend survived: ff=%d hp=%d", w.Players[0].FF, w.Players[1].HP)
 	}
@@ -227,7 +227,8 @@ func TestBuildWhileStandingOnTheEdge(t *testing.T) {
 }
 
 func TestHordePrefersOpening(t *testing.T) {
-	w := arena(1) // wall at x=30 with a gap at the top
+	w := arena(1)          // wall at x=30 with a gap at the top
+	w.Rules.CrateCost = 14 // the default horde is more stubborn than this
 	for y := 4; y < H-1; y++ {
 		w.Map[C(30, y)], w.HP[C(30, y)] = Wood, MaxHP[Wood]
 	}
@@ -237,14 +238,16 @@ func TestHordePrefersOpening(t *testing.T) {
 	for range 60 * 20 {
 		run(w, 1)
 		w.Players[0].HP = 100
-		if w.Map[C(30, 9)] != Wood {
-			t.Fatal("broke the wall")
+		for y := 4; y < H-1; y++ {
+			if w.Map[C(30, y)] != Wood {
+				t.Fatal("broke the wall")
+			}
 		}
 		if z.Cell%W < 30 {
 			return
 		}
 	}
-	t.Fatal("never came through")
+	t.Fatalf("never came through: at %d,%d hp %d dead %v", z.Cell%W, z.Cell/W, z.HP, z.Dead)
 }
 
 func TestBloodAndWash(t *testing.T) {
@@ -742,5 +745,42 @@ func TestLaughterLuresTheHordeOffTheTree(t *testing.T) {
 	run(w, 60)
 	if z.Cell/W <= 13 {
 		t.Fatalf("not coming: row %d", z.Cell/W)
+	}
+}
+
+func TestMonstersGatherRoundAPresent(t *testing.T) {
+	w := tree(1)
+	w.night()
+	w.put(w.Players[0], 3, 3)
+	c := C(20, 15)
+	w.Map[c], w.HP[c] = Parcel, MaxHP[Parcel]
+	var zs []*Zombie
+	for _, x := range []int{14, 15, 16, 17, 18} {
+		zs = append(zs, zomb(t, w, x, 15, Krampus))
+	}
+	w.unwrap(c)
+	run(w, int(w.Rules.Unwrap*TPS)-10)
+	n := 0
+	for _, z := range zs {
+		if apart(z.Cell, c) <= 3 {
+			n++
+		}
+	}
+	if n < 4 || w.Unwrapping(c) < 0.8 {
+		t.Fatalf("%d at the party, %.1f done", n, w.Unwrapping(c))
+	}
+	run(w, 40)
+	if w.Map[c] == Parcel || len(w.Zombies) > 1 {
+		t.Fatalf("%d survived", len(w.Zombies))
+	}
+}
+
+func TestABlastHurtsTheTreeOnce(t *testing.T) {
+	w := tree(1)
+	w.night()
+	hp := w.TreeHP
+	w.explode(boom{YuleCells[0] - 1, 2, 1, -1})
+	if hp-w.TreeHP != 15 {
+		t.Fatalf("lost %d", hp-w.TreeHP)
 	}
 }

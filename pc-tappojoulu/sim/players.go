@@ -489,6 +489,9 @@ fly:
 				continue
 			}
 			w.ev(EvSpark, x, y, p.Idx, int(t))
+			if t == Parcel && n > 0 && w.Rules.Lure > 0 && w.Unwrapping(cell) < 0 {
+				break // spent on a monster: only an opened parcel is that touchy
+			}
 			if t == Wood || t == Parcel {
 				w.damage(cell, bulletDmgWall, p.Idx)
 			} else if t == Yule {

@@ -288,6 +288,11 @@ func (v *view) queueTiles(w *sim.World, frame int) {
 			l.scale = 1.06
 			sc.put(g.frame(n, r), x, y+0.6, y+2, l, 1)
 		case sim.Parcel:
+			if k := w.Unwrapping(c); k >= 0 { // it rattles harder and harder
+				l.rot = 0.22 * math.Sin(v.clock*(18+22*k))
+				l.scale = 1 + 0.3*k
+				v.marker(x, y, 8+16*(1-k), "ring", cGold, 0.9)
+			}
 			sc.put(g.frame("parcel", r), x, y+1.5, y+2, l, 1)
 		case sim.Tree, sim.Border:
 			n := "tree"

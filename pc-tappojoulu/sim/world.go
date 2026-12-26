@@ -135,7 +135,9 @@ const (
 	EvSwing
 	EvHo // N picks the line
 	EvWipe
-	EvHop // onto a crate, off the shoulders of N
+	EvUnwrap // a parcel
+	EvDizzy  // the boss
+	EvHop    // onto a crate, off the shoulders of N
 )
 
 // Event tells the front end about something worth drawing or hearing.
@@ -168,6 +170,7 @@ const (
 )
 
 type World struct {
+	Gifts           []gift // parcels being unwrapped
 	KillsBy         [NCauses]int
 	cause           int // of the damage being done
 	Rules           Rules
@@ -621,6 +624,10 @@ func (w *World) explode(b boom) {
 	cx, cy := b.c%W, b.c/W
 	x0, y0 := XY(b.c)
 	w.ev(EvBoom, x0, y0, b.by, b.r)
+	dmg, tree := w.Rules.Blast, false
+	if b.r > 2 { // only a placed parcel reaches this far
+		dmg *= w.Rules.MineBite
+	}
 	for dy := -b.r; dy <= b.r; dy++ {
 		for dx := -b.r; dx <= b.r; dx++ {
 			x, y := cx+dx, cy+dy
@@ -632,7 +639,11 @@ func (w *World) explode(b boom) {
 				ox, oy := z.X-x0+0.1, z.Y-y0
 				w.aimAt(ox, oy)
 				w.cause = ByBlast
-				w.hurtZombie(z, w.trapped(z, int(w.Rules.Blast)), b.by, true)
+				d := w.trapped(z, int(dmg))
+				if z.Type == Boss && b.r > 2 {
+					d = max(d, z.MaxHP/6) // he can take anything but a proper present
+				}
+				w.hurtZombie(z, d, b.by, true)
 				w.shove(z, ox, oy, 2)
 				if !z.Dead && w.rng.IntN(2) == 0 {
 					w.burnZ(z, b.by)
@@ -653,12 +664,19 @@ func (w *World) explode(b boom) {
 				w.removeBundle(o)
 				w.booms = append(w.booms, boom{c, 2, 7, b.by})
 			}
-			if w.Map[c] == Wood {
+			if w.Map[c] == Yule {
+				tree = true
+			} else if w.Map[c] == Wood {
 				w.damage(c, int(w.Rules.CrateBlast), b.by)
+			} else if w.Map[c] == Parcel && w.Rules.Lure > 0 && w.Unwrapping(c) < 0 {
+				w.unwrap(c) // torn open: it goes off with a crowd of its own
 			} else {
 				w.damage(c, 70, b.by)
 			}
 		}
+	}
+	if tree { // once, however many of its cells are near
+		w.hurtTree(15, b.by)
 	}
 	reach := (float64(b.r) + 0.7) * Cell
 	for _, p := range w.Players {
@@ -742,6 +760,7 @@ func (w *World) Update(in []Input) {
 	w.updateBundles()
 	w.updateRockets()
 	w.updateFire()
+	w.updateGifts()
 	w.updateBooms()
 	w.updateFlow()
 	w.updateZombies()
