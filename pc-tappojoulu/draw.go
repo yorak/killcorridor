@@ -77,7 +77,7 @@ func (v *view) paintGround(w *sim.World) {
 			set(b.pixA, c, 2)
 		case sim.Rubble:
 			set(b.pixB, c, 0)
-		case sim.Rock, sim.Wood, sim.Parcel, sim.Border:
+		case sim.Rock, sim.Wood, sim.Border: // a lit spruce must not shade its own light
 			set(b.pixO, c, 0)
 		case sim.Tree:
 			b.pixO[c*4] = 150

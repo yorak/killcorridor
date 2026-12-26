@@ -3,7 +3,7 @@
 One-screen co-op for 1–6 Santas, based on the [C64 Christmas edition](../c64-tappojoulu/): same
 theme, monsters and songs, on a larger map, with lit and very bloody graphics.
 
-![Title, building by day, and night 2 at the kill corridor](release/screenshots.jpg)
+![Title and lobby, a corridor with spike pits, lit spruces, and night 2](release/screenshots.jpg)
 
 ## Run
 
@@ -167,7 +167,7 @@ Needs Go 1.27, Python 3 and, for Linux, a C compiler and headers
 | `tools/render/` | Models all sprites as distance fields and ray-marches them into `assets/*.png`. Run `go run ./tools/render assets` after changing a model (under 2 minutes) |
 | `assets/fonts/` | Bebas Neue and Creepster, SIL Open Font License |
 | `sim/rules.go` | The numbers of the core loop, before and after tuning |
-| `tools/quality/` | Plays, scores and tunes the game |
+| `tools/quality/` | Plays, scores and tunes the game, and plots how it developed |
 | `input.go`, `main.go` | Devices, title screen, game loop |
 | `tools/gen.py` | Converts the C64 `music.py` data into `data_gen.go` |
 
@@ -189,49 +189,46 @@ go run ./tools/quality -evolve 60 -n 7                          # let a (1+1)-ES
 move, and the evaluator is a logistic regression for winning the night, fitted on the bots' games.
 The weights are read off a figure in the paper, and the genre criteria weigh the same.
 
-**Result**, 100 sessions each with 3–6 bots in worlds not used for tuning:
+**How it developed.** Ten stages of the rules, replayed with today's bots in the same 15 worlds with 3–6
+players (60 sessions per stage). Data: `tools/quality/history.json`, drawn by `tools/quality/plot.py`.
 
-| | Old rules | Now |
+![Quality measures by stage](release/quality.png)
+
+| | Start | Now |
 |---|---|---|
-| Score | 0.546 | 0.575 (gain 95% CI +0.019…+0.039) |
-| Paper / genre half | 0.395 / 0.696 | 0.408 / 0.742 |
-| A monster nearby, share of the night | 47% | 62% |
-| Night spent dead | 24% | 15% |
-| Damage to Santas done by the horde | 8% | 32% |
-| Minutes with 3 / 4 / 5 / 6 players | 10 / 12 / 11 / 11 | 9 / 15 / 13 / 15 |
+| Score | 0.522 ± 0.005 | 0.531 ± 0.009: no clear difference |
+| Browne & Maire half | 0.371 ± 0.017 | 0.333 ± 0.011 |
+| Run-and-gun half | 0.673 ± 0.009 | 0.730 ± 0.007 |
+| Kill variety | 0.45 | 0.81 |
+| Night spent dead | 29% | 15% |
+| Damage to Santas done by the horde | 8% | 43% |
+| Minutes with 3 / 4 / 5 / 6 players | 15 / 18 / 16 / 24 | 10 / 11 / 14 / 11 |
 
-**Strategies**, four expert bots, 24 worlds per plan. Nights they last:
+An earlier version of this file claimed a gain from 0.546 to 0.575 for stage 6. With the present, better
+bots that gain is not there (0.527).
 
-| | Old rules | Now |
+**Strategies**, nights that four expert bots last, 32 worlds per plan, standard error 0.2–0.5:
+
+| | Stage 6 | Now |
 |---|---|---|
-| Rifle only | 16.6 | 3.9 |
-| Rifle, crates, pits with spikes and parcels | 15.1 | 5.6 |
-| What pits / crates / parcels add on average | −8 / −3 / +2% | +25 / +4 / +3% |
-| Without minding the line of fire | 11.6 | 4.4 |
-| One of the four missing | 12.3 | 3.9 |
+| Gun only | 5.7 | 2.9 |
+| Crates only | 5.9 | 2.8 |
+| Spike pits only | 5.7 | 3.4 |
+| Lights only | 5.8 (parcels) | 3.9 |
+| Pits and lights | 6.2 | 4.7 |
+| Crates, pits and lights | 6.1 | 4.2 |
 
-**What helped**
-
-| Change | Why |
-|---|---|
-| The horde wants the tree, not you | Before, running in circles with a rifle beat any building |
-| It keeps to the route marked by day | Digging there pays off |
-| Presents draw a crowd | Parcels used to kill less than one monster each |
-| A blast hurts the tree once, not once per cell | Half the damage to the tree was the Santas' own |
-| The rifle overheats sooner | Leaves work for the traps |
-| Wave size answers to the last night | Three beginners and six experts both stay busy |
-
-**What did not**
-
-- 60 generations of the ES gave numbers that were no better in new worlds (+0.001), so they are not used.
-- Bigger explosions alone changed nothing.
+- Building pays, and pits and lights work together: that is new.
+- At the start every plan, gun only included, survived until the 25-minute limit.
+- **Corridors** steer the horde: with `CrateCost` below about 8 monsters chewed straight through, from 12 on
+  they take the gap. But crates have not been shown to add nights for the bots. Stronger corridors
+  (`Squeeze=5`) or more crates (`Crates=6`) did not change that measurably.
 
 **Limits**
 
 - Bots are not people. They talk to nobody, and fun is not measured.
-- Uncertainty is still slightly negative: many nights are decided before they end.
-- Pits matter much more than crates and parcels, and the tools add up to less than their sum.
-- One or two players last only about four minutes. The rules are tuned for 3–6.
+- Uncertainty is negative and has got worse: many nights are decided before they end.
+- One or two players last five to seven minutes. The rules are tuned for 3–6.
 
 ## Tests
 
