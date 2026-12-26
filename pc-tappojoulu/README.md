@@ -5,6 +5,8 @@ theme, monsters and songs, on a larger map, with lit and very bloody graphics.
 
 ![Title and lobby, a corridor with spike pits, lit spruces, and night 2](release/screenshots.jpg)
 
+![A kill corridor by day, with the horde's routes, and at night](release/corridor.jpg)
+
 ## Run
 
 - **Linux:** unpack `release/tappojoulu-linux-x64.tar.gz` and run `./tappojoulu`. Needs glibc 2.34
@@ -17,7 +19,6 @@ theme, monsters and songs, on a larger map, with lit and very bloody graphics.
 | `-mute` | No sound. Used automatically when there is no sound card |
 | `-quality N` | Picture detail, 2–4. By default it starts at 4 and drops by itself if the graphics card cannot keep up |
 | `-seed N` | Fixed world |
-| `-demo N` | N bots play. `-skip S` fast-forwards the first S seconds |
 
 ## Controls
 
@@ -62,7 +63,7 @@ whose.
 ## How to play
 
 Keep the big Christmas tree in the middle standing. The horde wants it more than it wants you, and
-comes along the route marked by day. The game ends when the tree falls or every Santa is dead.
+comes along the routes marked by day. The game ends when the tree falls or every Santa is dead.
 
 **Day.** Dig pits and clear rocks. Then Santa's sleigh flies over and drops its load. When everyone
 is ready, the sleigh comes at once; when everyone is ready again, the night starts.
@@ -78,13 +79,21 @@ is ready, the sleigh comes at once; when everyone is ready again, the night star
   one can be seen across the map at night.
 - Bundles are carried in both hands. Fire drops one, except lights, which it throws.
 - By day, the dig button also takes a placed piece back and refills a pit.
-- Red dots show the horde's route. A yellow cross marks a block it would rather break.
+- Red dots show the horde's routes. A yellow cross marks a block it would rather break.
 
-**The kill corridor.** Two walls of crates with the route between them:
+**The kill corridor.** In the open the horde spreads out and walks round pits and spikes. Crates leave it
+no choice:
 
-- Monsters in a narrow place take three times the damage, and three times again in a pit. Shoot along
-  the corridor, not at its walls.
-- Leave it open. A closed wall gets chewed through.
+1. Close a square around the tree with crates and leave one gap.
+2. Line the way to the gap with crates, a few cells long. Now the horde comes in single file.
+3. Dig pits between the walls and put spikes in them, the outermost first, so that you end up inside.
+   A dash leaps over four cells.
+4. Shoot down the queue from inside: bullets go through several monsters. Stand on different sides of
+   the mouth, so that all of you hit the same spot without hitting each other.
+5. A lit spruce near the mouth gathers those who are still waiting.
+
+- Leave the gap open. If there is no way round, they chew through the wall.
+- One hole is enough for the whole horde. Your own bullets, fire and explosions make most of them.
 - Do not let the queue jam: five or more monsters pressed against a crate climb over it on each
   other's backs.
 
@@ -94,7 +103,7 @@ shoulder button to trade with what lies on the ground.
 | Gun | Together with |
 |---|---|
 | Pistol | Never runs out |
-| Rifle | Corridors: goes through several monsters |
+| Rifle | A queue: goes through several monsters |
 | Shotgun | Pits: shoves them in |
 | Flamethrower | Leaf blower. Burns your walls too |
 | Rockets | Anything, roughly in that direction |
@@ -115,8 +124,8 @@ shoulder button to trade with what lies on the ground.
 **Night.** No digging without a jackhammer, but you can still carry and place.
 
 - **Friendly fire is always on.** Explosions hurt everyone, the thrower included.
-- **Bullets destroy** crates, slowly, and set off lit spruces. Spikes lie below the line of fire: they
-  wear out in use and explosions destroy them.
+- **Bullets destroy** crates, slowly (about 60 hits), and set off lit spruces. Four explosions break a
+  crate. Spikes lie below the line of fire: they wear out in use, and explosions wear them faster.
 - **Suits get bloody** from wounds and close kills. Wading through an ice hole washes them.
 
 **Things that go wrong**
@@ -126,7 +135,7 @@ shoulder button to trade with what lies on the ground.
 | Spikes | Santas fall on them too: 34 hp and stuck for a moment |
 | Explosions, shotgun, boss | Throw everybody nearby, often into the pit you just dug |
 | Lights | A hit or a fire lights the fuse, also when they are in your hands. Throw them. Those left lying about at dusk light themselves |
-| Fire | Burns down crates and trees, and burning monsters run faster and spread it. Water puts a Santa out |
+| Fire | Burns down trees and chars crates: a third of a crate goes each time. Burning monsters run faster and spread it. Water puts a Santa out |
 | Ice | You slide. Digging or blowing it up opens a hole |
 | Hell gates | Standing on one at night burns and throws you off |
 
@@ -207,22 +216,24 @@ players (60 sessions per stage). Data: `tools/quality/history.json`, drawn by `t
 An earlier version of this file claimed a gain from 0.546 to 0.575 for stage 6. With the present, better
 bots that gain is not there (0.527).
 
-**Strategies**, nights that four expert bots last, 32 worlds per plan, standard error 0.2–0.5:
+Those stages were played before the present corridor rules. Stages 8–10 still had a hidden rule, triple damage
+in narrow places, which is gone: crates now only steer. The present rules score 0.535 with the present
+bots, so the total has not changed.
 
-| | Stage 6 | Now |
-|---|---|---|
-| Gun only | 5.7 | 2.9 |
-| Crates only | 5.9 | 2.8 |
-| Spike pits only | 5.7 | 3.4 |
-| Lights only | 5.8 (parcels) | 3.9 |
-| Pits and lights | 6.2 | 4.7 |
-| Crates, pits and lights | 6.1 | 4.2 |
+**Strategies**, nights that expert bots last, 48 new worlds per number, standard error 0.15–0.35:
 
-- Building pays, and pits and lights work together: that is new.
-- At the start every plan, gun only included, survived until the 25-minute limit.
-- **Corridors** steer the horde: with `CrateCost` below about 8 monsters chewed straight through, from 12 on
-  they take the gap. But crates have not been shown to add nights for the bots. Stronger corridors
-  (`Squeeze=5`) or more crates (`Crates=6`) did not change that measurably.
+| | 3 players | 4 players | 6 players |
+|---|---|---|---|
+| Gun only | 2.3 | 2.9 | 2.6 |
+| Pits | 3.0 | 3.0 | 3.3 |
+| Crates and pits | 3.2 | 3.3 | 3.3 |
+| Pits and lights | 2.8 | 3.6 | 4.0 |
+| Crates, pits and lights | 3.8 | 3.8 | 3.8 |
+
+- **Crates steer.** In the open 0.1–0.3 sets of spikes lie on each way of the horde, between crates 0.9–1.3,
+  and the share of ways through the same spot goes from 0.4 to 0.6.
+- **Crates pay** for three players: one night more. With four or six the difference is within the
+  error. Over all team sizes it is +0.4 ± 0.2.
 
 **Limits**
 
@@ -236,7 +247,7 @@ bots that gain is not there (0.527).
 go test ./...
 ```
 
-They cover the rules, full bot games with 1–6 players (state is checked every fifth tick) and the
+They cover the rules (also that crates drive the horde onto spikes it would otherwise walk round), full bot games with 1–6 players (state is checked every fifth tick) and the
 level of every song and effect. No display or sound card is needed. The bot games take about 15
 seconds; `go test ./sim -run Bots -v` prints how far the bots got.
 

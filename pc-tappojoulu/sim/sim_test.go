@@ -3,6 +3,7 @@ package sim
 import (
 	"fmt"
 	"math"
+	"slices"
 	"testing"
 )
 
@@ -120,7 +121,9 @@ func TestShootingDestroysPlacedBlocks(t *testing.T) {
 	w := arena(1)
 	c := C(24, 15)
 	w.Map[c], w.HP[c] = Wood, MaxHP[Wood]
-	run(w, 240, Input{Fire: true, AX: 1})
+	for range 20 {
+		run(w, 60, Input{Fire: true, AX: 1})
+	}
 	if w.Map[c] != Rubble {
 		t.Fatal("crate survived")
 	}
@@ -437,7 +440,7 @@ func TestShotCarrierHoldsLitParcel(t *testing.T) {
 	}
 }
 
-func TestFireSpreadsAlongCratesAndDiesOut(t *testing.T) {
+func TestFireCharsAWallButLeavesItStanding(t *testing.T) {
 	w := arena(1)
 	for x := 25; x < 45; x++ {
 		w.Map[C(x, 5)], w.HP[C(x, 5)] = Wood, MaxHP[Wood]
@@ -449,12 +452,113 @@ func TestFireSpreadsAlongCratesAndDiesOut(t *testing.T) {
 		if f > 0 {
 			t.Fatal("still burning")
 		}
-		if w.Map[c] == Rubble {
+		if w.Map[c] == Wood && w.HP[c] < MaxHP[Wood] {
 			n++
 		}
 	}
-	if n < 1 {
-		t.Fatal("nothing burnt")
+	if n < 1 || w.Map[C(35, 5)] != Wood {
+		t.Fatalf("%d crates charred, the first one is now %d", n, w.Map[C(35, 5)])
+	}
+	w.ignite(C(35, 5), -1)
+	w.HP[C(35, 5)] = 15
+	run(w, 60*10)
+	if w.Map[C(35, 5)] != Rubble {
+		t.Fatal("a crate nearly gone survived another fire")
+	}
+}
+
+// field is open snow with the Christmas tree in the middle, one gate in the west and a Santa in the far corner.
+func field() *World {
+	w := New(5)
+	w.put(w.AddPlayer(), 55, 26)
+	for c := range NC {
+		if t := w.Map[c]; t != Border && t != Yule {
+			w.Map[c], w.HP[c], w.Pick[c] = Snow, 0, 0
+		}
+	}
+	w.Spawners[0], w.NSpawners = C(4, 14), 1
+	w.Map[w.Spawners[0]] = Spawn
+	w.roughen()
+	w.dirty = true
+	return w
+}
+
+// stakes puts four sets of spikes in a row up to the west side of the square around the tree; walls
+// closes the square but for the cell behind them, and lines the row with crates.
+func stakes(w *World, walls bool) (gap int) {
+	gap = C(W/2-5, 14)
+	if walls {
+		for c := range w.Map {
+			if ring(c) == ring(gap) && c != gap {
+				w.Map[c], w.HP[c] = Wood, MaxHP[Wood]
+			}
+		}
+	}
+	for i := range 4 {
+		c := gap - i
+		w.Map[c], w.HP[c] = Spike, w.Fresh(Spike)
+		if walls {
+			for _, s := range []int{W, -W} {
+				w.Map[c+s], w.HP[c+s] = Wood, MaxHP[Wood]
+			}
+		}
+	}
+	w.dirty = true
+	return gap
+}
+
+// TestCratesDriveTheHordeOntoTheSpikes is the point of the game: in the open the horde walks round
+// spikes, crates leave it no other way.
+func TestCratesDriveTheHordeOntoTheSpikes(t *testing.T) {
+	for _, walls := range []bool{false, true} {
+		w := field()
+		gap := stakes(w, walls)
+		run(w, 30)
+		through := 0
+		for _, way := range w.Ways {
+			if slices.Contains(way, gap) {
+				through++
+			}
+		}
+		if len(w.Ways) == 0 || walls && through < len(w.Ways) || !walls && through*4 > len(w.Ways) {
+			t.Errorf("walls %v: %d of %d ways through the gap", walls, through, len(w.Ways))
+		}
+		w.Phase, w.NightNo, w.ToSpawn, w.spawnT = Night, 1, 1, 1<<30
+		hits := 0
+		for range 12 {
+			w.SpawnZombie(w.Spawners[0], Krampus)
+			for range 90 {
+				w.Update(nil)
+				for _, e := range w.Events {
+					if e.Kind == EvImpale {
+						hits++
+					}
+				}
+			}
+		}
+		for range 60 * 30 {
+			w.Update(nil)
+			for _, e := range w.Events {
+				if e.Kind == EvImpale {
+					hits++
+				}
+			}
+		}
+		if walls && hits < 10 || !walls && hits > 4 {
+			t.Errorf("walls %v: %d impaled", walls, hits)
+		}
+	}
+}
+
+func TestHordeFansOutInTheOpen(t *testing.T) {
+	w := field()
+	run(w, 30)
+	n := map[int]bool{}
+	for _, way := range w.Ways {
+		n[way[len(way)/2]] = true
+	}
+	if len(n) < 3 {
+		t.Fatalf("%d ways, %d different", len(w.Ways), len(n))
 	}
 }
 
@@ -546,7 +650,7 @@ func TestHordeKeepsToTheMarkedRoute(t *testing.T) {
 	for _, c := range w.Route {
 		on[c] = true
 	}
-	if len(on) < 10 || !w.nextToTree(w.Route[len(w.Route)-1]) {
+	if way := w.Ways[0]; len(on) < 10 || len(way) < 2 || !w.nextToTree(way[len(way)-1]) && !w.nextToTree(way[len(way)-2]) {
 		t.Fatalf("the route of %d cells does not lead to the tree", len(on))
 	}
 	w.Phase, w.NightNo, w.ToSpawn, w.spawnT = Night, 1, 1, 1<<30

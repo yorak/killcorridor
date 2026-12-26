@@ -267,7 +267,7 @@ func (v *view) queueTiles(w *sim.World, frame int) {
 	for c, t := range w.Map {
 		x, y := sim.XY(c)
 		hp := 1.0
-		if m := sim.MaxHP[t]; m > 0 {
+		if m := w.Fresh(t); m > 0 {
 			hp = float64(w.HP[c]) / float64(m)
 		}
 		r := c*7 + c/sim.W*5

@@ -47,6 +47,7 @@ type Zombie struct {
 	pin    int // tick until which it is nailed to the ground
 	frozen int // tick until which it is a block of ice
 	chill  int
+	lane   int // which of the ways to the tree it takes
 }
 
 const inf = int32(1) << 29
@@ -71,16 +72,56 @@ func (w *World) enter(c int) int32 {
 	if t == Wood {
 		return int32(w.Rules.CrateCost)
 	}
+	if t >= Solid && w.Rules.Fan > 0 && !w.careful { // rocks and trees are no weaker than crates
+		return max(int32(w.Rules.CrateCost), 4+int32(w.HP[c])/6)
+	}
 	if t >= Solid {
 		return 4 + int32(w.HP[c])/6
 	}
 	if w.careful && (t == Spike || w.Fire[c] > 0) {
-		return 60
+		return 150
 	}
 	if t == Pit || t == Spike {
 		return int32(w.Rules.PitCost)
 	}
+	if w.ground != nil && !w.careful {
+		return floorCo[t] + int32(w.ground[c])
+	}
 	return floorCo[t]
+}
+
+// MaxLanes is the most ways the horde can spread over.
+const MaxLanes = 6
+
+// lanes is how many ways there are to the tree.
+func (w *World) lanes() int { return clamp(int(w.Rules.Fan), 1, MaxLanes) }
+
+// roughen gives every lane its own idea of where the snow is deep, so that the horde comes on a broad
+// front. A wall with a gap brings all of them together again. Lane 0 takes the shortest way.
+func (w *World) roughen() {
+	const step = 6
+	for l := 1; l < w.lanes(); l++ {
+		var k [H/step + 2][W/step + 2]float64
+		for y := range k {
+			for x := range k[y] {
+				k[y][x] = w.rng.Float64() * w.Rules.Stray
+			}
+		}
+		for c := range NC {
+			x, y := c%W, c/W
+			fx, fy := float64(x%step)/step, float64(y%step)/step
+			x, y = x/step, y/step
+			v := (k[y][x]*(1-fx)+k[y][x+1]*fx)*(1-fy) + (k[y+1][x]*(1-fx)+k[y+1][x+1]*fx)*fy
+			w.rough[l][c] = uint8(max(0, v-w.Rules.Stray*0.15))
+		}
+	}
+	w.dirty = true
+}
+
+// toLane makes enter and downhill see the ground as lane l does, until the returned function is called.
+func (w *World) toLane(l int) func() {
+	w.toTree, w.ground = true, &w.rough[l]
+	return func() { w.toTree, w.ground = false, nil }
 }
 
 // buckets is Dial's queue for solve: slot d%len holds the cells at distance d. No step may cost
@@ -134,10 +175,11 @@ func (w *World) passable(t uint8) bool { return t != Border && (t != Yule || w.t
 
 func (w *World) updateFlow() {
 	w.flowAge++
-	if !w.dirty || w.flowAge < 6 {
+	if !w.dirty && !w.moved || w.flowAge < 6 {
 		return
 	}
-	w.dirty = false
+	changed := w.dirty
+	w.dirty, w.moved = false, false
 	w.flowAge = 0
 	var goals []int
 	for _, p := range w.Players {
@@ -146,29 +188,37 @@ func (w *World) updateFlow() {
 		}
 	}
 	w.solve(&w.Flow, goals)
-	to := &w.Flow
-	if w.TreeHP > 0 {
-		to = &w.TreeFlow
-		w.toTree = true
-		w.solve(to, YuleCells[:])
-		defer func() { w.toTree = false }()
-	}
 	for _, p := range w.Players {
 		if p.Dead && p.Flag >= 0 {
-			old := w.toTree
-			w.toTree = false
 			w.solve(&p.field, []int{p.Flag})
-			w.toTree = old
+		}
+	}
+	if !changed && w.TreeHP > 0 {
+		return
+	}
+	w.Ways = w.Ways[:0]
+	way := func(f *Field) {
+		if w.Phase == Day {
+			for _, s := range w.Spawners[:w.NSpawners] {
+				w.Ways = append(w.Ways, w.Trace(f, s))
+			}
+		}
+	}
+	if w.TreeHP <= 0 {
+		way(&w.Flow)
+	} else {
+		for l := range w.lanes() {
+			back := w.toLane(l)
+			w.solve(&w.Lanes[l], YuleCells[:])
+			way(&w.Lanes[l])
+			back()
 		}
 	}
 	w.Route = w.Route[:0]
-	if w.Phase == Day {
-		seen := map[int]bool{}
-		for _, s := range w.Spawners[:w.NSpawners] {
-			for _, c := range w.Trace(to, s) {
-				if seen[c] || w.Map[c] == Yule {
-					break
-				}
+	seen := map[int]bool{}
+	for _, way := range w.Ways {
+		for _, c := range way {
+			if !seen[c] && w.Map[c] != Yule {
 				seen[c] = true
 				w.Route = append(w.Route, c)
 			}
@@ -254,6 +304,7 @@ func (w *World) SpawnZombie(c, typ int) *Zombie {
 	x, y := XY(c)
 	hp := int(float64(ZombHP[typ])*(1+w.Rules.Tough*float64(max(0, w.NightNo-1))) + 0.5)
 	z := &Zombie{Type: typ, HP: hp, MaxHP: hp, lastBy: -1, burnBy: -1, Cell: c, X: x, Y: y, fx: x, fy: y, t: 12, tt: 12, Owner: -1, Left: c%W > W/2}
+	z.lane = w.rng.IntN(w.lanes())
 	w.Occ[c] = z
 	w.Zombies = append(w.Zombies, z)
 	if typ != Boss {
@@ -391,7 +442,7 @@ func (w *World) stepZombie(z *Zombie) {
 	}
 	home := &w.Flow
 	if w.TreeHP > 0 && z.Type != Elf && z.Type != Boss && !w.lured(z) { // elves and the boss hunt Santas
-		home = &w.TreeFlow
+		home = &w.Lanes[z.lane]
 	}
 	f := home
 	if z.Owner >= 0 && !z.done {
@@ -407,9 +458,12 @@ func (w *World) stepZombie(z *Zombie) {
 	if w.Rules.Herd > 0 && w.rng.Float64() < w.Rules.Herd {
 		k = 0 // as in Trace
 	}
-	w.toTree = f == &w.TreeFlow
+	back := func() {}
+	if f == &w.Lanes[z.lane] {
+		back = w.toLane(z.lane)
+	}
 	n := w.downhill(f, z.Cell, k)
-	w.toTree = false
+	back()
 	if len(w.lit) > 0 && w.Rules.Lure > 0 && z.Type != Boss && z.Burn == 0 {
 		if c := w.party(z); c == z.Cell {
 			z.Bite = 16
@@ -514,9 +568,6 @@ func (w *World) trapped(z *Zombie, dmg int) int {
 	}
 	if z.frozen > w.Tick {
 		k *= 3
-	}
-	if w.Rules.Squeeze > 1 && w.Tight(z.Cell) {
-		k *= w.Rules.Squeeze
 	}
 	return int(float64(dmg)*k + 0.5)
 }
@@ -661,12 +712,6 @@ func (w *World) setFlag(i, c int) {
 	}
 	fx, fy := XY(p.Flag)
 	w.ev(EvFlag, fx, fy, i, 1)
-}
-
-// Tight tells whether c lies between two solid things: a corridor, where nobody dodges.
-func (w *World) Tight(c int) bool {
-	return w.Map[c] < Solid && c > W && c < NC-W &&
-		(w.Map[c-1] >= Solid && w.Map[c+1] >= Solid || w.Map[c-W] >= Solid && w.Map[c+W] >= Solid)
 }
 
 // heap lets a crowd climb over a crate: whoever is pressed against it steps on the others.

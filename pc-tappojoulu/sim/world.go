@@ -202,7 +202,11 @@ type World struct {
 	pbox            [NC]int
 	Fire            [NC]int // ticks of flame left
 	Flow            Field
-	TreeFlow        Field
+	Lanes           [MaxLanes]Field // the ways to the tree
+	Ways            [][]int         // by day: where each of them leads from each gate
+	rough           [MaxLanes][NC]uint8
+	ground          *[NC]uint8 // the lane being looked at
+	moved           bool       // a Santa went to another cell, nothing else changed
 	flowAge         int
 	toTree          bool // solve routes for someone who wants to eat the tree
 	queue           buckets
@@ -284,6 +288,7 @@ func NewWith(seed uint64, r Rules) *World {
 	w.Phase = Day
 	w.sleighAt = int(r.Build * TPS)
 	w.T = firstDig + w.sleighAt
+	w.roughen()
 	w.setSpawners()
 	w.dirty = true
 	w.say("DAY: PROTECT THE CHRISTMAS TREE! DIG PITS ALONG THE MARKED WAY", 6*TPS)
@@ -393,7 +398,7 @@ func (w *World) startNight() {
 	w.Phase = Night
 	w.NightNo++
 	w.setSpawners()
-	w.Route = nil
+	w.Route, w.Ways = nil, nil
 	w.ToSpawn = int(math.Round((w.Rules.WaveBase + w.Rules.WaveGrow*float64(w.NightNo)) * w.crowd() * w.Mood))
 	w.spawnT = 60
 	w.lastSpawn = 0
@@ -435,6 +440,7 @@ func (w *World) judge() {
 func (w *World) startDay() {
 	w.Phase = Day
 	w.Survived++
+	w.roughen()
 	w.WindX, w.WindY = 0, 0
 	w.sleighAt = int(w.Rules.Build * TPS)
 	w.T = int(w.Rules.Dig*TPS) + w.sleighAt
@@ -623,7 +629,7 @@ func (w *World) hurtTree(dmg, by int) {
 	}
 	w.dirty = true
 	w.Phase = Over
-	w.Route = nil
+	w.Route, w.Ways = nil, nil
 	if by >= 0 {
 		w.say(""+Names[by]+" FELLED THE CHRISTMAS TREE!", 5*TPS)
 	}
@@ -672,12 +678,14 @@ func (w *World) explode(b boom) {
 					w.burnZ(z, b.by)
 				}
 			}
-			if t := w.Map[c]; t < Solid && w.rng.IntN(5) == 0 || flammable(t) && w.rng.IntN(3) == 0 {
+			if t := w.Map[c]; t < Solid && w.rng.IntN(5) == 0 || flammable(t) && w.rng.IntN(3) == 0 && (t != Wood || w.Rules.Damp == 0 || w.rng.IntN(16) == 0) {
 				w.ignite(c, b.by)
 			}
 			if w.Map[c] == Spike {
-				w.Map[c], w.HP[c] = Pit, 0
-				w.dirty = true
+				if w.HP[c] -= 4; w.HP[c] <= 0 || w.Rules.Damp == 0 {
+					w.Map[c], w.HP[c] = Pit, 0
+					w.dirty = true
+				}
 			}
 			if w.Map[c] == Ice {
 				w.Map[c] = Water
@@ -818,7 +826,7 @@ func (w *World) Update(in []Input) {
 	}
 	if w.Phase != Over && len(w.Players) > 0 && w.Alive() == 0 {
 		w.Phase = Over
-		w.Route = nil
+		w.Route, w.Ways = nil, nil
 		w.ev(EvOver, 0, 0, 0, 0)
 	}
 }
@@ -834,4 +842,12 @@ func (w *World) allReady() bool {
 		}
 	}
 	return n > 0
+}
+
+// Fresh is the health of a new tile t.
+func (w *World) Fresh(t uint8) int {
+	if t == Spike && w.Rules.Stakes > 0 {
+		return int(w.Rules.Stakes)
+	}
+	return MaxHP[t]
 }

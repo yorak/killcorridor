@@ -33,6 +33,9 @@ func (w *World) ignite(c, by int) {
 			w.ev(EvIgnite, x, y, by, 0)
 		}
 		w.Fire[c] = 9999
+		if t == Wood && w.Rules.Damp > 0 {
+			w.Fire[c] = int(w.Rules.Damp * TPS)
+		}
 	case t == Snow || t == Rubble || t == Pit || t == Spike:
 		w.Fire[c] = max(w.Fire[c], 70+w.rng.IntN(60))
 	}
@@ -48,24 +51,36 @@ func (w *World) updateFire() {
 			w.Fire[c] = 0
 			continue
 		}
+		damp := t == Wood && w.Rules.Damp > 0
 		if t < Solid {
 			w.Fire[c] = min(f, 130) - 1
+		} else if damp {
+			w.Fire[c] = min(f, int(w.Rules.Damp*TPS)) - 1
 		}
 		if (w.Tick+c)%15 != 0 {
 			continue
 		}
 		if flammable(t) {
-			if w.HP[c] -= 4; w.HP[c] <= 0 {
+			loss := 4
+			if damp {
+				loss = 1 // it goes out before it falls apart, unless it had holes already
+			}
+			if w.HP[c] -= loss; w.HP[c] <= 0 {
 				w.destroy(c, -1)
 				w.Fire[c] = 60
 			}
+		}
+		spread := 1.0
+		if damp {
+			spread = 5
 		}
 		for _, o := range nb4 {
 			n := c + o
 			if n < 0 || n >= NC {
 				continue
 			}
-			if nt := w.Map[n]; flammable(nt) && w.Fire[n] == 0 && w.rng.Float64() < 0.045 || nt == Parcel && w.rng.Float64() < 0.12 {
+			charred := w.Rules.Damp > 0 && w.Map[n] == Wood && w.HP[n] <= 40 // does not catch fire from its neighbour again
+			if nt := w.Map[n]; flammable(nt) && !charred && w.Fire[n] == 0 && w.rng.Float64()*spread < 0.045 || nt == Parcel && w.rng.Float64() < 0.12 {
 				w.ignite(n, -1)
 			}
 		}
