@@ -105,6 +105,8 @@ type view struct {
 	arcs    []arc
 	shocks  []shock
 	pools   []pool
+	litter  []particle // paper and splinters: gone by nightfall, unlike the blood
+	tidy    float64    // how much of it is still to be seen
 	tiles   [sim.NC]uint8
 	ground  bool // repaint the snowfield
 	wipe    bool // clear the decals
@@ -124,6 +126,7 @@ type view struct {
 	stop    int // hit-stop ticks
 	stopCD  int
 	bannerT int
+	dusk    int // the tick it fell
 	banner  string
 	hp      [sim.MaxPlayers]float64 // lagging health bars
 	stepAt  [sim.MaxPlayers]float64
@@ -558,7 +561,9 @@ func (v *view) consume(g *game, quiet bool) {
 		case sim.EvSwing:
 			snd("clang")
 		case sim.EvHop:
-			v.pop(x, y-20, 34, "UPSY-DAISY!", cGold)
+			if e.N >= 0 {
+				v.pop(x, y-20, 34, "UPSY-DAISY!", cGold)
+			}
 			snd("place")
 		case sim.EvWipe:
 			v.spray(x, y-8, 6, 1, 0, 1, 6)
@@ -612,10 +617,21 @@ func (v *view) consume(g *game, quiet bool) {
 				v.add(particle{k: pSpark, x: x, y: y, z: 6, vx: math.Cos(a) * s, vy: math.Sin(a) * s, vz: rnd(0.5, 2.5), life: 40 + rand.IntN(30), size: 1.3, c: c})
 			}
 			v.lamp(x, y, 190, c.mul(2.4), 34)
+		case sim.EvStage:
+			v.pop(pw/2, 26, 76, [sim.NStages]string{"DIG!", "SPIKES!", "PALISADES!", "LIGHTS!", "PRESENTS!"}[e.N], cGold)
+			v.sparks(x, y, 10, 20, 2, cGold)
+			snd("tadaa")
+		case sim.EvFade:
+			for range 5 {
+				v.puff(pDust, x+rnd(-3, 3), y, 2, 0.4, 5, cSnow, 40)
+			}
 		case sim.EvFall:
 			v.puff(pDust, x, y, 1, 0.5, 6, cSnow, 20)
 			snd("land")
 		case sim.EvSleigh:
+			if e.N == 2 && !quiet {
+				v.pop(x, y-30, 60, "HO HO HO, GOOD LUCK!", cRed)
+			}
 			if e.N == 1 {
 				if !quiet {
 					v.pop(pw/2, 60, 80, "THE DARK SLEIGH!", cRed)
@@ -659,6 +675,7 @@ func (v *view) consume(g *game, quiet bool) {
 				}
 			}
 			v.say(fmt.Sprintf("NIGHT %d", e.N))
+			v.dusk = w.Tick
 			snd("night")
 		case sim.EvDawn:
 			if !quiet {
@@ -688,6 +705,13 @@ func (v *view) consume(g *game, quiet bool) {
 // step moves everything that is not simulated.
 func (v *view) step(w *sim.World) {
 	v.clock += 1.0 / 60
+	if w.Phase == sim.Night && w.Tick-v.dusk < 120 {
+		if v.tidy -= 0.012; v.tidy <= 0 {
+			v.tidy, v.litter = 0, v.litter[:0]
+		}
+	} else {
+		v.tidy = 1
+	}
 	v.bannerT++
 	v.comboA *= 0.9
 	if v.stopCD > 0 {
@@ -706,7 +730,7 @@ func (v *view) step(w *sim.World) {
 	dark := 0.0
 	if v.lobby || w.Phase != sim.Day {
 		dark = 1
-	} else if w.T < 6*sim.TPS {
+	} else if w.Stage == sim.StageGifts && w.T < 6*sim.TPS {
 		dark = 0.55 * (1 - float64(w.T)/(6*sim.TPS))
 	}
 	approach(&v.night, dark, 0.012)
@@ -810,11 +834,13 @@ func (v *view) step(w *sim.World) {
 			if p.z <= 0 {
 				p.z = 0
 				if p.bounces++; p.bounces > 2 || math.Abs(p.vz) < 0.5 {
-					if v.tiles[sim.At(p.x, p.y)] != sim.Water {
-						if p.gory {
-							v.stamp("splat", rand.IntN(8), p.x, p.y, look{rot: rnd(0, 6), scale: rnd(0.2, 0.4)})
-						}
+					if t := v.tiles[sim.At(p.x, p.y)]; t != sim.Water && p.gory {
+						v.stamp("splat", rand.IntN(8), p.x, p.y, look{rot: rnd(0, 6), scale: rnd(0.2, 0.4)})
 						v.stamp(p.name, p.i, p.x, p.y, v.pieceLook(&p))
+					} else if t < sim.Solid && t != sim.Water && v.tidy >= 1 {
+						if v.litter = append(v.litter, p); len(v.litter) > 260 {
+							v.litter = v.litter[1:]
+						}
 					}
 					continue
 				}

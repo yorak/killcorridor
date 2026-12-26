@@ -8,8 +8,15 @@ type Rules struct {
 	SpawnGap   float64 // stretches the time between two monsters
 	DawnHeal   float64
 	ReviveHP   float64
-	Dig        float64 // seconds before the sleigh, from the second day on
-	Build      float64 // seconds after it
+	DigT       float64 // seconds each stage of the day lasts at most
+	SpikeT     float64
+	WallT      float64
+	LightT     float64
+	GiftT      float64
+	Day1       float64 // the first two days are this many times longer
+	Day2       float64
+	Night1     float64 // share of a full wave in the first night, and in the second
+	Night2     float64
 	Crates     float64 // bundles per sleigh, on top of the ones that scale with players
 	Spikes     float64
 	Parcels    float64
@@ -31,7 +38,6 @@ type Rules struct {
 	GiftCost   float64 // how far monsters go round a parcel, in cells (1: they cannot resist a present)
 	Blast      float64 // damage of an explosion to a monster
 	Herd       float64 // how faithfully the horde keeps to the route marked by day, 0..1
-	DuskFuse   float64 // 1: parcels nobody put to use light themselves at nightfall
 	CrateTough float64 // crates take this many times the C64 beating
 	CrateBlast float64 // what an explosion does to a crate of 60, before CrateTough
 	Director   float64 // how strongly the next wave answers to how last night went, 0..1
@@ -44,7 +50,7 @@ type Rules struct {
 	Splinter   float64 // everything hurts a monster this much more while it is busy with a crate
 	Spruces    float64 // 1: explosives are strings of lights, and only go on a spruce; 0: parcels to put anywhere
 	Glow       float64 // from how far a lit spruce draws monsters, in cells
-	Heap       float64 // this many monsters jammed at a crate climb over it on each other's backs; 0: never
+	Heap       float64 // this many monsters jammed at a rock climb over it on each other's backs; 0: never
 	Reload     float64 // 1: guns have magazines, to be reloaded by hand; 0: they overheat
 	Stray      float64 // how far apart those ways are
 	Stakes     float64 // how many monsters a set of spikes takes; 0: 10
@@ -57,7 +63,8 @@ type Rules struct {
 // Baseline is the rule set before any tuning, for comparison: no tree, no director.
 var Baseline = Rules{
 	WaveBase: 8, WaveGrow: 6, Crowd: 0.45, SpawnGap: 1.2, DawnHeal: 40, ReviveHP: 60,
-	Dig: 15, Build: 45, Crates: 3, Spikes: 1, Parcels: 3, SpikeBite: 4, BossHealth: 1,
+	DigT: 30, SpikeT: 30, WallT: 45, LightT: 25, GiftT: 25, Day1: 1.6, Day2: 1.3, Night1: 0.35, Night2: 0.6,
+	Crates: 3, Spikes: 1, Parcels: 3, SpikeBite: 4, BossHealth: 1,
 	PitCost: 3, PitHold: 2, PitWound: 1,
 	Pace: 1, Bite: 1, GunHeat: 13, BurnHurt: 2,
 	GiftCost: 7, CrateTough: 1, CrateCost: 14, MineReach: 2, Mishap: 1, CrateBlast: 70, Blast: 10,
@@ -66,10 +73,10 @@ var Baseline = Rules{
 
 // Default is what New plays by; README.md tells how it was arrived at.
 var Default = Rules{
-	WaveBase: 22, WaveGrow: 5, Crowd: 0.7, SpawnGap: 0.8, DawnHeal: 40, ReviveHP: 60, Dig: 15,
-	Build: 60, Crates: 3, Spikes: 3, Parcels: 4, SpikeBite: 8, BossHealth: 1, Punch: 1, PitCost: 4,
+	WaveBase: 22, WaveGrow: 5, Crowd: 0.7, SpawnGap: 0.8, DawnHeal: 40, ReviveHP: 60, DigT: 30, SpikeT: 30, WallT: 45, LightT: 25, GiftT: 25, Day1: 1.6, Day2: 1.3, Night1: 0.35, Night2: 0.6,
+	Crates: 3, Spikes: 3, Parcels: 4, SpikeBite: 8, BossHealth: 1, Punch: 1, PitCost: 4,
 	PitHold: 8, PitWound: 1, Pace: 1.4, Bite: 3, Tough: 0.08, GunHeat: 24, BurnHurt: 1, TreeHP: 900,
-	TreeMend: 0.1, TreeCrate: 50, GiftCost: 1, Blast: 10, Herd: 0.9, DuskFuse: 1, CrateTough: 80,
+	TreeMend: 0.1, TreeCrate: 50, GiftCost: 1, Blast: 10, Herd: 0.9, CrateTough: 80,
 	CrateBlast: 1200, Director: 0.3, Mishap: 0.4, MineReach: 4, CrateCost: 80, LastStand: 6,
 	MineBite: 4, Splinter: 1, Lure: 12, Unwrap: 4, Fan: 5, Stray: 2.5, Stakes: 25, Damp: 5, Heap: 5, Reload: 1, Presents: 1, Spruces: 1, Glow: 7,
 }

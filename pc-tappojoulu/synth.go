@@ -133,11 +133,20 @@ type synth struct {
 	lastSfx   map[string]int
 	now       int // samples produced
 	musicVol  float64
+	sfxVol    float64
 	duck      float64
 }
 
 func newSynth() *synth {
-	return &synth{cur: -1, musicVol: 0.5, lastSfx: map[string]int{}}
+	return &synth{cur: -1, musicVol: 0.5, sfxVol: 1, lastSfx: map[string]int{}}
+}
+
+// volumes sets how loud things are; the factory settings are what everything is mixed for.
+func (s *synth) volumes(v settings) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.musicVol = 0.5 * float64(v.Music) / float64(factory.Music)
+	s.sfxVol = float64(v.Effect) / float64(factory.Effect)
 }
 
 func (s *synth) play(n int) {
@@ -434,7 +443,8 @@ func (s *synth) next() (l, r float64) {
 		r += o * (1 + s.v[i].pan)
 	}
 	cl, cr := s.choir.next()
-	l, r = l+cl*0.42, r+cr*0.42
+	sung := 0.84 * s.musicVol
+	l, r = l+cl*sung, r+cr*sung
 	for i := 0; i < len(s.sfx); i++ {
 		o, done := s.sfx[i].sample()
 		if done {
@@ -442,8 +452,8 @@ func (s *synth) next() (l, r float64) {
 			i--
 			continue
 		}
-		l += o * (1 - s.sfx[i].pan) * 0.7
-		r += o * (1 + s.sfx[i].pan) * 0.7
+		l += o * (1 - s.sfx[i].pan) * 0.7 * s.sfxVol
+		r += o * (1 + s.sfx[i].pan) * 0.7 * s.sfxVol
 	}
 	return math.Tanh(l), math.Tanh(r)
 }

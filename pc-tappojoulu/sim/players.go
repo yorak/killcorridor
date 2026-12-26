@@ -20,8 +20,9 @@ type Input struct {
 	Dash    bool
 	Rage    bool // when the fury is full
 	Kneel   bool
-	Ho      bool // laugh, or rage once angry enough
+	Ho      bool // laugh
 	Wipe    bool
+	Reload  bool
 	Ready   bool
 	Assist  float64 // aim assist half-angle in radians
 }
@@ -56,11 +57,17 @@ type Player struct {
 	ToolT     int        // ticks since the tool was at work, for the front end
 	hold      [2]int     // ticks a shoulder button has been down
 	chill     int
-	pumped    int     // the last half of the reloading stroke, -1 for up
-	pumpY     float64 // how far the mouse has gone
-	steady    int     // ticks to ignore the aim stick after reloading
-	LiftT     int     // ticks left of showing everybody what was in the present
-	lift      Held    // that
+	wiggle    float64 // how much the aim stick has been shaken with an empty gun, 0..1
+	reloadT   int     // ticks of reloading left
+	steady    int     // ticks to ignore the aim stick after that
+	deed      Deed    // what the use button started
+	fill      int     // ticks of filling the pit at fillC
+	fillC     int
+	loadT     int
+	climbT    int // ticks of pushing against a rock
+	atX, atY  float64
+	LiftT     int  // ticks left of showing everybody what was in the present
+	lift      Held // that
 	Burn      int
 	CarryFuse int
 	VX, VY    float64 // knockback and sliding
@@ -74,9 +81,10 @@ type Player struct {
 	HoT    int // ticks left of being the most interesting thing around
 	WipeT  int
 	Kneel  bool
-	Up     bool // standing on a crate
+	Up     bool // standing on a rock
 
 	dashX, dashY          float64
+	trench                bool // digging while dashing
 	dashCD, shoveCD, hoCD int
 	last                  Input
 
@@ -133,6 +141,7 @@ func (w *World) revive(p *Player) {
 	p.Blood = 0
 	p.Flag = -1
 	p.Burn, p.CarryFuse, p.VX, p.VY, p.stuck, p.pushedBy = 0, 0, 0, 0, 0, -1
+	p.wiggle, p.reloadT, p.fill = 0, 0, 0
 	w.outfit(p)
 	p.Face, p.DashT, p.HoT, p.WipeT, p.Up, p.Kneel = 0, 0, 0, 0, false, false
 	p.lastCell = -1
@@ -183,13 +192,13 @@ func (w *World) free(x, y float64) bool {
 }
 
 // slide moves along one axis and nudges the Santa round corners into one-cell corridors.
-// fits is free for p, who may be standing on crates.
+// fits is free for p, who may be standing on rocks.
 func (w *World) fits(p *Player, x, y float64) bool {
 	if !p.Up {
 		return w.free(x, y)
 	}
 	for _, c := range corners(x, y) {
-		if t := w.Map[c]; t >= Solid && t != Wood || w.Occ[c] != nil {
+		if t := w.Map[c]; t >= Solid && t != Rock || w.Occ[c] != nil {
 			return false
 		}
 	}
@@ -237,9 +246,9 @@ func (w *World) updatePlayer(p *Player, in Input) {
 		p.fireLock = false
 	}
 	if !in.Use {
-		p.useLock = false
+		p.useLock, p.fill = false, 0
 	}
-	for _, t := range []*int{&p.fireCD, &p.actCD, &p.safe, &p.ShotT, &p.HurtT, &p.RageT, &p.stuck, &p.spiked} {
+	for _, t := range []*int{&p.fireCD, &p.actCD, &p.safe, &p.ShotT, &p.HurtT, &p.RageT, &p.stuck, &p.spiked, &p.loadT} {
 		if *t > 0 {
 			*t--
 		}
@@ -274,15 +283,20 @@ func (w *World) updatePlayer(p *Player, in Input) {
 	if p.DashT > 0 {
 		p.DashT--
 		w.tackle(p)
+		from := At(p.X, p.Y)
 		w.slide(p, p.dashX*dashSpeed, 0)
 		w.slide(p, 0, p.dashY*dashSpeed)
+		if p.trench && in.Use && At(p.X, p.Y) != from {
+			w.trench(p, from)
+		}
 		if p.DashT == 0 {
 			p.lastCell = -1 // landed
 		}
-	} else if p.Kneel {
-		p.Moving = false
 	} else if p.Moving {
 		v := 1.1
+		if p.Kneel {
+			v = 0.5
+		}
 		if p.Carry > 0 {
 			v = 0.9
 		}
@@ -800,6 +814,9 @@ func (w *World) stepBack(p *Player, c int) {
 
 // CanPlace tells whether the carried bundle fits in cell c.
 func (w *World) CanPlace(kind uint8, c int) bool {
+	if kind == KParcel && w.Rules.Spruces > 0 && w.Map[c] < Solid {
+		return false
+	}
 	if w.Occ[c] != nil || w.pbox[c] > 0 || w.Pick[c] != 0 || w.bundleAt(c) != nil {
 		return false
 	}
@@ -807,7 +824,7 @@ func (w *World) CanPlace(kind uint8, c int) bool {
 		return w.Map[c] == Pit
 	}
 	if kind == KParcel && w.Rules.Spruces > 0 {
-		return w.Map[c] == Tree
+		return w.Map[c] == Tree || w.Map[c] == Rock || w.Map[c] == Wood
 	}
 	if kind == KWood && w.Map[c] == Yule { // mends it
 		return w.TreeHP < w.TreeMax
@@ -815,115 +832,8 @@ func (w *World) CanPlace(kind uint8, c int) bool {
 	return w.Map[c] == Snow || w.Map[c] == Rubble || w.Map[c] == Ice
 }
 
-// CanDig tells whether "use" does something to cell c with empty hands.
+// CanDig tells whether anything can be done to cell c with empty hands.
 func (w *World) CanDig(c int) bool {
 	t := w.Map[c]
 	return w.Phase == Day && t != Border && t != Yule && t != Spawn && t != Water && w.bundleAt(c) == nil
-}
-
-func (w *World) use(p *Player, pressed bool) {
-	c := p.Target()
-	x, y := XY(c)
-	if p.Carry > 0 {
-		k := uint8(p.Carry - 1)
-		w.stepBack(p, c)
-		if !w.CanPlace(k, c) {
-			if pressed {
-				w.ev(EvDeny, p.X, p.Y, p.Idx, 0)
-				if k == KSpike {
-					w.say("SPIKES GO INTO A PIT - DIG FIRST", TPS)
-				} else if k == KParcel && w.Rules.Spruces > 0 {
-					w.say("HANG THE LIGHTS ON A SPRUCE", TPS)
-				}
-			}
-			return
-		}
-		if w.Map[c] == Yule {
-			w.mendTree(w.Rules.TreeCrate)
-		} else {
-			w.Map[c], w.HP[c], w.Fire[c] = KindTile[k], w.Fresh(KindTile[k]), 0
-		}
-		if p.CarryFuse > 0 { // too late to put it down nicely
-			w.booms = append(w.booms, boom{c, 2, p.CarryFuse, p.Idx})
-			p.CarryFuse = 0
-		}
-		if p.CarryN--; p.CarryN == 0 {
-			p.Carry = 0
-			p.useLock = true
-		}
-		p.actCD = 10
-		w.dirty = true
-		w.ev(EvPlace, x, y, p.Idx, int(k))
-		return
-	}
-	if pressed {
-		var best *Bundle
-		bd := 13.0
-		for _, b := range w.Bundles {
-			if d := math.Hypot(b.X-p.X, b.Y-p.Y); b.Z == 0 && d < bd {
-				best, bd = b, d
-			}
-		}
-		if best != nil {
-			w.removeBundle(best)
-			p.Carry, p.CarryN, p.CarryFuse = int(best.Kind)+1, best.N, best.Fuse
-			p.useLock = true
-			w.ev(EvPick, p.X, p.Y, p.Idx, 0)
-			return
-		}
-	}
-	w.dig(p, pressed)
-}
-
-// dig works on the cell in front: opens or fills a pit, breaks stones, takes a built block back.
-func (w *World) dig(p *Player, pressed bool) {
-	c := p.Target()
-	x, y := XY(c)
-	if !w.CanDig(c) {
-		if pressed {
-			w.ev(EvDeny, p.X, p.Y, p.Idx, 0)
-			if w.Phase == Night {
-				w.say("NO DIGGING AT NIGHT", TPS)
-			}
-		}
-		return
-	}
-	p.actCD = 12
-	switch t := w.Map[c]; t {
-	case Wood, Parcel, Spike: // take a placed block back
-		if !pressed {
-			return
-		}
-		for k, kt := range KindTile {
-			if kt == t {
-				p.Carry, p.CarryN = k+1, 1
-			}
-		}
-		w.Map[c], w.HP[c] = Snow, 0
-		if t == Spike {
-			w.Map[c] = Pit
-		} else if t == Parcel && w.Rules.Spruces > 0 {
-			w.Map[c], w.HP[c] = Tree, MaxHP[Tree]
-		}
-		p.useLock = true
-		w.ev(EvPick, p.X, p.Y, p.Idx, 0)
-	case Rock, Tree:
-		if w.HP[c] -= 30; w.HP[c] <= 0 {
-			w.Map[c], w.HP[c] = Snow, 0
-		}
-		w.ev(EvDig, x, y, p.Idx, int(t))
-	case Pit: // fill it in again
-		if !pressed {
-			return
-		}
-		w.Map[c] = Snow
-		w.ev(EvDig, x, y, p.Idx, int(t))
-	case Ice: // nothing under it but water
-		w.Map[c] = Water
-		w.ev(EvDig, x, y, p.Idx, int(t))
-	default:
-		w.Map[c], w.Pick[c] = Pit, PickNone
-		w.ev(EvDig, x, y, p.Idx, int(t))
-	}
-	w.dirty = true
 }

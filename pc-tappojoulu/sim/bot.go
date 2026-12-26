@@ -80,11 +80,10 @@ type Bot struct {
 	mind  Input // the latest decision
 	was   Phase
 	plan  Field
-	lane  []int   // the killing ground: corridor and traps on the horde's ways
-	mouth int     // where to shoot into it from
-	tired int     // tick until which it carries nothing
-	grab  [2]bool // holding a shoulder button to pick something up
-	gap   int     // the way in we leave open, and the direction out of it
+	lane  []int // the killing ground: corridor and traps on the horde's ways
+	mouth int   // where to shoot into it from
+	tired int   // tick until which it carries nothing
+	gap   int   // the way in we leave open, and the direction out of it
 	out   int
 	day   int // for which day that was planned
 	prey  int // cell of the last target
@@ -170,20 +169,21 @@ func (b *Bot) Think(w *World, p *Player) Input {
 		default:
 			b.drift += -b.drift*0.08 + b.rng.NormFloat64()*b.AimErr*0.4
 			b.fight(w, p, &b.mind)
-			if w.Dry(p) { // up, down
-				b.mind.Fire, b.mind.Next, b.mind.AX, b.mind.AY = true, false, 0, -1
-				if w.Tick/(6+b.React/2)%2 == 0 {
-					b.mind.AY = 1
-				}
+			if w.Dry(p) || b.Tricks && b.prey == 0 && p.In(Guns).M*2 < Magazine[p.Gun()] {
+				b.mind.Reload = w.Tick/2%(5+b.React) == 0
 			}
 		}
 	}
 	if p.Dead || w.Phase == Day {
+		in := b.mind
 		if !p.Dead {
-			b.take(w, p, &b.mind)
+			b.take(w, p, &in)
+			if do := w.Offer(p); in.Use && p.last.Use && do != p.deed && !(p.deed == DoBreak && do == DoDig) {
+				in.Use = false // let go first
+			}
 		}
 		b.queue = b.queue[:0]
-		return b.mind
+		return in
 	}
 	b.take(w, p, &b.mind)
 	b.queue = append(b.queue, b.mind)
@@ -232,6 +232,10 @@ func (b *Bot) build(w *World, p *Player, in *Input) {
 	}
 	if p.Carry > 0 {
 		k := uint8(p.Carry - 1)
+		if w.Offer(p) == DoLoad && p.deed == DoLoad && b.Smart { // an armful at a time
+			in.Use = true
+			return
+		}
 		if k == KWood && w.TreeHP*20 < w.TreeMax*19 && b.mend(w, p, in) {
 			return
 		}
@@ -239,7 +243,7 @@ func (b *Bot) build(w *World, p *Player, in *Input) {
 			b.spot = b.pick(w, p, k)
 		}
 		if k == KSpike && b.gap > 0 && b.spot > 0 { // the outermost first, then backwards to safety
-			for i := corridor - 1; i >= 0; i-- {
+			for i := len(b.killers(w)) - 1; i >= 0; i-- {
 				if c := b.axis(i); w.CanPlace(k, c) || w.Map[c] == Pit && w.pbox[c] > 0 {
 					b.spot = c
 					if from := b.axis(i - 1); At(p.X, p.Y) != from && w.Map[from] < Solid {
@@ -270,64 +274,76 @@ func (b *Bot) build(w *World, p *Player, in *Input) {
 		b.walkTo(w, p, b.post(p), in)
 		return
 	}
-	if b.gap > 0 && w.T < 9*TPS && w.sleighAt < 0 && ring(At(p.X, p.Y)) >= ring(b.gap) && b.home(w, p) > 0 { // night is falling
-		b.walkTo(w, p, b.home(w, p), in)
-		return
-	}
-	if b.collect(w, p, in) {
-		return
-	}
-	var best *Bundle
-	armed := false
-	for i := 0; b.gap > 0 && i < corridor; i++ {
-		armed = armed || w.Map[b.axis(i)] == Spike
-	}
-	bd := math.Inf(1)
-	pits := 0
-	for c, t := range w.Map {
-		if t == Pit && ring(c) < 14 {
-			pits++
+	b.chores(w, p, in)
+}
+
+// chores is what an empty-handed bot does with the stage of the day.
+func (b *Bot) chores(w *World, p *Player, in *Input) {
+	sleigh := func() {
+		b.walkTo(w, p, At(SleighX, SleighY), in)
+		if d := w.Offer(p); d == DoShovel || d == DoLoad {
+			in.MX, in.MY = 0, 0
+			in.Use = d == DoLoad || b.press()
 		}
 	}
-	if b.gap > 0 {
-		pits = 0
-		for i := range corridor {
-			if w.Map[b.axis(i)] == Pit {
-				pits++
+	if !p.HasShovel() && w.Stage < StageGifts && (b.Plan&(Pits|Walls) > 0) {
+		sleigh()
+		return
+	}
+	switch k := w.Stage.Goods(); {
+	case w.Stage == StageDig:
+		if b.Plan&Pits > 0 && b.dig(w, p, in) {
+			return
+		}
+	case w.Stage == StageGifts:
+		if b.collect(w, p, in) {
+			return
+		}
+		if w.Stock > 0 {
+			b.walkTo(w, p, b.post(p), in)
+			return
+		}
+		if h := b.home(w, p); h > 0 {
+			b.walkTo(w, p, h, in)
+			in.Ready = At(p.X, p.Y) == h && !p.Ready && w.Tick/2%15 == 0
+			return
+		}
+	case b.Plan.uses(uint8(k)):
+		for _, l := range w.Bundles { // somebody dropped it
+			if int(l.Kind) == k && l.Z == 0 && l.Fuse == 0 && math.Hypot(l.X-p.X, l.Y-p.Y) < 90 && b.needed(w, p, uint8(k)) {
+				if b.walkTo(w, p, At(l.X, l.Y), in) || w.looseNear(p) != nil {
+					in.Use = b.press()
+				}
+				return
 			}
 		}
-	}
-	for _, q := range w.Players { // somebody is already on it
-		if q.Carry == int(KSpike)+1 {
-			pits -= q.CarryN
+		if w.Stock > 0 && b.needed(w, p, uint8(k)) {
+			sleigh()
+			return
 		}
-	}
-	pit := pits > 0
-	if b.Smart && b.Plan&Pits > 0 && (b.gap > 0 || pits < 3+2*len(w.Players)) && w.T > w.sleighAt/3 && b.dig(w, p, in) {
-		return
-	}
-	for i, l := range w.Bundles {
-		if !b.Plan.uses(l.Kind) || l.Z != 0 || l.Fuse != 0 || l.Kind == KSpike && (!pit || armed && ring(At(l.X, l.Y)) >= ring(b.gap)) {
-			continue
-		}
-		if d := math.Hypot(l.X-p.X, l.Y-p.Y) + float64((i+p.Idx)%len(w.Players))*40 + b.later(l.Kind); d < bd {
-			best, bd = l, d
-		}
-	}
-	if best != nil {
-		if b.walkTo(w, p, At(best.X, best.Y), in) || math.Hypot(best.X-p.X, best.Y-p.Y) < 9 {
-			in.Use = b.press()
-		}
-		return
-	}
-	if b.Plan&Pits > 0 && w.T > 4*TPS && b.dig(w, p, in) {
-		return
 	}
 	b.idle += 2
-	if best == nil && (b.Plan == 0 && w.T < firstDig+w.sleighAt-20*TPS || !w.Sleigh.On && w.T < w.sleighAt-3*TPS) {
-		in.Ready = !p.Ready && w.Tick/2%15 == 0
-	}
+	in.Ready = !p.Ready && w.Sleigh.Parked && w.Tick/2%15 == 0
 	b.walkTo(w, p, b.post(p), in)
+}
+
+// needed tells whether there is still a place for a piece of kind k that nobody is bringing one for.
+func (b *Bot) needed(w *World, p *Player, k uint8) bool {
+	if k != KSpike {
+		return b.pick(w, p, k) > 0
+	}
+	n := 0
+	for c, t := range w.Map {
+		if t == Pit && ring(c) < 14 && (b.gap == 0 || slices.Contains(b.killers(w), c)) {
+			n++
+		}
+	}
+	for _, q := range w.Players {
+		if !q.Dead && q.Carry == int(k)+1 {
+			n -= q.CarryN
+		}
+	}
+	return n > 0
 }
 
 // mend takes a crate to the Christmas tree, unless the way there is walled up.
@@ -355,17 +371,6 @@ func (b *Bot) mend(w *World, p *Player, in *Input) bool {
 	return true
 }
 
-// later is how far a good player would rather walk for something more useful than a bundle of kind k.
-func (b *Bot) later(k uint8) float64 {
-	if !b.Smart {
-		return 0
-	}
-	if b.Plan&Walls > 0 { // spikes last: we still have to walk through there
-		return [4]float64{KWood: 0, KSpike: 200, KParcel: 160, KPresent: 0}[k]
-	}
-	return [4]float64{KWood: 240, KSpike: 0, KParcel: 120, KPresent: 0}[k]
-}
-
 // dig opens pits on the horde's route, where spikes can go.
 func (b *Bot) dig(w *World, p *Player, in *Input) bool {
 	pits := 0
@@ -380,8 +385,7 @@ func (b *Bot) dig(w *World, p *Player, in *Input) bool {
 	if b.spot <= 0 || trap(w, b.spot) || !w.CanDig(b.spot) || w.Map[b.spot] == Wood || w.Map[b.spot] == Parcel {
 		b.spot = -1
 		bd := math.Inf(1)
-		for i := 0; b.gap > 0 && i < corridor; i++ { // in the corridor
-			c := b.axis(i)
+		for _, c := range b.killers(w) { // in the corridor
 			x, y := XY(c)
 			if d := math.Hypot(x-p.X, y-p.Y); d < bd && (w.Map[c] == Snow || w.Map[c] == Rubble || w.Map[c] == Rock || w.Map[c] == Tree) && w.CanDig(c) {
 				b.spot, bd = c, d
@@ -519,7 +523,7 @@ func (b *Bot) pick(w *World, p *Player, k uint8) int {
 	case KParcel:
 		if w.Rules.Spruces > 0 {
 			for c, t := range w.Map {
-				if t != Tree || ring(c) < 6 {
+				if t != Tree && t != Rock || ring(c) < 6 {
 					continue
 				}
 				near := 99
@@ -553,8 +557,8 @@ func (b *Bot) pick(w *World, p *Player, k uint8) int {
 			try(c, extra)
 		}
 	case KSpike:
-		for i := 0; b.gap > 0 && i < corridor; i++ {
-			try(b.axis(i), -60)
+		for _, c := range b.killers(w) {
+			try(c, -60)
 		}
 		if best > 0 {
 			return best
@@ -896,24 +900,18 @@ func (b *Bot) fancies(p *Player, d *Drop) bool {
 	return false
 }
 
-// take holds the shoulder button down when something better lies at p's feet.
+// take swaps the worse one of p's weapons for something better at p's feet.
 func (b *Bot) take(w *World, p *Player, in *Input) {
-	for h, btn := range [2]*bool{&in.Next, &in.Next2} {
-		d := w.Reachable(p, h)
-		if d == nil || !b.fancies(p, d) || p.slot(d.K) != nil {
-			if p.hold[h] > 0 && p.hold[h] < longPress && b.grab[h] {
-				b.grab[h] = false
-				*btn = false
-			}
-			continue
-		}
-		other := p.Slots[h][1-p.Sel[h]].K
-		if other >= 0 && taste[other] < taste[p.In(h).K] {
-			*btn = p.hold[h] < 6 && w.Tick%16 < 6 // give away the other one
-			continue
-		}
-		*btn, b.grab[h] = true, true
+	d := w.DropNear(p)
+	if d == nil || !b.fancies(p, d) || p.slot(d.K) != nil || w.Offer(p) != DoWeapon {
+		return
 	}
+	h := hand(d.K)
+	if other := p.Slots[h][1-p.Sel[h]].K; other >= 0 && taste[other] < taste[max(0, p.In(h).K)] {
+		*[2]*bool{&in.Next, &in.Next2}[h] = p.hold[h] < 6 && w.Tick%16 < 6 // give away the other one
+		return
+	}
+	in.Use = b.press()
 }
 
 // handy is what to do with the left hand when they come close.
@@ -996,6 +994,9 @@ func (b *Bot) chooseGap(w *World) {
 				continue // too close to a corner
 			}
 			v := wet - wood*0.7
+			if out == W { // the sleigh is in the way there
+				v += 8
+			}
 			for i := -1; i < corridor+2; i++ {
 				switch t := w.Map[c+out*(i-1)]; {
 				case t == Pit || t == Spike:
@@ -1045,6 +1046,14 @@ func crossing(way []int, r int) int {
 
 // axis is the i-th cell of the corridor, from the gap outwards.
 func (b *Bot) axis(i int) int { return b.gap + b.out*i }
+
+// killers are the cells of the corridor to dig and stake: no more than one can leap over.
+func (b *Bot) killers(w *World) (cs []int) {
+	for i := 0; b.gap > 0 && i < corridor-1; i++ {
+		cs = append(cs, b.axis(i))
+	}
+	return
+}
 
 // brick is where the next crate goes: across a way that misses the gap, else along the corridor.
 func (b *Bot) brick(w *World, p *Player) int {

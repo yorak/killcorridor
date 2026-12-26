@@ -353,32 +353,59 @@ func plank(p v3) v3 {
 	return c.mul(0.45 + 0.55*smooth(0, 0.3, math.Min(f, 2-f)))
 }
 
-func crate(seed int, broken bool) *model {
-	side := &mat{tex: plank, bump: 0.15, freq: 2}
-	edge := &mat{bump: 0.2, freq: 2, tex: func(p v3) v3 {
-		return mix(v(0.42, 0.25, 0.12), v(0.72, 0.48, 0.25), fbm(p.mul(1.4).add(v(float64(seed), 0, 0))))
+// palisade is one cell of a wall of sharpened logs.
+func palisade(seed int, broken bool) *model {
+	bark := &mat{bump: 0.5, freq: 1.6, tex: func(p v3) v3 {
+		w := mix(v(0.24, 0.14, 0.07), v(0.5, 0.32, 0.17), fbm(v(p.x*2.2+float64(seed), p.y*2.2, p.z*0.35)))
+		return mix(w, v(0.84, 0.68, 0.45), smooth(8.6, 9.6, p.z+0.8*noise(p.mul(1.2))))
 	}}
-	m := &model{top: 14}
-	m.add(side, 0, box(v(0, 0, 4), v(3.6, 3.6, 3.7), 0.15))
-	for _, a := range []float64{-1, 1} {
-		for _, b := range []float64{-1, 1} {
-			m.add(edge, 0, box(v(a*3.45, b*3.45, 4), v(0.65, 0.65, 4), 0.15))
-			m.add(edge, 0, box(v(0, a*3.45, 4+b*3.4), v(3.9, 0.6, 0.6), 0.15))
-			m.add(edge, 0, box(v(a*3.45, 0, 4+b*3.4), v(0.6, 3.9, 0.6), 0.15))
+	rope := &mat{col: v(0.62, 0.5, 0.3), bump: 0.5, freq: 3}
+	m := &model{top: 17, snow: 0.12}
+	for i := range 4 {
+		x, y := float64(i%2)*3.9-1.95, float64(i/2)*3.9-1.95
+		h := 9 + hash(seed, i, 1)*2.2
+		if broken && i != seed%4 {
+			h = 3.5 + hash(seed, i, 2)*3.5
 		}
+		lx, ly := hash(seed, i, 3)*0.8-0.4, hash(seed, i, 4)*0.8-0.4
+		m.add(bark, 0, limb(v(x, y, -1), v(x+lx, y+ly, h), 1.95, 1.75))
+		m.add(bark, 0.3, limb(v(x+lx, y+ly, h), v(x+lx, y+ly, h+3.4), 1.7, 0.12))
 	}
-	m.add(edge, 0, at(v(0, 3.75, 4), 0, 0.78, box(v(0, 0, 0), v(4, 0.3, 0.55), 0.1)))
-	m.add(edge, 0, at(v(0, 0, 7.75), 0.78, 0, box(v(0, 0, 0), v(4, 0.55, 0.3), 0.1)))
-	if broken {
-		m.cut = func(p v3) float64 {
-			d := 1e9
-			for i := range 4 {
-				c := v(hash(seed, i, 1)*8-4, 2+hash(seed, i, 2)*2.5, 1.5+hash(seed, i, 3)*7)
-				d = math.Min(d, p.sub(c).len()-1.7+fbm(p.mul(1.5))*1.5)
-			}
-			return d
+	for _, z := range []float64{2.6, 6.4} {
+		if broken && z > 5 {
+			continue
 		}
+		m.add(rope, 0, box(v(0, 0, z), v(4.05, 4.05, 0.42), 0.4))
 	}
+	return m
+}
+
+// logs is an armful of them.
+func logs() *model {
+	m := &model{top: 12}
+	bark := &mat{bump: 0.4, freq: 1.6, tex: func(p v3) v3 {
+		return mix(mix(v(0.28, 0.17, 0.08), v(0.5, 0.32, 0.17), fbm(v(p.x*0.4, p.y*2, p.z*2))), v(0.84, 0.68, 0.45), smooth(4.4, 5.4, p.x))
+	}}
+	for i, q := range [3][2]float64{{-1.8, 1.6}, {1.8, 1.6}, {0, 4.5}} {
+		x := float64(i)*0.6 - 0.6
+		m.add(bark, 0, limb(v(-6+x, q[0], q[1]), v(5+x, q[0], q[1]), 1.65, 1.6))
+		m.add(bark, 0.2, limb(v(5+x, q[0], q[1]), v(8+x, q[0], q[1]), 1.5, 0.1))
+	}
+	return m
+}
+
+// garland is a string of lights for whatever is as big as a cell.
+func garland(seed int) *model {
+	m := &model{top: 16}
+	wire := &mat{col: v(0.05, 0.25, 0.1)}
+	at := func(i int) v3 {
+		a := float64(i) * 0.62
+		return v(math.Cos(a)*4.7, math.Sin(a)*4.7, 2.6+float64(i)*0.36+0.7*math.Sin(float64(i)*1.9+float64(seed)))
+	}
+	for i := range 19 {
+		m.add(wire, 0, limb(at(i), at(i+1), 0.22, 0.22))
+	}
+	bulbs(m, 20, at, 0.72)
 	return m
 }
 
