@@ -1,133 +1,42 @@
-import time, sys, json
+"""Pelitestaus: bot.h pelaa oikeaa peliä pelkillä ohjainbiteillä, kunnes kuolee (tai yöraja).
+käyttö: bal.py <1p|2p> <build|shoot|idle> <siemenet> <portti> [yöraja] [alkuyö]"""
+import sys
 from vh import *
-import os
-# pelin hakemisto (test/-kansion yläpuolella): käännökset ja testien tulosteet
-SC = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/'
+LVL = dict(build=0, shoot=1, idle=2)
 
-def idx(x, y): return y * 40 + x
 
-def build(v, cells):
-    mp = 0x9800; hp = 0x9C00
-    for (x, y), t, h in cells:
-        v.poke(mp + idx(x, y), t)
-        v.poke(hp + idx(x, y), h)
-    v.poke('dbg_cmd', 1)
-
-def fort2_cells():
-    # pitkä käytävä itään (x 22..34), kuoppia, pelaaja laatikossa
-    c = []
-    for y in (10, 11, 12):
-        for x in (19, 20, 21):
-            if (x, y) in ((20, 11), (21, 11)):
-                c.append(((x, y), 0, 0))
-            else:
-                c.append(((x, y), 18, 60))
-    for x in range(22, 35):
-        c.append(((x, 10), 18, 60))
-        c.append(((x, 12), 18, 60))
-        c.append(((x, 11), 1 if x in (25, 28, 31) else 0, 0))
-    for x in (35, 36, 37):
-        c.append(((x, 11), 0, 0))
-    return c
-
-def fort3_cells():
-    # iso säkkilaatikko keskellä (x 13..27, y 6..16), aukko itään rivillä 11 + käytävä x 28..35
-    c = []
-    for x in range(13, 28):
-        for y in (6, 16):
-            c.append(((x, y), 18, 60))
-    for y in range(6, 17):
-        c.append(((13, y), 18, 60))
-        if y != 11:
-            c.append(((27, y), 18, 60))
-    for x in range(28, 36):
-        c.append(((x, 10), 18, 60))
-        c.append(((x, 12), 18, 60))
-        c.append(((x, 11), 1 if x in (30, 33) else 0, 0))
-    for x in range(14, 27):
-        for y in range(7, 16):
-            c.append(((x, y), 0, 0))
-    return c
-
-def fort_cells(spikes=False):
-    c = []
-    for y in (10, 11, 12):
-        for x in (19, 20, 21):
-            if (x, y) in ((20, 11), (21, 11)):
-                c.append(((x, y), 0, 0))
-            else:
-                c.append(((x, y), 19, 150))
-    for x in range(22, 30):
-        c.append(((x, 10), 19, 150))
-        c.append(((x, 12), 19, 150))
-        c.append(((x, 11), 2 if (spikes and x in (25, 26, 27)) else 0, 10 if spikes else 0))
-    c.append(((30, 11), 0, 0))
-    return c
-
-def run(scen, seed, limit_nights=12, tag='', port=6510):
+def run(np, lvl, seed, port, limit=10, first=1, secs=280):
     v = Vice(SC + 'tkbot.prg', port=port)
     v.go(); time.sleep(2.5)
-    v.poke('seed', seed & 255, seed >> 8)
-    v.poke('dbg_mode', 1); v.key(' ')
-    v.go(); time.sleep(0.3)
-    v.wait_frames(3)
-    if scen in ('fort2', 'fort2s'):
-        build(v, fort2_cells())
-    elif scen == 'opens':
-        pass
-    elif scen == 'fort3':
-        build(v, fort3_cells())
-        v.poke(v.addr('px'), 20 * 8 + 4, 0); v.poke(v.addr('py'), 11 * 8 + 4, 0)
-    elif scen.startswith('fort'):
-        build(v, fort_cells(spikes=scen == 'fort_spikes'))
-    v.wait_frames(10)
+    v.start((16, 16) if np == 2 else (16, 0), seed)
+    v.poke('bot_lvl', LVL[lvl])
+    v.poke('night', first - 1)
     v.poke('dbg_mode', 2)
-    smart = scen.endswith('s')
-    if smart:
-        v.poke('bot_noauto', 1)
-    reinf = 0
-    log = []
-    lastn = -1
-    t0 = time.time()
-    shots = 0
-    perf = []
-    while time.time() - t0 < 300:
+    t0 = time.time(); log = {}; maxnz = 0; litmax = 0; walls = 0; f0 = v.frames(); c0 = cycles(v); fr = 0; lf = f0
+    while time.time() - t0 < secs:
         v.go(); time.sleep(0.5)
-        night = v.peek('night')[0]; php = v.peek('php')[0]; ph = v.peek('phase')[0]
-        if smart and ph == 1:
-            # vahvista X-merkityt seinät kiveksi kunnes esikatselussa ei ole murtokohtia
-            for it in range(12):
-                v.wait_frames(60)
-                fl = v.peek(0xA000, 920)
-                xs = [i for i, f in enumerate(fl) if f & 16]
-                if not xs:
-                    break
-                for i in xs:
-                    v.poke(0x9800 + i, 19); v.poke(0x9C00 + i, 150)
-                    reinf += 1
-                v.poke('dbg_cmd', 1)
-            v.key('n'); v.wait_frames(3)
-            continue
-        kills = v.peekw('kills')
-        fr = fps(v, 0.3)
-        nzz = v.peek('nz')[0]
-        perf.append((night, nzz, round(fr, 1)))
-        if night != lastn:
-            log.append((night, php, kills))
-            lastn = night
-            if night in (2, 5):
-                v.shot(SC + 'b_%s_%s_n%d.png' % (scen, tag, night))
-        if ph == 3 or night > limit_nights:
+        ph, night = v.peek('phase')[0], v.peek('night')[0]
+        f = v.frames(); fr += (f - lf) & 0xFFFF; lf = f
+        if ph >= 3 or night > limit:
             break
-    v.shot(SC + 'b_%s_%s_end.png' % (scen, tag))
-    res = dict(scen=scen, seed=seed, nights=v.peek('nightsurv')[0], night=night, kills=v.peekw('kills'),
-               hp=v.peek('php')[0], gren=v.peek('bot_gren')[0], rage=v.peek('bot_rage')[0], log=log, perf=perf, reinf=reinf, ovf=(v.peekw('dbg_ovfc'), v.peekw('dbg_flown')), dmg=[v.peekw(v.addr('dbg_dmg')+2*k) for k in range(5)])
+        maxnz = max(maxnz, v.peek('nz')[0])
+        m = v.peek(MAP, 920)
+        litmax = max(litmax, m.count(19)); walls = max(walls, m.count(18))
+        if night:
+            log[night] = [v.pl(p, 'php') if v.pl(p, 'on') == 1 else 'x' for p in range(np)]
+    ph = v.peek('phase')[0]
+    fps = fr / ((cycles(v) - c0) / 985248.0)
+    got, put = v.peek('bot_got', 10), v.peek('bot_put', 10)
+    r = dict(end='kuoli' if ph >= 3 else 'elossa', night=v.peek('night')[0], kills=v.peekw('kills'), fps=round(fps, 1), maxnz=maxnz,
+             walls=walls, lit=litmax, got=[got[1:5], got[6:10]][:np], put=[put[1:5], put[6:10]][:np],
+             stuck=v.peek('bot_stuck', 4)[::2], over=v.peekw('dbg_over'), ovf=v.peekw('dbg_ovfc'), dmg=[v.peekw(v.addr('dbg_dmg') + 2 * k) for k in range(5)], hp=log)
+    v.shot(SC + 'b_%dp_%s_%d.png' % (np, lvl, seed))
     v.quit()
-    return res
+    return r
+
 
 if __name__ == '__main__':
-    scen = sys.argv[1]; seeds = [int(x) for x in sys.argv[2].split(',')]; port = int(sys.argv[3])
-    for s in seeds:
-        r = run(scen, s, tag=str(s), port=port)
-        print(scen, s, 'nights', r['nights'], 'kills', r['kills'], 'hp', r['hp'], 'gren', r['gren'], 'rage', r['rage'], 'reinf', r['reinf'], 'dmg', r['dmg'], 'ovf', r['ovf'], 'log', r['log'], flush=True)
-        p = r['perf']; print('  perf min fps', min(x[2] for x in p if x[1] > 0) if any(x[1] for x in p) else '-', 'max nz', max(x[1] for x in p), 'worst', sorted(p, key=lambda x: x[2])[:4], flush=True)
+    np = int(sys.argv[1][0])
+    for s in sys.argv[3].split(','):
+        r = run(np, sys.argv[2], int(s), int(sys.argv[4]), *[int(x) for x in sys.argv[5:7]])
+        print(sys.argv[1], sys.argv[2], 'siemen', s, ' '.join('%s=%s' % kv for kv in r.items()), flush=True)

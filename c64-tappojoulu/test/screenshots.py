@@ -1,18 +1,29 @@
-import time
+"""Ruutukaappaukset README:tä varten: otsikko, reki, linnake, valot, yö, lahja. Botti pelaa kaksinpeliä."""
 from vh import *
-from bal import SC
-v = Vice(SC + 'tk.prg', port=6541)
+v = Vice(SC + 'tkbot.prg', port=6541)
 v.go(); time.sleep(2.5)
-v.shot(SC + 'x_title.png')
-v.poke('dbg_mode', 1); v.key(' ')
-v.go(); time.sleep(0.3); v.wait_frames(30)
+while True:  # "PAINA TULTA" vilkkuu
+    v.shot(SC + 'x_title.png')
+    if v.peek(0xC000 + 23 * 40 + 13)[0] == 16:
+        break
+    v.go(); time.sleep(0.02)
+v.start((16, 16), seed=1); v.poke('dbg_mode', 2)
+def until(cond, step=16, n=2000):
+    for _ in range(n):
+        v.wait_frames(step)
+        if cond():
+            return
+    raise SystemExit('ei toteutunut')
+until(lambda: v.peek('sl_item')[0] == 3 and v.peek('sl_st')[0] == 2); v.wait_frames(60)
+v.shot(SC + 'x_reki.png')
+until(lambda: v.peek('day_t')[0] < 60 and v.peekw('day_t') < 100)
 v.shot(SC + 'x_day.png')
-v.poke('night', 3); v.key('n')
-for k in range(7):
-    v.poke('php', 100); v.wait_frames(100)
-v.poke('php', 100); v.poke('dbg_joy', 16 | 8); v.wait_frames(120); v.poke('php', 100); v.poke('dbg_joy', 16 | 4); v.wait_frames(120); v.poke('dbg_joy', 0)
-v.poke('php', 100)
+until(lambda: v.peek('phase')[0] == 2, 16)
+v.poke('night', 4); v.poke('to_spawn', 40); v.poke('spawn_int', 12)
+until(lambda: 4 < v.peek('ex_t')[0] < 12, step=3)  # valkoinen välähdys on ohi
+v.shot(SC + 'x_valot.png')
+until(lambda: v.peek('nz')[0] >= 14 or v.peek('to_spawn')[0] == 0)
 v.shot(SC + 'x_night.png')
-v.poke('php', 0); v.go(); time.sleep(3)
-v.shot(SC + 'x_dead.png')
+v.setpl(0, 'php', 0); v.setpl(1, 'php', 0); v.poke('bot_lvl', 2); v.wait_frames(260)
+v.shot(SC + 'x_lahja.png')
 v.quit()

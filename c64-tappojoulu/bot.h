@@ -1,0 +1,240 @@
+/* Pelitestibotti (vain -DBOT, dbg_mode = 2). Ohjaa kumpaakin tonttua pelkillä ohjainbiteillä
+   (pl.joy), eli pelaa samoilla säännöillä kuin ihminen.
+   bot_lvl 0: rakentaa ja ampuu, 1: ampuu vain, 2: ei tee mitään
+   Suunnitelma: kuutiokehä kentän keskelle, aukko itään, aukon eteen piikit ja kuopat,
+   valot reitin lähimpiin kuusiin. Yöllä seistään aukon linjalla. */
+#pragma codesize(push, 100) /* tila loppuu kesken, nopeus riittää */
+u8 bot_lvl;
+u16 bot_stuck[2];
+/* $C400: vapaa kilo ruudun ja merkistön välissä, $0400: BASICin vanha ruutumuisti */
+static u8 *const bdist[2] = {(u8 *)0xC400, (u8 *)0x0400};
+static u16 bgoal[2] = {0xffff, 0xffff};
+static u8 bage[2], blast[2], bcnt[2];
+u16 bskip[2], bopc[2], btgt[2], bstand[2]; /* suunnitelma muistissa: kohde ja seisomaruutu */
+u8 bface[2], bitem[2], bwait[2];
+#define bq ((u16 *)0xB800) /* C-pinon käyttämätön pohja */
+static const u8 DIR3[9] = {5, 6, 7, 4, 255, 0, 3, 2, 1};
+static const u8 JB[8] = {8, 10, 2, 6, 4, 5, 1, 9};
+
+#define CELL(x, y) ((y) * 40 + (x))
+/* kehän ruudut ilman kulmia (hirviöt eivät kulje vinottain) ja aukon jatkokäytävä */
+static const u16 BWALL[] = {
+    CELL(24, 10), CELL(24, 12), CELL(24, 9), CELL(24, 13),
+    CELL(23, 8), CELL(23, 14), CELL(22, 8), CELL(22, 14), CELL(21, 8), CELL(21, 14),
+    CELL(20, 8), CELL(20, 14), CELL(19, 8), CELL(19, 14), CELL(18, 8), CELL(18, 14),
+    CELL(17, 8), CELL(17, 14), CELL(16, 9), CELL(16, 13), CELL(16, 10), CELL(16, 12), CELL(16, 11),
+    CELL(25, 10), CELL(25, 12), CELL(26, 10), CELL(26, 12), CELL(27, 10), CELL(27, 12)};
+#define NWALL (sizeof(BWALL) / 2)
+
+static void bfs(u16 goal) {
+    static u8 h, t, k, d;
+    static u16 c, n;
+    static u8 *bd;
+    bd = bdist[pi];
+    memset(bd, 255, NC);
+    bd[goal] = 0;
+    bq[0] = goal;
+    h = 0; t = 1;
+    while (h != t) {
+        c = bq[h++];
+        if (c == pl.pc) break; /* loppu ei kiinnosta: lyhyt matka = lyhyt haku */
+        d = bd[c] + 1;
+        if (d == 255) continue;
+        for (k = 0; k < 4; ++k) {
+            n = c + NOFF[k];
+            if (bd[n] == 255 && map[n] < 16) { bd[n] = d; bq[t++] = n; }
+        }
+    }
+    bgoal[pi] = goal;
+    bage[pi] = 250;
+}
+static u8 bofs = 255; /* kääntyminen liikuttaa pari pikseliä: seiso kohteesta vähän taaempana */
+/* kohti ruudun c keskipistettä; 1 = perillä */
+static u8 bto(u16 c) {
+    static u8 y, j;
+    static u16 cx, cy;
+    y = (u8)(c / 40);
+    cx = ((c - ROW[y]) << 3) + 4;
+    cy = (y << 3) + 4;
+    if (bofs != 255) { cx -= DX[bofs] * 2; cy -= DY[bofs] * 2; }
+    j = 0;
+    if (pl.px > cx + 1) j |= 4; else if (pl.px + 1 < cx) j |= 8;
+    if (pl.py > cy + 1) j |= 1; else if (pl.py + 1 < cy) j |= 2;
+    pl.joy = j;
+    return !j;
+}
+/* 0 matkalla, 1 perillä, 2 ei reittiä */
+static u8 bnav(u16 goal) {
+    static u8 k, bd, d;
+    static u16 n, bn;
+    if (bgoal[pi] != goal || --bage[pi] == 0 || (bdist[pi][pl.pc] == 255 && bage[pi] < 225)) bfs(goal);
+    if (pl.pc == goal) { k = bto(goal); bofs = 255; return k; }
+    bofs = 255;
+    bd = bdist[pi][pl.pc];
+    if (bd == 255) return 2;
+    bn = goal;
+    for (k = 0; k < 4; ++k) {
+        n = pl.pc + NOFF[k];
+        d = bdist[pi][n];
+        if (d < bd) { bd = d; bn = n; }
+    }
+    bto(bn);
+    /* jumissa samassa ruudussa: laske reitti uudelleen ja nytkähdä */
+    if (pl.pc == bopc[pi]) {
+        if (++bcnt[pi] > 60) {
+            if (bcnt[pi] == 61) { ++bot_stuck[pi]; bgoal[pi] = 0xffff; }
+            pl.joy = JB[rnd() & 7];
+            if (bcnt[pi] > 72) bcnt[pi] = 0;
+        }
+    } else { bopc[pi] = pl.pc; bcnt[pi] = 0; }
+    return 0;
+}
+/* kohteelle t seisomaruutu: naapuri, joka on lähinnä ja mieluiten kehän sisällä. 0 = ei ole */
+static u8 baim(u16 t) {
+    static u8 k, bd, d, x, y, q;
+    static u16 n;
+    bd = 255;
+    btgt[pi] = t;
+    y = (u8)(t / 40);
+    x = (u8)(t - ROW[y]);
+    for (k = 0; k < 4; ++k) {
+        n = t + NOFF[k];
+        if (map[n] >= 16) continue;
+        d = near_cell(&pl, x + (k == 2 ? -1 : k == 3), y + (k == 0 ? -1 : k == 1));
+        q = x + (k == 2 ? -1 : k == 3); d += q > 20 ? q - 20 : 20 - q;
+        q = y + (k == 0 ? -1 : k == 1); d += q > 11 ? q - 11 : 11 - q;
+        if (d < bd) { bd = d; bstand[pi] = n; bface[pi] = k == 0 ? 2 : k == 1 ? 6 : k == 2 ? 0 : 4; }
+    }
+    return bd != 255;
+}
+/* käytä tavaraa: mene viereen, käänny, tuli. 0 = ei onnistu */
+static u8 buse(void) {
+    static u8 k;
+    if (pl.pc == bstand[pi] && pl.pdir == bface[pi] && !inpbox(btgt[pi])) {
+        if (!(pl.ojoy & 16)) pl.joy = 16;
+        return 1;
+    }
+    bofs = bface[pi];
+    k = bnav(bstand[pi]);
+    if (k == 2) return 0;
+    if (k == 0) return 1;
+    pl.joy = JB[bface[pi]];
+    return 1;
+}
+/* jatka vanhaa kohdetta niin kauan kuin se kelpaa (oma runko saa olla hetken päällä), muuten uusi suunnitelma */
+static u16 bplan(void);
+static u8 bwork(void) {
+    static u16 t;
+    if (!btgt[pi] || bitem[pi] != pl.item || !(can_use(btgt[pi]) || inpbox(btgt[pi])) || map[bstand[pi]] >= 16) {
+        if (bwait[pi]) { --bwait[pi]; return 0; }
+        bitem[pi] = pl.item;
+        btgt[pi] = 0;
+        t = bplan();
+        if (!t) { bwait[pi] = 25; return 0; }
+        if (!baim(t)) { bskip[pi] = t; btgt[pi] = 0; return 0; }
+    }
+    if (buse()) return 1;
+    bskip[pi] = btgt[pi];
+    bwait[pi] = 100; /* turha koko kentän haku ei saa viedä ruutuaikaa */
+    btgt[pi] = 0;
+    pl.joy = 0;
+    return 0;
+}
+#define DIGGABLE(t) ((t) == T_GRASS || (t) == T_RUBBLE || (t) == T_ROCK || (t) == T_BLOCK)
+static u16 bplan(void) { /* 0 = ei kohdetta */
+    static u8 k, x, y, t, b, d;
+    static u16 c, bc;
+    switch (pl.item) {
+    case I_SHOVEL: /* kuoppajono aukon edessä: hidastaa tulilinjalla */
+        for (x = 25; x < 32; ++x) {
+            t = map[CELL(0, 11) + x];
+            if (DIGGABLE(t)) return CELL(0, 11) + x;
+            if (t >= 16) break;
+        }
+        break;
+    case I_SPIKE:
+        for (k = 0; k < 6; ++k) {
+            x = pi ? 29 - k : 24 + k;
+            t = map[CELL(0, 11) + x];
+            if (t == T_GRASS || t == T_RUBBLE || t == T_PIT) return CELL(0, 11) + x;
+        }
+        break;
+    case I_BLOCK:
+        for (k = 0; k < NWALL; ++k) {
+            c = BWALL[k];
+            if (map[c] < 16 && c != bskip[pi]) return c;
+        }
+        break;
+    case I_LIGHT:
+        b = 30; bc = 0;
+        for (y = 2; y < 21; ++y) for (x = 18; x < 38; ++x) {
+            c = ROW[y] + x;
+            if (map[c] != T_TREE || c == bskip[pi]) continue;
+            d = (x > 27 ? x - 27 : 27 - x) + (y > 11 ? y - 11 : 11 - y);
+            if (pi) d ^= 1;
+            if (d < b) { b = d; bc = c; }
+        }
+        return bc;
+    }
+    return 0;
+}
+static void bot_day(void) {
+    if (pl.item && blast[pi] != pl.item) { ++bot_got[pi][pl.item]; bwait[pi] = 0; }
+    blast[pi] = pl.item;
+    if (pl.item && bwork()) return;
+    bnav(PSTART - 1 + pi);
+}
+static void bot_night(void) {
+    static u8 i, bd, d, ax, ay, best, bdir, pxc, pyc, dd, s2, nd, nx, ny;
+    static s8 dx, dy;
+    static u16 c;
+    pxc = (u8)(pl.px >> 3);
+    pyc = (u8)(pl.py >> 3);
+    bd = nd = 255;
+    best = 255;
+    for (i = 0; i < nz; ++i) {
+        d = zlist[i];
+        dx = (s8)(zx[d] - pxc);
+        dy = (s8)(zy[d] - pyc);
+        ax = dx < 0 ? -dx : dx;
+        ay = dy < 0 ? -dy : dy;
+        d = ax > ay ? ax : ay;
+        if (d < nd) { nd = d; nx = (dx < 0 ? 0 : dx > 0 ? 2 : 1); ny = (dy < 0 ? 0 : dy > 0 ? 6 : 3); }
+        if ((dx && dy && ax != ay) || d >= bd || d > 13) continue;
+        dd = DIR3[(dy < 0 ? 0 : dy > 0 ? 6 : 3) + (dx < 0 ? 0 : dx > 0 ? 2 : 1)];
+        if (dd == 255) continue;
+        c = pl.pc;
+        for (s2 = 1; s2 < d; ++s2) { c += DOFF[dd]; if (map[c] >= 16) break; }
+        if (s2 < d) continue;
+        bd = d; best = 1; bdir = dd;
+    }
+    if (best != 255 && !pl.overheat) {
+        if (pl.pdir != bdir) { pl.joy = JB[bdir]; return; }
+        pl.joy = 16;
+        /* ihminen peruuttaa ampuessaan, kun hirviö on iholla */
+        if (bd <= 2) pl.joy |= JB[(bdir + 4) & 7];
+        return;
+    }
+    if (nd <= 2) { /* karkuun */
+        dd = DIR3[ny + nx];
+        if (dd != 255) pl.joy = JB[(dd + 4) & 7];
+        return;
+    }
+    if (nd > 6 && pl.php < 70) { /* karkkikeppi läheltä */
+        for (ay = 9; ay < 14; ++ay) for (ax = 17; ax < 30; ++ax)
+            if (fl[ROW[ay] + ax] & FL_MED) { bnav(ROW[ay] + ax); return; }
+    }
+    if (pl.item == I_BLOCK && nd > 6) { /* paikkaa kehää */
+        if (bwork()) return;
+    }
+    bnav(PSTART - 2 + pi);
+}
+/* kutsutaan joka toinen ruutu, pelaajat vuorotellen: kevyempi, ja reaktio on inhimillisempi */
+static void bot(void) {
+    pl.joy = 0;
+    if (bot_lvl == 2 || pl.on != ALIVE) return;
+    if (phase == 1) { if (!bot_lvl) bot_day(); else bnav(PSTART - 1 + pi); }
+    else if (phase == 2) bot_night();
+    else if (phase == 4) { if (sl_st == SL_PARK) bnav(PSTART); }
+}
+#pragma codesize(pop)

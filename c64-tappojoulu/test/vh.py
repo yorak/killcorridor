@@ -25,6 +25,7 @@ class Vice:
         env = dict(os.environ, DISPLAY=':99')
         self.p = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
         self.s = None
+        self.synced = False
         for _ in range(100):
             try:
                 self.s = socket.create_connection(('127.0.0.1', port), timeout=5)
@@ -37,7 +38,7 @@ class Vice:
         self.L = labels(prg.replace('.prg', '.lbl'))
         self.inmon = True
 
-    def _read_prompt(self, need=None, quiet=0.04):
+    def _read_prompt(self, need=None, quiet=0.015):
         buf = b''
         self.s.settimeout(quiet)
         t0 = time.time()
@@ -53,7 +54,7 @@ class Vice:
             ok = re.search(rb'\(C:\$[0-9a-f]{4}\) $', buf)
             if ok and (need is None or need in buf):
                 return buf.decode('latin1')
-            if time.time() - t0 > 20:
+            if time.time() - t0 > 40:
                 raise TimeoutError(buf[-200:])
 
     def cmd(self, c, need=None):
@@ -63,6 +64,7 @@ class Vice:
 
     def go(self):
         if self.inmon:
+            self.synced = False
             self.s.sendall(b'x\n')
             self.inmon = False
 
@@ -95,23 +97,54 @@ class Vice:
         return self.peekw('dbg_frames')
 
     def wait_frames(self, n):
-        """Ajaa emulaattoria kunnes peli on edennyt n ruutua."""
-        start = self.frames()
-        target = (start + n) & 0xFFFF
-        while True:
-            self.go()
-            time.sleep(0.02 if n < 20 else 0.1)
-            f = self.frames()
-            if ((f - start) & 0xFFFF) >= n:
-                return f
+        """Ajaa tasan n ruutua: pysäytys ruudun alkuun n:nnellä kerralla (warp ei pääse karkaamaan)."""
+        if not self.synced:
+            self.sync()
+        a = self.addr('read_sticks')
+        k = re.search(r'BREAK: (\d+)', self.cmd('break exec %04x' % a, need=b'BREAK')).group(1)
+        if n > 1:
+            self.cmd('ignore %s $%x' % (k, n - 1))
+        self.cmd('x', need=b'Stop on')
+        self.cmd('delete ' + k)
+        self.synced = True
 
-    def joy(self, v):
+    def joy(self, v, p2=None):
+        """Ohjaimen bitit: pelaaja 1, ja pelaaja 2 jos annettu (vaatii dbg_mode=1)."""
         self.poke('dbg_joy', v)
+        if p2 is not None:
+            self.poke(self.addr('dbg_joy') + 1, p2)
 
-    def key(self, ch):
-        if isinstance(ch, str):
-            ch = ord(ch) - 0x20 if 'a' <= ch <= 'z' else ord(ch)  # ASCII -> PETSCII
-        self.poke('dbg_key', ch)
+    def _pladdr(self, p, f):
+        # monitori voi pysäyttää pelin kesken pelaajien vaihdon: aja ruudun alkuun, jossa pl = pelaaja 1
+        if not self.synced:
+            self.sync()
+        return self.addr('p2' if p else 'pl') + PL[f]
+
+    def sync(self):
+        self.cmd('until %04x' % self.addr('read_sticks'), need=b'%04x' % self.addr('read_sticks'))
+        self.synced = True
+
+    def pl(self, p, f, w=False):
+        """Lukee pelaajan p (0/1) kentän f."""
+        a = self._pladdr(p, f)
+        return self.peekw(a) if w else self.peek(a)[0]
+
+    def setpl(self, p, f, *vals):
+        self.poke(self._pladdr(p, f), *vals)
+
+    def start(self, joy=(16, 0), seed=None):
+        """Otsikosta peliin painamalla tulta annetuilla ohjaimilla."""
+        self.poke('dbg_mode', 1)
+        self.joy(0, 0)
+        self.go(); time.sleep(0.4)
+        if seed is not None:
+            self.poke('dbg_seed', seed & 255, seed >> 8)
+        self.joy(*joy)
+        for _ in range(60):
+            self.go(); time.sleep(0.05)
+            if self.peek('phase')[0] == 1:
+                break
+        self.joy(0, 0)
 
     def shot(self, path):
         self.cmd('screenshot "%s" 2' % path)
@@ -128,6 +161,11 @@ class Vice:
 
 
 U, D, L, R, F = 1, 2, 4, 8, 16
+# Player-rakenteen kentät (main.c)
+PL = dict(px=0, py=2, pc=4, pbox=6, opx=14, opy=16, pdir=18, panim=19, pinv=20, php=21, heat=22, overheat=23,
+          fire_cd=24, act_cd=25, item=26, cnt=27, ctick=28, placing=29, joy=30, ojoy=31, on=32)
+SC = os.path.dirname(HERE) + '/'  # pelin hakemisto: käännökset ja testien tulosteet
+MAP, HP, FL, OCC = 0x9800, 0x9C00, 0xA000, 0xA400
 
 
 def cycles(v):

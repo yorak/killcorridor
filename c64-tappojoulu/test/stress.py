@@ -1,18 +1,22 @@
-import time
+"""Kuormitus julkaisukäännöksellä: yö 8, nopea synty, molemmat pelaajat ampuvat. Ruutunopeus ja ylitykset."""
+import sys
 from vh import *
-from bal import SC
-v = Vice(SC + 'tk.prg', port=6524)
+np = int(sys.argv[1]) if len(sys.argv) > 1 else 2
+v = Vice(SC + 'tk.prg', port=6524 + np)
 v.go(); time.sleep(2.5)
-v.poke('dbg_mode', 1); v.key(' ')
-v.go(); time.sleep(0.3); v.wait_frames(3)
-v.poke('night', 7); v.key('n'); v.wait_frames(5)
+v.start((16, 16 if np == 2 else 0), seed=77)
+v.poke('night', 7); v.poke('day_t', 2, 0); v.wait_frames(10)
 v.poke('spawn_int', 3)
 for i in range(14):
-    v.poke('php', 100); v.poke('dbg_over', 0, 0)
-    v.poke('dbg_joy', 16 | (8 if i & 2 else 4))
-    f0 = v.frames(); c0 = cycles(v)
-    v.go(); time.sleep(0.25)
+    for p in range(np):
+        v.setpl(p, 'php', 100)
+    d = 8 if i & 2 else 4
+    v.joy(F | d, (F | d ^ 12) if np == 2 else 0)
+    f0 = v.frames(); c0 = cycles(v); o0 = v.peekw('dbg_over')
+    v.go(); time.sleep(0.4)
     f1 = v.frames(); c1 = cycles(v)
-    print('ph', v.peek('phase')[0], 'nz %2d flow %2d  fps %.1f  overruns %d/%d kills %d' % (v.peek('nz')[0], v.peekw('dbg_flowf'), ((f1 - f0) & 0xffff) / ((c1 - c0) / 985248.0), v.peekw('dbg_over'), (f1 - f0) & 0xffff, v.peekw('kills')))
-    if i == 10: v.shot(SC + 'stress4.png')
+    print('%dp vaihe %d hirviöitä %2d reitti %3d ruutua, %.1f fps, ylityksiä %d/%d, tapot %d' % (
+        np, v.peek('phase')[0], v.peek('nz')[0], v.peekw('dbg_flowf'), ((f1 - f0) & 0xffff) / ((c1 - c0) / 985248.0),
+        v.peekw('dbg_over') - o0, (f1 - f0) & 0xffff, v.peekw('kills')), flush=True)
+v.shot(SC + 'stress.png')
 v.quit()
