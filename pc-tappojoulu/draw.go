@@ -108,7 +108,7 @@ func (v *view) paintDecals() {
 		v.thaw = false
 		op := &ebiten.DrawImageOptions{Blend: ebiten.BlendDestinationOut}
 		op.GeoM.Scale(pw*b.S, ph*b.S)
-		op.ColorScale.ScaleAlpha(0.6)
+		op.ColorScale.ScaleAlpha(0.3)
 		b.decalA.DrawImage(white, op)
 		b.decalN.DrawImage(white, op)
 	}
@@ -282,20 +282,28 @@ func (v *view) queueTiles(w *sim.World, frame int) {
 		case sim.Rock:
 			sc.put(g.frame("rock", r), x, y+2, y+2, l, 1)
 		case sim.Wood:
-			n := "crate"
+			n := "pale"
 			if hp < 0.6 {
-				n = "cratebad"
+				n = "palebad"
 			}
-			l.scale = 1.06
-			sc.put(g.frame(n, r), x, y+0.6, y+2, l, 1)
+			sc.put(g.frame(n, r), x, y+1.2, y+2, l, 1)
 		case sim.Parcel:
 			if k := w.Unwrapping(c); k >= 0 { // it rattles harder and harder
 				l.rot = 0.22 * math.Sin(v.clock*(18+22*k))
 				l.scale = 1 + 0.15*k
 				v.marker(x, y, 8+16*(1-k), "ring", cGold, 0.9)
 			}
-			l.scale *= 0.74 + 0.12*float64(r%4)/3 // the spruce that was here
-			sc.put(g.frame("lit", r), x, y+2.5, y+2, l, 1)
+			switch w.Under(c) {
+			case sim.Rock:
+				sc.put(g.frame("rock", r), x, y+2, y+2, l, 1)
+				sc.put(g.frame("garland", r), x, y+2, y+2.1, l, 0)
+			case sim.Wood:
+				sc.put(g.frame("pale", r), x, y+1.2, y+2, l, 1)
+				sc.put(g.frame("garland", r), x, y+1.2, y+2.1, l, 0)
+			default:
+				l.scale *= 0.74 + 0.12*float64(r%4)/3
+				sc.put(g.frame("lit", r), x, y+2.5, y+2, l, 1)
+			}
 			for i := range 5 { // twinkle
 				if a := math.Sin(v.clock*5 + float64(i*c)); a > 0.3 {
 					sc.add.sprite(g.frame("soft", 0), x+4*math.Sin(float64(i)*2.3), y-3-float64(i)*3.2, v.b.S, look{tint: bulbs[(i+r)%4], alpha: f32(a) * 0.7, scale: 0.12})
@@ -350,13 +358,21 @@ func (v *view) queueThings(w *sim.World, frame int) {
 		v.marker(d.X, d.Y+1, 6, "ring", weaponColour(d.K), 0.8)
 		sc.put(g.frame("pickup", d.K), d.X, d.Y+1-bob, d.Y+1, look{}, 0.8)
 	}
+	for _, t := range v.litter {
+		l := v.pieceLook(&t)
+		l.alpha = f32(v.tidy)
+		sc.put(g.frame(t.name, t.i), t.x, t.y, t.y-3, l, 0.4)
+	}
 	for _, b := range w.Bundles {
 		y := b.Y - b.Z
 		d := b.Y
 		if b.Z > 0 {
 			d += 500
-			sway := math.Sin(b.Z/9) * 3
-			sc.put(g.frame("chute", 0), b.X+sway, y-4, d+0.1, look{}, 0)
+			sway := 0.0
+			if !b.Tossed() {
+				sway = math.Sin(b.Z/9) * 3
+				sc.put(g.frame("chute", 0), b.X+sway, y-4, d+0.1, look{}, 0)
+			}
 			v.marker(b.X, b.Y, 6, "soft", rgb{0.05, 0.05, 0.12}, 0.6)
 			v.bundle(b.Kind, b.X+sway, y, d, b.Fuse, 0)
 			continue
@@ -379,9 +395,10 @@ func (v *view) queueThings(w *sim.World, frame int) {
 		}
 		if !p.Dead && (w.Phase == sim.Day || p.Carry > 0) {
 			c := p.Target()
-			ok := w.CanDig(c)
-			if p.Carry > 0 && p.Carry <= 3 {
-				ok = w.CanPlace(uint8(p.Carry-1), c)
+			ok := false
+			switch do := w.Offer(p); do {
+			case sim.DoPlace, sim.DoTake, sim.DoDig, sim.DoBreak, sim.DoFill, sim.DoMend:
+				ok = true
 			}
 			x, y := sim.XY(c)
 			a := f32(0.28)
@@ -408,7 +425,7 @@ func (v *view) queueThings(w *sim.World, frame int) {
 
 // bundle draws a loose or carried delivery.
 func (v *view) bundle(kind uint8, x, y, d float64, fuse int, shade f32) {
-	n := "crate"
+	n := "logs"
 	l := look{scale: 0.9}
 	switch {
 	case kind == sim.KSpike:
@@ -585,7 +602,12 @@ func (v *view) queueGhost(w *sim.World, p *sim.Player, frame int) {
 
 func (v *view) queueSleigh(w *sim.World, frame int) {
 	s := &w.Sleigh
-	left := 0
+	left, alpha := 0, f32(1)
+	for _, p := range w.Players { // do not hide anybody
+		if dx := (p.X - s.X) * s.Dir; !p.Dead && dx > -18 && dx < 84 && p.Y < s.Y+6 && p.Y > s.Y-16 {
+			alpha = 0.6
+		}
+	}
 	if s.Dir < 0 {
 		left = 1
 	}
@@ -595,10 +617,30 @@ func (v *view) queueSleigh(w *sim.World, frame int) {
 	}
 	at := func(n string, i int, off, bob, d float64) {
 		x := s.X + off*s.Dir
-		v.marker(x, s.Y+44, 10, "soft", rgb{0.03, 0.03, 0.08}, 0.5)
-		sc.put(v.g.frame(n, i), x, s.Y+8+math.Sin(float64(frame)/9+bob)*2, 1000+d, look{}, 0)
+		ground, sway := s.Y+44, math.Sin(float64(frame)/9+bob)*2
+		if !s.Evil {
+			ground = sim.SleighY + 6
+			sway *= math.Min(1, (sim.SleighY-s.Y)/12)
+		}
+		if s.Y > sim.SleighY-1 { // it stands among the others
+			sc.put(v.g.frame(n, i), x, s.Y+8, s.Y+7+d*0.01, look{alpha: alpha}, 1)
+			return
+		}
+		v.marker(x, ground, 10, "soft", rgb{0.03, 0.03, 0.08}, 0.5)
+		sc.put(v.g.frame(n, i), x, s.Y+8+sway, 1000+d, look{}, 0)
 	}
-	for k := range 4 {
+	if s.Parked {
+		for k := range 3 {
+			at(beast, left*6+(frame/70+k*5)%2, 34+float64(k)*19, 0, float64(k)*0.1)
+		}
+		at(body, left, 0, 0, 1)
+		return
+	}
+	team := 4
+	if !s.Evil {
+		team = 3
+	}
+	for k := range team {
 		off := 34 + float64(k)*19
 		at(beast, left*6+(frame/4+k*2)%6, off, float64(k)/2, float64(k)*0.1)
 		sc.items = append(sc.items, item{d: 999, rope: true, x: s.X + (off-22)*s.Dir, x2: s.X + (off+4)*s.Dir, y: s.Y})

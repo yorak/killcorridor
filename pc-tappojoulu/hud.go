@@ -57,8 +57,10 @@ func (g *game) Draw(screen *ebiten.Image) {
 			gx.writeS(screen, fmt.Sprint(b.N), b.X*4+18, hudH+b.Y*4-16, 34, center, cWhite, 1)
 		}
 	}
+	g.labels = g.labels[:0]
 	for _, p := range w.Players {
 		x, y := p.X*4, hudH+p.Y*4
+		g.drawAdvice(screen, p.Idx)
 		if p.Dead {
 			continue
 		}
@@ -66,19 +68,10 @@ func (g *game) Draw(screen *ebiten.Image) {
 			gx.writeS(screen, fmt.Sprint(p.CarryN), x+24, y-72, 34, center, cWhite, 1)
 		}
 		if p.CarryFuse > 0 && g.frame/5%2 == 0 {
-			gx.writeS(screen, "THROW IT!", x, y-130, 40, center, cRed, 1)
-		}
-		if w.Dry(p) && w.Phase == sim.Night {
-			s := "HOLD FIRE, AIM UP!"
-			if p.PumpNext() > 0 {
-				s = "...AND DOWN!"
-			}
-			gx.writeS(screen, s, x, y-104, 30, center, cGold, 1)
-		} else if p.Face > 0.75 && p.WipeT == 0 && g.frame/20%2 == 0 {
-			gx.writeS(screen, "WIPE YOUR FACE!", x, y-112, 28, center, cRed, 1)
+			gx.writeS(screen, g.devs[p.Idx].button(aFire)+": THROW IT!", x, y-150, 40, center, cRed, 1)
 		}
 		if p.Ready && w.Phase == sim.Day {
-			gx.writeS(screen, "OK", x, y-104, 36, center, cGreen, 1)
+			gx.writeS(screen, "READY", x+44, y-60, 30, center, cGreen, 1)
 		}
 		if p.HP < 100 && w.Phase == sim.Night {
 			fill(screen, x-23, y+20, 46, 6, rgb{}, 0.6)
@@ -102,6 +95,23 @@ func (g *game) Draw(screen *ebiten.Image) {
 		fill(screen, x-82, y, 164, 14, rgb{}, 0.7)
 		fill(screen, x-80, y+2, 160*k, 10, c, 1)
 	}
+	if k := w.Stage.Goods(); w.Phase == sim.Day && w.Sleigh.Parked && (k >= 0 && w.Stock > 0 || w.Stage == sim.StageDig) {
+		n, bob := "logs", 8*math.Sin(v.clock*3)
+		num := fmt.Sprint(w.Stock)
+		switch {
+		case w.Stage == sim.StageDig:
+			n, num = "pickup", ""
+		case k == int(sim.KSpike):
+			n = "stakes"
+		case k == int(sim.KParcel):
+			n = "lights"
+		}
+		x, y := float64(sim.SleighX*4), hudH+float64(sim.SleighY*4)+70
+		fill(screen, x-62, y-46, 124, 64, cPanel, 0.5)
+		fill(screen, x-62, y-46, 124, 4, cGold, 1)
+		gx.icon(screen, n, sim.TShovel*b2i(n == "pickup"), x-26*float64(b2i(num != "")), y+4+bob*0.4, 1.1, look{})
+		gx.writeS(screen, num, x+30, y-40, 48, center, cGold, 1)
+	}
 	for _, z := range w.Zombies {
 		if z.Type == sim.Boss {
 			fill(screen, 460, hudH+24, 1000, 22, rgb{}, 0.65)
@@ -122,9 +132,10 @@ func (g *game) Draw(screen *ebiten.Image) {
 	switch {
 	case g.paused:
 		fill(screen, 0, 0, screenW, screenH, cPanel, 0.86)
-		gx.print(screen, gx.logo, "PAUSE", screenW/2, 130, 190, center, cRed, 1)
-		gx.write(screen, "ESC RESUME     F10 QUIT GAME     F11 FULL SCREEN", screenW/2, 360, 40, center, cGold, 1)
-		g.drawHelp(screen, 460)
+		gx.print(screen, gx.logo, "PAUSE", screenW/2, 20, 150, center, cRed, 1)
+		gx.write(screen, "ESC / SELECT: RESUME     F10: QUIT GAME", screenW/2, 192, 40, center, cGold, 1)
+		g.drawMenu(screen, 250)
+		g.drawHelp(screen, 680)
 	case w.Phase == sim.Over && g.overT > 60:
 		g.drawOver(screen)
 	case w.MsgT > 0:
@@ -250,12 +261,19 @@ func (g *game) drawHUD(dst *ebiten.Image) {
 	}
 	x := screenW - 30.0
 	if w.Phase == sim.Day {
-		if t := w.SleighTicks(); t >= 0 {
-			gx.write(dst, fmt.Sprintf("SLEIGH IN %d S", t/60+1), x, 10, 42, right, cGreen, 1)
-		} else {
-			gx.write(dst, "BUILD!", x, 10, 42, right, cGreen, 1)
+		name := [sim.NStages]string{"DIG", "SPIKES", "PALISADES", "LIGHTS", "PRESENTS"}[w.Stage]
+		gx.write(dst, fmt.Sprintf("%s  %d:%02d", name, max(0, w.T)/3600, max(0, w.T)/60%60), x, 4, 50, right, cGreen, 1)
+		n := w.DayLeft()
+		gx.write(dst, fmt.Sprintf("NIGHT IN %d:%02d", max(0, n)/3600, max(0, n)/60%60), x, 54, 36, right, cGold, 1)
+		for k := range sim.NStages { // how far the day is
+			c, a := cGrey, f32(0.5)
+			if k < w.Stage {
+				c, a = cGreen, 0.8
+			} else if k == w.Stage {
+				c, a = cGold, 1
+			}
+			fill(dst, x-250+float64(k)*51, 98, 46, 9, c, a)
 		}
-		gx.write(dst, fmt.Sprintf("NIGHT IN %d S", max(0, w.T/60)), x, 56, 52, right, cGold, 1)
 	} else {
 		gx.write(dst, fmt.Sprintf("NIGHT %d", w.NightNo), x, 6, 58, right, cIce, 1)
 		gx.write(dst, fmt.Sprintf("HORDE %d", w.ToSpawn+len(w.Zombies)), x, 64, 42, right, cPurple, 1)
@@ -308,25 +326,35 @@ func (g *game) drawLobby(dst *ebiten.Image) {
 	}
 	fill(dst, 48, 660, screenW-96, 354, cPanel, 0.8)
 	g.drawHelp(dst, 672)
-	s := "ESC QUIT     F11 FULL SCREEN"
+	s := "F1 / SELECT: SETTINGS     ESC: QUIT     F11: FULL SCREEN"
 	if g.best != (best{}) {
 		s = fmt.Sprintf("RECORD: %d NIGHTS, %d KILLS     ", g.best.Nights, g.best.Kills) + s
 	}
 	gx.writeS(dst, s, screenW/2, 1026, 38, center, cGreen, 1)
+	if g.setup {
+		g.drawMenu(dst, 340)
+	}
+}
+
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 func (g *game) drawHelp(dst *ebiten.Image, y float64) {
 	rows := [][6]string{
 		{"", "PAD (PS / XBOX)", "WASD (+ MOUSE)", "ARROWS / NUMPAD", "IJKL"},
 		{"MOVE / AIM", "STICKS", "WASD / MOUSE", "ARROWS", "IJKL"},
-		{"GUN   (SWAP*)", "R2   (R1)", "SPACE, LEFT   (1, WHEEL)", "R.CTRL, 0   (INS, 8)", "B   (O)"},
-		{"TOOL   (SWAP*)", "L2   (L1)", "X, RIGHT   (2)", "HOME, 7   (N-/)", "Y   (8)"},
-		{"PICK / PLACE / DIG      DASH, TACKLE", "SQUARE / X      CROSS / A", "E      SHIFT", "R.SHIFT, 1      END, 4", "H      N"},
-		{"RAGE      KNEEL", "CIRCLE / B      TRIANGLE / Y", "F      C", "PGDN, 5      PGUP, 6", "M      U"},
-		{"RELOAD WHEN EMPTY", "HOLD R2, AIM STICK UP - DOWN", "HOLD FIRE, MOUSE OR W - S", "HOLD FIRE, UP - DOWN", "HOLD B, I - K"},
-		{"HO HO HO      WIPE FACE", "L3      R3", "R      V", "BACKSPACE, 3      9", "T      7"},
-		{"READY      * HOLD: TAKE / DROP", "START", "TAB", "DEL, N-ENTER", "6"},
-		{"SAVE THE CHRISTMAS TREE. CRATES MAKE A CORRIDOR, SPIKES GO INTO PITS, LIGHTS ON A SPRUCE DRAW A CROWD - AND BOOM. KNEEL TO BOOST A FRIEND."},
+		{"GUN   (OTHER ONE*)", "R2   (R1)", "SPACE, LEFT   (1, WHEEL)", "R.CTRL, 0   (INS, 8)", "B   (O)"},
+		{"TOOL   (OTHER ONE*)", "L2   (L1)", "X, RIGHT   (2)", "HOME, 7   (N-/)", "Y   (8)"},
+		{"DIG, TAKE, PLACE, SWAP WEAPON", "SQUARE / X", "E", "R.SHIFT, 1", "H"},
+		{"DASH      RAGE      KNEEL", "CROSS / A   CIRCLE / B   TRIANGLE / Y", "SHIFT      F      C", "END, 4   PGDN, 5   PGUP, 6", "N      M      U"},
+		{"RELOAD WHEN EMPTY", "WIGGLE THE AIM STICK", "R, OR SHAKE THE MOUSE", "\\, N-+", "COMMA"},
+		{"HO HO HO      WIPE FACE", "L3      R3", "Z      V", "BACKSPACE, 3      9", "T      7"},
+		{"READY      * HOLD: DROP", "START", "TAB", "DEL, N-ENTER", "6"},
+		{"SAVE THE CHRISTMAS TREE. PALISADES MAKE A CORRIDOR, SPIKES GO INTO PITS, LIGHTS ON SPRUCES AND WALLS DRAW A CROWD - AND BOOM."},
 	}
 	cols := [6]float64{80, 500, 900, 1260, 1640}
 	for i, r := range rows {

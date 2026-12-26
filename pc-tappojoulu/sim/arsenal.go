@@ -96,59 +96,72 @@ func (w *World) Dry(p *Player) bool {
 	return w.Rules.Reload > 0 && Magazine[it.K] > 0 && it.M <= 0 && p.RageT == 0 && !p.Dead
 }
 
-// PumpNext is where the aim stick has to go next, 1 for down.
-func (p *Player) PumpNext() int {
-	if p.pumped < 0 {
-		return 1
+const (
+	wiggleNeed  = 9.0 // of stick travel: up and down, twice
+	reloadTicks = 40  // with the reload button
+)
+
+// Reloading is how far p is with it, 0..1.
+func (p *Player) Reloading() float64 {
+	if p.reloadT > 0 {
+		return 1 - float64(p.reloadT)/reloadTicks
 	}
-	return -1
+	return p.wiggle
 }
 
-// reload watches for the gesture: fire held, and the aim stick up and down. Without a stick, the
-// mouse or the direction keys do. It takes over in's aim, and tells whether it did.
+// reload fills the magazine when the player shakes the aim stick or the mouse about, whichever way,
+// keeps hammering at the trigger of an empty gun, or presses the reload button.
 func (w *World) reload(p *Player, in *Input, was Input) {
 	if p.steady > 0 { // let the stick go before it aims again
-		if p.steady--; math.Hypot(in.AX, in.AY) < 0.35 && !in.Pointer {
+		if p.steady--; math.Hypot(in.AX, in.AY) < 0.35 {
 			p.steady = 0
 		}
 		in.AX, in.AY = 0, 0
 	}
-	if !in.Fire || !w.Dry(p) || p.Carry > 0 {
-		p.pumped, p.pumpY = 0, 0
+	it := p.In(Guns)
+	m := Magazine[it.K]
+	if w.Rules.Reload == 0 || m == 0 || p.Carry > 0 || it.M >= m || it.N >= 0 && it.M >= it.N {
+		p.wiggle, p.reloadT = 0, 0
 		return
 	}
-	y := 0.0
-	switch {
-	case in.Pointer:
-		if was.Pointer {
-			p.pumpY += in.PY - was.PY
+	if p.reloadT > 0 {
+		if p.reloadT--; p.reloadT == 0 {
+			w.rack(p)
+		} else if p.reloadT == reloadTicks/2 {
+			w.ev(EvPump, p.X, p.Y, p.Idx, -1)
 		}
-		if math.Abs(p.pumpY) > 7 {
-			y, p.pumpY = p.pumpY, 0
-		}
-		in.Pointer = false
-	case math.Abs(in.AY) > 0.5:
-		y = in.AY
-	case in.AX == 0 && in.AY == 0:
-		y, in.MY = in.MY, 0
-	}
-	in.AX, in.AY = 0, 0
-	d := 0
-	if y > 0.5 {
-		d = 1
-	} else if y < -0.5 {
-		d = -1
-	}
-	if d == 0 || d != p.PumpNext() {
 		return
 	}
-	p.ShotT = 5
-	w.ev(EvPump, p.X, p.Y, p.Idx, d)
-	if p.pumped = d; d == 1 {
-		p.pumped = 0
-		p.In(Guns).fill()
-		p.fireCD, p.steady = 10, 20
+	if in.Reload && !was.Reload {
+		p.reloadT = reloadTicks
+		return
 	}
+	if !w.Dry(p) {
+		p.wiggle = 0
+		return
+	}
+	d := math.Hypot(in.AX-was.AX, in.AY-was.AY)
+	if in.Pointer && was.Pointer {
+		d = math.Hypot(in.PX-was.PX, in.PY-was.PY) / 40
+	}
+	if in.Fire && !was.Fire {
+		d += wiggleNeed / 5
+	}
+	old := p.wiggle
+	p.wiggle += min(d, 2) / wiggleNeed
+	if old < 0.5 && p.wiggle >= 0.5 {
+		w.ev(EvPump, p.X, p.Y, p.Idx, -1)
+	}
+	if p.wiggle >= 1 {
+		w.rack(p)
+	}
+}
+
+func (w *World) rack(p *Player) {
+	p.In(Guns).fill()
+	p.wiggle, p.reloadT = 0, 0
+	p.fireCD, p.steady, p.ShotT = 8, 12, 5
+	w.ev(EvPump, p.X, p.Y, p.Idx, 1)
 }
 
 // In is what p has ready in hand h, Guns or Tools.
@@ -168,7 +181,7 @@ func (p *Player) slot(k int) *Held {
 
 // outfit is what every Santa starts with, and what the dead come back with.
 func (w *World) outfit(p *Player) {
-	p.Slots = [2][2]Held{{loaded(WPistol), nothing}, {loaded(TShovel), loaded(TBaubles)}}
+	p.Slots = [2][2]Held{{loaded(WPistol), nothing}, {loaded(TBaubles), nothing}}
 	if w.Rules.Presents == 0 { // the old rules
 		p.Slots[Guns][0] = holding(WRifle, -1)
 	}
@@ -204,6 +217,9 @@ func (w *World) Reachable(p *Player, h int) *Drop {
 	for _, d := range w.Drops {
 		if d.K < 0 || hand(d.K) != h {
 			continue
+		}
+		if s := p.Slots[h]; h == Tools && d.K != TBaubles && (s[0].K == d.K || s[1].K == d.K) {
+			continue // nobody needs two shovels
 		}
 		if r := math.Hypot(d.X-p.X, d.Y-p.Y); r < bd {
 			best, bd = d, r

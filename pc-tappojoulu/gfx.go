@@ -133,6 +133,9 @@ func (g *gfx) print(dst *ebiten.Image, src *text.GoTextFaceSource, s string, x, 
 	text.Draw(dst, s, g.face(src, size), op)
 }
 
+// width is how wide write makes s.
+func (g *gfx) width(s string, size float64) float64 { return text.Advance(s, g.face(g.hud, size)) }
+
 // writeS adds a dark edge, for text over the battlefield.
 func (g *gfx) writeS(dst *ebiten.Image, s string, x, y, size float64, al align, c rgb, a f32) {
 	o := math.Max(1.5, size/22)

@@ -15,7 +15,7 @@ import (
 // fire that matters, a day long enough to build, a tree that can be saved and can be lost.
 var limits = map[string][2]float64{
 	"WaveBase": {20, 120}, "WaveGrow": {5, 30}, "Crowd": {0.5, 1}, "SpawnGap": {0.5, 2},
-	"DawnHeal": {20, 60}, "Dig": {8, 15}, "Build": {30, 60}, "Spikes": {2, 6}, "Parcels": {3, 8}, "Crates": {1, 5},
+	"DawnHeal": {20, 60}, "Night1": {0.2, 0.6}, "Night2": {0.4, 0.8}, "Spikes": {2, 6}, "Parcels": {3, 8}, "Crates": {1, 5},
 	"SpikeBite": {5, 14}, "PitHold": {2, 5}, "PitWound": {1.5, 4}, "Pace": {1, 1.8}, "Bite": {2, 6},
 	"Tough": {0, 0.15}, "GunHeat": {12, 24}, "TreeHP": {250, 900}, "TreeMend": {0.05, 0.3}, "TreeCrate": {25, 80},
 	"Blast": {7, 16}, "CrateTough": {1.5, 4}, "Director": {0.6, 2}, "Mishap": {0.3, 0.6}, "LastStand": {3, 8},

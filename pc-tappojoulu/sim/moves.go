@@ -14,8 +14,9 @@ const (
 	hoWait    = 10 * TPS
 	hoReach   = 120.0
 	wipeTicks = 36
-	climbTime = 100 // how long monsters need to reach a Santa on top of a crate
+	climbTime = 100 // how long monsters need to reach a Santa on top of a rock
 	boostNear = 15.0
+	soloClimb = 45 // ticks it takes without help
 )
 
 // moves handles the buttons that are neither weapons nor building.
@@ -32,6 +33,10 @@ func (w *World) moves(p *Player, in Input, was Input) {
 		a := p.Aim
 		if p.Moving {
 			a = math.Atan2(in.MY, in.MX)
+		}
+		p.trench = in.Use && w.Phase == Day && p.Carry == 0 && p.HasShovel() && w.Offer(p) != DoLoad
+		if p.trench { // a straight one
+			a = math.Round(a/(math.Pi/2)) * math.Pi / 2
 		}
 		p.dashY, p.dashX = math.Sincos(a)
 		p.DashT, p.dashCD = dashTicks, dashWait
@@ -82,7 +87,7 @@ func (w *World) tackle(p *Player) {
 	}
 	for _, q := range w.Players {
 		_, _, ok := p.before(q.X, q.Y, 13)
-		hit = hit || ok && q != p && !q.Dead
+		hit = hit || ok && q != p && !q.Dead && w.Phase == Night // building together is hard enough
 	}
 	for _, b := range w.Bundles {
 		_, _, ok := p.before(b.X, b.Y, 13)
@@ -122,13 +127,11 @@ func (w *World) shoveAll(p *Player) {
 	}
 }
 
-// swing hits with the shovel. By day, with nobody in the way, it digs.
+// swing hits with the shovel.
 func (w *World) swing(p *Player, pressed bool) {
-	hit := false
 	s, c := math.Sincos(p.Aim)
 	for _, z := range w.Zombies {
 		if _, _, ok := p.before(z.X, z.Y, 15); ok && !z.Dead {
-			hit = true
 			w.aimAt(c, s)
 			w.cause = ByHand
 			w.hurtZombie(z, w.trapped(z, 4), p.Idx, true)
@@ -137,35 +140,27 @@ func (w *World) swing(p *Player, pressed bool) {
 	}
 	for _, q := range w.Players {
 		if _, _, ok := p.before(q.X, q.Y, 12); ok && q != p && !q.Dead && pressed {
-			hit = true
 			w.aimAt(c, s)
 			q.push(c*2, s*2)
 			q.pushedBy = p.Idx
 			w.hurtPlayer(q, 12, p.Idx, -1)
 		}
 	}
-	if !hit && w.Phase == Day {
-		if t := w.Map[p.Target()]; t < Solid && t != Spike || t == Rock || t == Tree {
-			p.SwingT = 8
-			w.dig(p, pressed)
-		}
-		return
-	}
 	p.actCD, p.SwingT = swingWait, 10
 	w.ev(EvSwing, p.X, p.Y, p.Idx, 0)
 }
 
-// crated tells whether any part of a Santa at x, y is over a crate.
+// crated tells whether any part of a Santa at x, y is over a rock.
 func (w *World) crated(x, y float64) bool {
 	for _, c := range corners(x, y) {
-		if w.Map[c] == Wood {
+		if w.Map[c] == Rock {
 			return true
 		}
 	}
 	return false
 }
 
-// climb lets p up on the crate ahead if a friend kneels next to both, and down again at the edge.
+// climb lets p up on the rock ahead, at once if a friend kneels next to both, and down again at the edge.
 func (w *World) climb(p *Player, in Input) {
 	if p.Up {
 		if !w.crated(p.X, p.Y) {
@@ -174,23 +169,36 @@ func (w *World) climb(p *Player, in Input) {
 		}
 		return
 	}
+	x, y := p.atX, p.atY
+	p.atX, p.atY = p.X, p.Y
 	if !p.Moving || p.Carry > 0 || p.DashT > 0 {
+		p.climbT = 0
 		return
 	}
 	l := math.Hypot(in.MX, in.MY)
 	c := At(p.X+in.MX/l*8, p.Y+in.MY/l*8)
-	if w.Map[c] != Wood {
+	if w.Map[c] != Rock {
+		p.climbT = 0
 		return
 	}
 	for _, q := range w.Players {
 		if q != p && !q.Dead && q.Kneel && math.Hypot(q.X-p.X, q.Y-p.Y) < boostNear {
-			p.Up = true
-			p.X, p.Y = XY(c)
-			p.VX, p.VY = 0, 0
-			w.ev(EvHop, p.X, p.Y, p.Idx, q.Idx)
+			w.hop(p, c, q.Idx)
 			return
 		}
 	}
+	if p.climbT++; math.Hypot(x-p.X, y-p.Y) > 0.2 { // walking along it
+		p.climbT = 0
+	} else if p.climbT > soloClimb {
+		w.hop(p, c, -1)
+	}
+}
+
+func (w *World) hop(p *Player, c, by int) {
+	p.Up, p.climbT = true, 0
+	p.X, p.Y = XY(c)
+	p.VX, p.VY = 0, 0
+	w.ev(EvHop, p.X, p.Y, p.Idx, by)
 }
 
 // spread is how far off a bullet may go, in radians either way.

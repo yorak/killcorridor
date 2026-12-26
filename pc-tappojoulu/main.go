@@ -2,7 +2,6 @@
 package main
 
 import (
-	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
@@ -10,7 +9,6 @@ import (
 	"math/rand/v2"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -43,6 +41,11 @@ type game struct {
 	frame  int
 	held   []bool // lobby: ready was down
 	best   best
+	set    settings
+	menu   menu
+	setup  bool // the settings panel is open on the title screen
+	tips   [sim.MaxPlayers]tips
+	labels []label // written this frame
 	record bool
 	snd    *synth
 	v      view
@@ -52,14 +55,6 @@ type game struct {
 	skipping bool // fast-forwarding with -skip
 }
 
-func bestPath() string {
-	d, err := os.UserConfigDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(d, "tappojoulu", "best.json")
-}
-
 func (g *game) saveBest() {
 	b := best{g.w.Survived, g.w.Kills}
 	g.record = b.Nights > g.best.Nights || b.Nights == g.best.Nights && b.Kills > g.best.Kills
@@ -67,13 +62,7 @@ func (g *game) saveBest() {
 		return
 	}
 	g.best = b
-	if p := bestPath(); p != "" {
-		if j, err := json.Marshal(b); err == nil && os.MkdirAll(filepath.Dir(p), 0o755) == nil {
-			if err := os.WriteFile(p, j, 0o644); err != nil {
-				log.Print(err)
-			}
-		}
-	}
+	save("best.json", b)
 }
 
 func (g *game) newSeed() uint64 {
@@ -84,7 +73,7 @@ func (g *game) newSeed() uint64 {
 }
 
 func (g *game) toLobby() {
-	g.lobby, g.paused = true, false
+	g.lobby, g.paused, g.setup = true, false, false
 	g.w = sim.New(g.newSeed())
 	g.v.reset(g.w)
 	g.v.lobby, g.v.night = true, 1
@@ -141,6 +130,15 @@ func (g *game) Update() error {
 		return nil
 	}
 	joining := g.pollDevices()
+	if g.setup {
+		g.setup = g.updateMenu()
+		g.v.step(g.w)
+		return nil
+	}
+	if g.lobby && (inpututil.IsKeyJustPressed(ebiten.KeyF1) || padPause()) {
+		g.setup, g.menu.row = true, 0
+		return nil
+	}
 	if g.lobby {
 		return g.updateLobby(joining)
 	}
@@ -149,10 +147,12 @@ func (g *game) Update() error {
 			g.join(d)
 		}
 	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) || inpututil.IsKeyJustPressed(ebiten.KeyP) || padPause() {
-		g.paused = !g.paused
-	}
 	if g.paused {
+		g.paused = g.updateMenu() && !inpututil.IsKeyJustPressed(ebiten.KeyP)
+		return nil
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) || inpututil.IsKeyJustPressed(ebiten.KeyP) || padPause() {
+		g.paused, g.menu.row = true, 0
 		return nil
 	}
 	in := make([]sim.Input, len(g.devs))
@@ -179,6 +179,13 @@ func (g *game) Update() error {
 	}
 	g.w.Update(in)
 	g.v.consume(g, g.skipping)
+	for i, d := range g.devs {
+		p, t := g.w.Players[i], &g.tips[i]
+		t.think(g.w, p, d)
+		if do := g.w.Offer(p); do != sim.DoNothing && in[i].Use {
+			t.busy++
+		}
+	}
 	for _, e := range g.w.Events {
 		switch {
 		case e.Kind == sim.EvHurt && e.N > 2:
@@ -262,10 +269,10 @@ func main() {
 	quality := flag.Int("quality", 0, "picture detail 2-4, 0 = lower it by itself if the game does not keep up")
 	flag.Parse()
 
-	g := &game{snd: newSynth(), sparePads: map[ebiten.GamepadID]*device{}, seed: *seed}
-	if j, err := os.ReadFile(bestPath()); err == nil {
-		_ = json.Unmarshal(j, &g.best) // a broken file just means no record yet
-	}
+	g := &game{snd: newSynth(), sparePads: map[ebiten.GamepadID]*device{}, seed: *seed, set: factory}
+	load("best.json", &g.best)
+	load("settings.json", &g.set)
+	g.snd.volumes(g.set)
 	g.v.init(*quality)
 	g.toLobby()
 	if *demo > 0 {

@@ -17,6 +17,7 @@ type keyset struct {
 	next, next2             []ebiten.Key
 	dash, rage, kneel       []ebiten.Key
 	ho, wipe, readyKeys     []ebiten.Key
+	reload                  []ebiten.Key
 }
 
 type ks = []ebiten.Key
@@ -25,18 +26,18 @@ var keysets = [3]keyset{
 	{name: "WASD", up: ks{ebiten.KeyW}, down: ks{ebiten.KeyS}, left: ks{ebiten.KeyA}, right: ks{ebiten.KeyD},
 		fire: ks{ebiten.KeySpace}, alt: ks{ebiten.KeyX}, use: ks{ebiten.KeyE}, grenade: ks{ebiten.KeyQ},
 		next: ks{ebiten.KeyDigit1}, next2: ks{ebiten.KeyDigit2}, dash: ks{ebiten.KeyShiftLeft}, rage: ks{ebiten.KeyF}, kneel: ks{ebiten.KeyC},
-		ho: ks{ebiten.KeyR}, wipe: ks{ebiten.KeyV}, readyKeys: ks{ebiten.KeyTab}},
+		ho: ks{ebiten.KeyZ}, wipe: ks{ebiten.KeyV}, reload: ks{ebiten.KeyR}, readyKeys: ks{ebiten.KeyTab}},
 	{name: "ARROWS", up: ks{ebiten.KeyArrowUp}, down: ks{ebiten.KeyArrowDown}, left: ks{ebiten.KeyArrowLeft}, right: ks{ebiten.KeyArrowRight},
 		fire: ks{ebiten.KeyControlRight, ebiten.KeyNumpad0}, alt: ks{ebiten.KeyHome, ebiten.KeyNumpad7},
 		use: ks{ebiten.KeyShiftRight, ebiten.KeyNumpad1}, grenade: ks{ebiten.KeyEnter, ebiten.KeyNumpad2},
 		next: ks{ebiten.KeyInsert, ebiten.KeyNumpad8}, next2: ks{ebiten.KeyNumpadDivide, ebiten.KeyPause}, dash: ks{ebiten.KeyEnd, ebiten.KeyNumpad4},
 		rage: ks{ebiten.KeyPageDown, ebiten.KeyNumpad5}, kneel: ks{ebiten.KeyPageUp, ebiten.KeyNumpad6},
-		ho: ks{ebiten.KeyBackspace, ebiten.KeyNumpad3}, wipe: ks{ebiten.KeyNumpad9},
+		ho: ks{ebiten.KeyBackspace, ebiten.KeyNumpad3}, wipe: ks{ebiten.KeyNumpad9}, reload: ks{ebiten.KeyNumpadAdd, ebiten.KeyBackslash},
 		readyKeys: ks{ebiten.KeyDelete, ebiten.KeyNumpadEnter}},
 	{name: "IJKL", up: ks{ebiten.KeyI}, down: ks{ebiten.KeyK}, left: ks{ebiten.KeyJ}, right: ks{ebiten.KeyL},
 		fire: ks{ebiten.KeyB}, alt: ks{ebiten.KeyY}, use: ks{ebiten.KeyH}, grenade: ks{ebiten.KeyG},
 		next: ks{ebiten.KeyO}, next2: ks{ebiten.KeyDigit8}, dash: ks{ebiten.KeyN}, rage: ks{ebiten.KeyM}, kneel: ks{ebiten.KeyU},
-		ho: ks{ebiten.KeyT}, wipe: ks{ebiten.KeyDigit7}, readyKeys: ks{ebiten.KeyDigit6}},
+		ho: ks{ebiten.KeyT}, wipe: ks{ebiten.KeyDigit7}, reload: ks{ebiten.KeyComma}, readyKeys: ks{ebiten.KeyDigit6}},
 }
 
 func down(k []ebiten.Key) bool {
@@ -97,6 +98,7 @@ func (d *device) read() (in sim.Input) {
 		in.Alt, in.Dash, in.Rage = down(k.alt), down(k.dash), down(k.rage)
 		in.Next, in.Next2 = down(k.next), down(k.next2)
 		in.Kneel, in.Ho, in.Wipe, in.Ready = down(k.kneel), down(k.ho), down(k.wipe), down(k.readyKeys)
+		in.Reload = down(k.reload)
 		in.Assist = 0.2
 		if d.keys == 0 {
 			lmb := ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)

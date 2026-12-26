@@ -29,20 +29,28 @@ Santa joins the choir and the game. Start begins the first day. New players can 
 |---|---|---|---|---|
 | Move, aim | Sticks | WASD, mouse | Arrows | IJKL |
 | Gun | R2 / RT | Space, left button | Right Ctrl, 0 | B |
-| Swap guns. Hold: take, trade or drop | R1 / RB | 1, wheel | Insert, 8 | O |
+| Other gun. Hold: take, trade or drop | R1 / RB | 1, wheel | Insert, 8 | O |
 | Tool | L2 / LT | X, right button. Bauble: Q | Home, 7. Bauble: Enter, 2 | Y. Bauble: G |
-| Swap tools. Hold: take, trade or drop | L1 / LB | 2 | Numpad /, Pause | 8 |
-| Reload an empty gun | Hold R2, aim stick up, then down | Hold fire, mouse or W then S | Hold fire, up then down | Hold B, I then K |
-| Pick up, place, dig | □ / X | E | Right Shift, 1 | H |
+| Other tool. Hold: take, trade or drop | L1 / LB | 2 | Numpad /, Pause | 8 |
+| Reload | Wiggle the aim stick | R, or shake the mouse | Backslash, Numpad + | Comma |
+| Dig, take, place, swap the weapon in hand | □ / X | E | Right Shift, 1 | H |
 | Dash, tackle | ✕ / A | Shift | End, 4 | N |
 | Rage, when the bar is full | ○ / B | F | Page Down, 5 | M |
 | Kneel (hold) | △ / Y | C | Page Up, 6 | U |
-| Ho ho ho | L3 | R | Backspace, 3 | T |
+| Ho ho ho | L3 | Z | Backspace, 3 | T |
 | Wipe your face | R3 | V | 9 | 7 |
 | Ready | Start | Tab | Delete, Enter | 6 |
 
-Without a second stick or a mouse you aim where you walk, and holding fire locks the aim. Esc, P or
-Select/Back pauses. F10 returns to the title screen. A pad unknown to the game is read as a PS3 one.
+The game shows what □ would do right now next to your Santa. Taking and placing are quick presses, a hole is
+filled in only by holding □ down. Pressing it on a weapon takes that, in exchange for the one in your hand if
+both slots are full.
+
+Without a second stick or a mouse you aim where you walk, and holding fire locks the aim; hammering the fire
+button reloads. Esc, P or Select/Back pauses. F10 returns to the title screen. A pad unknown to the game is read as a PS3 one.
+
+**Settings** (F1 or Select on the title screen, also in the pause): hints, music, effects, full screen. They are
+kept in `tappojoulu/settings.json` in the user's configuration directory. Hints use the names of the buttons on
+your own device and each is given twice at most.
 
 ### Setting up controllers on Linux
 
@@ -76,10 +84,11 @@ whose.
 
 | Move | Good for | Catch |
 |---|---|---|
-| Dash | Leaps over pits and spikes, puts out flames | You may land in the next one |
-| Tackle: dash into somebody | Sends monsters onto spikes and lit fuses flying | Friends fly as well |
-| Kneel | No spread, deeper penetration, no kick from the minigun | You cannot move |
-| Boost | Walk at a crate while a friend kneels beside you: you climb it and shoot over everything | Monsters climb after you in a couple of seconds, and crates break |
+| Dash | Leaps over pits and spikes, three cells for sure; puts out flames | You may land in the next one |
+| Dash with □ held, by day | Digs a trench in one go | You are at the other end of it |
+| Tackle: dash into somebody | Sends monsters onto spikes and lit fuses flying | Friends fly as well, at night |
+| Kneel | No spread, deeper penetration, no kick from the minigun | You creep at half speed |
+| Climb | Walk at a rock: quickly over a kneeling friend, slowly alone. You shoot over everything | A crowd climbs after you |
 | Rage | Five seconds of endless, wilder fire | Friends in the way |
 | Ho ho ho | Monsters nearby leave the tree and come for you | They come for you |
 | Wipe | Blood in your eyes spoils your aim | Takes half a second |
@@ -89,36 +98,40 @@ whose.
 Keep the big Christmas tree in the middle standing. The horde wants it more than it wants you, and
 comes along the routes marked by day. The game ends when the tree falls or every Santa is dead.
 
-**Day.** Dig pits and clear rocks. Then Santa's sleigh flies over and drops its load. When everyone
-is ready, the sleigh comes at once; when everyone is ready again, the night starts.
+**Day.** Santa parks his sleigh in the middle, and you fetch things from it one at a time. When everybody is
+ready, the next stage begins at once.
 
-| Load | Use |
-|---|---|
-| Crates, 4 | Walls. The horde goes round them, so you decide where it walks. A crate placed on the hurt tree repairs it |
-| Spikes, 3 | Only into a pit, so dig first |
-| Christmas lights | Only onto a spruce. Monsters passing within seven cells gather round it, fiddle with the bulbs for four seconds, and it blows up. Shoot it earlier if the party is big enough |
-| Big present | Walk into it and tear it open: a gun or a tool, sometimes two, sometimes a stowaway elf or lights that are already sizzling |
+| Stage | From the sleigh | Use |
+|---|---|---|
+| 1 Dig | A shovel each | Dig pits and trenches, clear rocks, fill holes with snow |
+| 2 Spikes | 3 per load | Only into a pit |
+| 3 Palisades | 4 per load | Walls. The horde goes round them, so you decide where it walks. One placed on the hurt tree repairs it |
+| 4 Lights | 1 per load | Onto a spruce, a rock or a palisade. Monsters passing within seven cells gather round it, fiddle with the bulbs for four seconds, and it blows up. Shoot it earlier if the party is big enough |
+| 5 Presents | Santa throws them and leaves | Walk into one and tear it open: a gun or a tool, sometimes two, sometimes a stowaway elf or lights that are already sizzling |
+
+The first two days are longer and the first two nights small, to leave time for planning. At nightfall weapons,
+loads and litter left on the ground vanish. The blood stays.
 
 - Spruces stay where they are and none grow back, so every blast spends one. Unlit ones are dark; a lit
   one can be seen across the map at night.
 - Bundles are carried in both hands. Fire drops one, except lights, which it throws.
-- By day, the dig button also takes a placed piece back and refills a pit.
+- By day, □ also takes a placed piece back.
 - Red dots show the horde's routes. A yellow cross marks a block it would rather break.
 
-**The kill corridor.** In the open the horde spreads out and walks round pits and spikes. Crates leave it
+**The kill corridor.** In the open the horde spreads out and walks round pits and spikes. Palisades leave it
 no choice:
 
-1. Close a square around the tree with crates and leave one gap.
-2. Line the way to the gap with crates, a few cells long. Now the horde comes in single file.
+1. Close a square around the tree with palisades and leave one gap.
+2. Line the way to the gap with palisades, a few cells long. Now the horde comes in single file.
 3. Dig pits between the walls and put spikes in them, the outermost first, so that you end up inside.
-   A dash leaps over four cells.
+   A dash leaps over three cells for sure; the fourth is a gamble.
 4. Shoot down the queue from inside: bullets go through several monsters. Stand on different sides of
    the mouth, so that all of you hit the same spot without hitting each other.
 5. A lit spruce near the mouth gathers those who are still waiting.
 
 - Leave the gap open. If there is no way round, they chew through the wall.
 - One hole is enough for the whole horde. Your own bullets, fire and explosions make most of them.
-- Do not let the queue jam: five or more monsters pressed against a crate climb over it on each
+- Do not let the queue jam: five or more monsters pressed against a rock climb over it on each
   other's backs.
 
 **Weapons.** You start with a pistol, a shovel and baubles. Each hand has room for two; hold the
@@ -131,7 +144,7 @@ shoulder button to trade with what lies on the ground.
 | Shotgun | Pits: shoves them in |
 | Flamethrower | Leaf blower. Burns your walls too |
 | Rockets | Anything, roughly in that direction |
-| Nail gun | Pins monsters in a pit or a corridor. Mends crates |
+| Nail gun | Pins monsters in a pit or a corridor. Mends palisades |
 | Freezer | Stops the queue; the frozen take triple damage. Turns water to ice, puts out fires and fuses |
 | Candy hook | Drags monsters over the spikes, friends out of trouble, and you to a wall |
 | Spark lights | A tight queue: jumps from monster to monster, and to Santas too close. Strongest in water |
@@ -141,15 +154,15 @@ shoulder button to trade with what lies on the ground.
 |---|---|
 | Shovel | Knocks back, digs by day |
 | Baubles | To throw. Two more every morning |
-| Chainsaw | The mouth of the corridor; every kill refuels it. Fells trees and crates, sets off lights |
+| Chainsaw | The mouth of the corridor; every kill refuels it. Fells trees and palisades, sets off lights |
 | Jackhammer | Opens pits at night too, right under their feet. Cracks ice and rock |
 | Leaf blower | Blows monsters onto spikes, sizzling lights back, and fire onwards |
 
 **Night.** No digging without a jackhammer, but you can still carry and place.
 
 - **Friendly fire is always on.** Explosions hurt everyone, the thrower included.
-- **Bullets destroy** crates, slowly (about 60 hits), and set off lit spruces. Four explosions break a
-  crate. Spikes lie below the line of fire: they wear out in use, and explosions wear them faster.
+- **Bullets destroy** palisades, slowly (about 60 hits), and set off lit spruces. Four explosions break a
+  palisade. Spikes lie below the line of fire: they wear out in use, and explosions wear them faster.
 - **Suits get bloody** from wounds and close kills. Wading through an ice hole washes them.
 
 **Things that go wrong**
@@ -158,15 +171,15 @@ shoulder button to trade with what lies on the ground.
 |---|---|
 | Spikes | Santas fall on them too: 34 hp and stuck for a moment |
 | Explosions, shotgun, boss | Throw everybody nearby, often into the pit you just dug |
-| Lights | A hit or a fire lights the fuse, also when they are in your hands. Throw them. Those left lying about at dusk light themselves |
-| Fire | Burns down trees and chars crates: a third of a crate goes each time. Burning monsters run faster and spread it. Water puts a Santa out |
+| Lights | A hit or a fire lights the fuse, also when they are in your hands. Throw them.  |
+| Fire | Burns down trees and chars palisades: a third of one goes each time. Burning monsters run faster and spread it. Water puts a Santa out |
 | Ice | You slide. Digging or blowing it up opens a hole |
 | Hell gates | Standing on one at night burns and throws you off |
 
-**It gets worse.** Elves and snowmen from night 2, trolls from night 3. From night 3 a dark sleigh
+**It gets worse.** Elves come from night 2, snowmen from night 3, trolls from night 4. From night 3 a dark sleigh
 bombs you with sizzling lights, and some of Santa's own deliveries arrive already burning. From night
 4 some nights have a blizzard that pushes everybody around, and every fourth night brings the Grand
-Krampus. A crate in the way of his charge leaves him seeing stars. Snow covers most of the blood each
+Krampus. A palisade in the way of his charge leaves him seeing stars. Snow covers most of the blood each
 morning.
 
 **Dead Santas** become ghosts that steer part of the horde, marked with their colour:
@@ -196,7 +209,8 @@ Needs Go 1.27, Python 3 and, for Linux, a C compiler and headers
 | `synth.go` | SID-like synthesizer, port of the C64 `music.s`, plus sound effects |
 | `draw.go`, `gfx.go`, `assets/shaders/` | Deferred renderer, 1920×1080: lights, shadows, bloom, gore decals |
 | `view.go` | Turns the simulation's events into blood, sparks and sounds |
-| `hud.go` | HUD, title, pause and game-over screens |
+| `hud.go`, `hints.go`, `settings.go` | HUD, title, pause, advice, settings |
+| `sim/day.go` | The sleigh and the stages of the day |
 | `tools/render/` | Models all sprites as distance fields and ray-marches them into `assets/*.png`. Run `go run ./tools/render assets` after changing a model (under 2 minutes) |
 | `assets/fonts/` | Bebas Neue and Creepster, SIL Open Font License |
 | `sim/rules.go` | The numbers of the core loop, before and after tuning |
@@ -271,7 +285,7 @@ bots, so the total has not changed.
 go test ./...
 ```
 
-They cover the rules (also that crates drive the horde onto spikes it would otherwise walk round), full bot games with 1–6 players (state is checked every fifth tick) and the
+They cover the rules (also that palisades drive the horde onto spikes it would otherwise walk round), full bot games with 1–6 players (state is checked every fifth tick) and the
 level of every song and effect. No display or sound card is needed. The bot games take about 15
 seconds; `go test ./sim -run Bots -v` prints how far the bots got.
 

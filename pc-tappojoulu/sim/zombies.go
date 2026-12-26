@@ -29,7 +29,7 @@ type Zombie struct {
 	fx, fy float64
 	t, tt  int // ticks left of the current step, and its length
 	gnaw   int // tick until which it is busy with a crate
-	climb  int // progress up a crate somebody stands on
+	climb  int // progress up a rock somebody stands on
 	Left   bool
 	Frame  int
 	Dir    float64 // where it is heading
@@ -66,7 +66,14 @@ func (w *World) enter(c int) int32 {
 	if w.careful && (w.Phase == Night || w.laden) && t >= Solid {
 		return 400
 	}
-	if t == Parcel {
+	if w.careful && w.Phase == Day { // do not tear down what is already built, rather leap over the spikes
+		if t == Wood || t == Parcel {
+			return 90
+		} else if t == Spike {
+			return 12
+		}
+	}
+	if t == Parcel && w.Under(c) == Tree { // on a wall they are as much in the way as the wall is
 		return int32(w.Rules.GiftCost)
 	}
 	if t == Wood {
@@ -262,13 +269,13 @@ func (p *Player) FlagField() *Field { return &p.field }
 func (w *World) pickType() int {
 	k, n := w.rng.IntN(64), w.NightNo
 	b := 0
-	if n >= 3 {
+	if n >= 4 {
 		b = min(14, n+2) + clamp(n-12, 0, 20)
 	}
 	switch {
 	case k < b:
 		return Troll
-	case n >= 2 && k < b+8:
+	case n >= 3 && k < b+8:
 		return Snowman
 	case n >= 2 && k < b+8+n*3:
 		return Elf
@@ -284,7 +291,7 @@ func (w *World) updateSpawning() {
 	if w.spawnT--; w.spawnT > 0 {
 		return
 	}
-	iv := float64(max(12, 44-4*w.NightNo)+w.rng.IntN(16)) * w.Rules.SpawnGap / w.crowd()
+	iv := float64(max(12, 44-4*w.NightNo)+w.rng.IntN(16)) * w.Rules.SpawnGap / w.crowd() / w.gentle()
 	if w.ToSpawn*3 <= w.wave {
 		iv *= 1 - w.Rules.Rush
 	}
@@ -714,7 +721,7 @@ func (w *World) setFlag(i, c int) {
 	w.ev(EvFlag, fx, fy, i, 1)
 }
 
-// heap lets a crowd climb over a crate: whoever is pressed against it steps on the others.
+// heap lets a crowd climb over a rock: whoever is pressed against it steps on the others.
 func (w *World) heap(z *Zombie, f *Field) bool {
 	n := 0
 	for dy := -W; dy <= W; dy += W {
@@ -730,7 +737,7 @@ func (w *World) heap(z *Zombie, f *Field) bool {
 	}
 	for _, o := range nb4 {
 		c, to := z.Cell+o, z.Cell+2*o
-		if to < 0 || to >= NC || w.Map[c] != Wood || w.Map[to] >= Solid || w.Occ[to] != nil || w.pbox[c] > 0 || w.pbox[to] > 0 || f[to] >= f[z.Cell] {
+		if to < 0 || to >= NC || w.Map[c] != Rock || w.Map[to] >= Solid || w.Occ[to] != nil || w.pbox[c] > 0 || w.pbox[to] > 0 || f[to] >= f[z.Cell] {
 			continue
 		}
 		if z.climb += 20; z.climb < climbTime {

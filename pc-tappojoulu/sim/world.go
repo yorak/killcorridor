@@ -73,12 +73,17 @@ type Bundle struct {
 	fly, by int
 }
 
+// Tossed tells whether b was thrown and does not hang from a parachute.
+func (b *Bundle) Tossed() bool { return b.fly > 0 }
+
 type Sleigh struct {
-	On    bool
-	Evil  bool
-	X, Y  float64
-	Dir   float64
-	drops []Bundle // sorted along the flight path
+	On     bool
+	Evil   bool // drops lit parcels at night
+	Parked bool // next to the Christmas tree
+	X, Y   float64
+	Dir    float64
+	drops  []Bundle
+	gone   bool // on its way out
 }
 
 type Grenade struct {
@@ -133,7 +138,7 @@ const (
 	EvRip     // paper flies
 	EvDry     // the magazine of N is empty
 	EvPump    // half a stroke of reloading: N -1 up, 1 down
-	EvClimb   // a monster goes over a crate
+	EvClimb   // a monster goes over a rock
 	EvLift    // look what I got: N
 	EvFrost
 	EvFreeze // N 1: somebody
@@ -151,7 +156,9 @@ const (
 	EvWipe
 	EvUnwrap // a parcel
 	EvDizzy  // the boss
-	EvHop    // onto a crate, off the shoulders of N
+	EvHop    // onto a rock, off the shoulders of N, -1: alone
+	EvStage  // the sleigh now offers the goods of stage N
+	EvFade   // something left lying about vanishes
 )
 
 // Event tells the front end about something worth drawing or hearing.
@@ -200,7 +207,8 @@ type World struct {
 	Pick            [NC]uint8
 	Occ             [NC]*Zombie
 	pbox            [NC]int
-	Fire            [NC]int // ticks of flame left
+	Fire            [NC]int   // ticks of flame left
+	base            [NC]uint8 // what was there before somebody built on it
 	Flow            Field
 	Lanes           [MaxLanes]Field // the ways to the tree
 	Ways            [][]int         // by day: where each of them leads from each gate
@@ -225,8 +233,9 @@ type World struct {
 
 	Phase     Phase
 	Tick      int
-	T         int // ticks left of the day
-	sleighAt  int // T at which the sleigh comes; -1 once it has come
+	T         int // ticks left of this stage of the day
+	Stage     Stage
+	Stock     int // pieces left in the sleigh
 	NightNo   int
 	Survived  int
 	Kills     int
@@ -271,8 +280,6 @@ func (w *World) aimAt(x, y float64) {
 
 func (w *World) say(s string, ticks int) { w.Msg, w.MsgT = s, ticks }
 
-const firstDig = 20 * TPS
-
 // New generates a world without players; call AddPlayer before the first Update.
 func New(seed uint64) *World { return NewWith(seed, Default) }
 
@@ -285,13 +292,11 @@ func NewWith(seed uint64, r Rules) *World {
 			w.Map[c], w.HP[c], w.Pick[c] = Yule, 1, 0
 		}
 	}
-	w.Phase = Day
-	w.sleighAt = int(r.Build * TPS)
-	w.T = firstDig + w.sleighAt
+	w.beginDay()
 	w.roughen()
 	w.setSpawners()
 	w.dirty = true
-	w.say("DAY: PROTECT THE CHRISTMAS TREE! DIG PITS ALONG THE MARKED WAY", 6*TPS)
+	w.say("PROTECT THE CHRISTMAS TREE! FETCH A SHOVEL FROM THE SLEIGH AND DIG PITS", 7*TPS)
 	return w
 }
 
@@ -375,7 +380,7 @@ func (w *World) setSpawners() {
 	if w.Phase == Night {
 		n = w.NightNo
 	}
-	w.NSpawners = min(4, 1+n/2)
+	w.NSpawners = min(4, (n+1)/2)
 	for _, s := range w.Spawners[:w.NSpawners] {
 		w.Map[s], w.HP[s], w.Pick[s] = Spawn, 0, 0
 	}
@@ -399,7 +404,7 @@ func (w *World) startNight() {
 	w.NightNo++
 	w.setSpawners()
 	w.Route, w.Ways = nil, nil
-	w.ToSpawn = int(math.Round((w.Rules.WaveBase + w.Rules.WaveGrow*float64(w.NightNo)) * w.crowd() * w.Mood))
+	w.ToSpawn = max(3, int(math.Round((w.Rules.WaveBase+w.Rules.WaveGrow*float64(w.NightNo))*w.crowd()*w.Mood*w.gentle())))
 	w.spawnT = 60
 	w.lastSpawn = 0
 	w.wave, w.lastStood = w.ToSpawn, false
@@ -410,15 +415,22 @@ func (w *World) startNight() {
 			p.Slots[Guns][i].fill()
 		}
 	}
-	if w.Rules.DuskFuse > 0 {
-		for _, b := range w.Bundles {
-			if b.Kind == KParcel && b.Fuse == 0 {
-				w.light(b, 60+w.rng.IntN(150))
-			}
-		}
-	}
+	w.tidy()
 	w.planNight()
 	w.ev(EvNight, 0, 0, 0, w.NightNo)
+}
+
+// gentle is the share of a full wave that comes in the first nights.
+func (w *World) gentle() float64 {
+	switch w.NightNo {
+	case 0, 1:
+		return w.Rules.Night1
+	case 2:
+		return w.Rules.Night2
+	case 3:
+		return (1 + w.Rules.Night2) / 2
+	}
+	return 1
 }
 
 // judge compares the state of the team at dawn with a night that was just hard enough, half the
@@ -434,16 +446,18 @@ func (w *World) judge() {
 	if w.TreeMax > 0 {
 		left = min(left, float64(w.TreeHP)/float64(w.TreeMax))
 	}
-	w.Mood = clampf(w.Mood*(1+w.Rules.Director*2*(left-0.5)), 0.25, 4)
+	k := 1 + w.Rules.Director*2*(left-0.5)
+	if w.NightNo < 3 { // those were meant to be easy
+		k = min(1, k)
+	}
+	w.Mood = clampf(w.Mood*k, 0.25, 4)
 }
 
 func (w *World) startDay() {
-	w.Phase = Day
+	w.beginDay()
 	w.Survived++
 	w.roughen()
 	w.WindX, w.WindY = 0, 0
-	w.sleighAt = int(w.Rules.Build * TPS)
-	w.T = int(w.Rules.Dig*TPS) + w.sleighAt
 	w.setSpawners()
 	w.judge()
 	w.mendTree(w.Rules.TreeMend * float64(w.TreeMax))
@@ -460,84 +474,11 @@ func (w *World) startDay() {
 		}
 	}
 	if back {
-		w.say("MORNING! THE FALLEN RETURN. DIG!", 3*TPS)
+		w.say("MORNING! THE FALLEN RETURN - WITHOUT THEIR SHOVELS", 3*TPS)
 	} else {
-		w.say("MORNING! WOUNDS HEAL, +2 BAUBLES. DIG!", 3*TPS)
+		w.say("MORNING! WOUNDS HEAL, +2 BAUBLES. HERE COMES THE SLEIGH", 3*TPS)
 	}
 	w.ev(EvDawn, 0, 0, 0, 0)
-}
-
-// SleighTicks is the time left before the sleigh arrives, or -1 if it has been here today.
-func (w *World) SleighTicks() int {
-	if w.Phase != Day || w.sleighAt < 0 {
-		return -1
-	}
-	return w.T - w.sleighAt
-}
-
-func (w *World) launchSleigh() {
-	w.sleighAt = -1
-	n := len(w.Players)
-	s := Sleigh{On: true, Dir: 1, X: -90, Y: 40 + w.rng.Float64()*70}
-	if w.rng.IntN(2) == 0 {
-		s.Dir, s.X = -1, W*Cell+90
-	}
-	used := map[int]bool{}
-	add := func(kind uint8, count, bundles int) {
-		for range bundles {
-			for range 200 {
-				c := C(10+w.rng.IntN(W-20), clamp(int(s.Y)/Cell+2+w.rng.IntN(10), 2, H-3))
-				if w.Map[c] != Snow && w.Map[c] != Rubble || used[c] || w.bundleAt(c) != nil {
-					continue
-				}
-				used[c] = true
-				x, y := XY(c)
-				b := Bundle{Kind: kind, N: count, X: x, Y: y, Z: y - s.Y, by: -1}
-				if kind == KParcel && w.NightNo >= 3 && w.rng.IntN(6) == 0 {
-					b.Fuse = int(b.Z/0.6) + 90 // the elves are getting careless
-				}
-				s.drops = append(s.drops, b)
-				break
-			}
-		}
-	}
-	add(KWood, 4, int(w.Rules.Crates)+n)
-	add(KSpike, 3, int(w.Rules.Spikes)+(n+1)/2)
-	add(KParcel, 1, int(w.Rules.Parcels)+n/2+min(4, w.NightNo/2))
-	add(KPresent, 1, 1+n/2+int(w.Rules.Presents*float64(n+1)/2))
-	w.Sleigh = s
-	w.say("THE SLEIGH! OPEN PRESENTS, LIGHT UP SPRUCES, BUILD A KILL CORRIDOR", 4*TPS)
-	w.ev(EvSleigh, s.X, s.Y, 0, 0)
-}
-
-func (w *World) updateSleigh() {
-	s := &w.Sleigh
-	if s.On {
-		s.X += 2.2 * s.Dir
-		keep := s.drops[:0]
-		for _, d := range s.drops {
-			if (s.X-d.X)*s.Dir >= 0 {
-				b := d
-				w.Bundles = append(w.Bundles, &b)
-				w.ev(EvDrop, d.X, s.Y, 0, 0)
-			} else {
-				keep = append(keep, d)
-			}
-		}
-		s.drops = keep
-		if s.X < -100 || s.X > W*Cell+100 {
-			s.On = false
-		}
-	}
-	for _, b := range append([]*Bundle(nil), w.Bundles...) {
-		if b.Z > 0 && b.fly == 0 {
-			b.Z = max(0, b.Z-0.6)
-			if b.Z == 0 {
-				w.settle(b)
-				w.ev(EvLand, b.X, b.Y, 0, 0)
-			}
-		}
-	}
 }
 
 // settle moves a bundle whose cell got blocked while it was falling to the closest open cell.
@@ -799,23 +740,7 @@ func (w *World) Update(in []Input) {
 
 	switch w.Phase {
 	case Day:
-		w.T--
-		if w.allReady() {
-			for _, p := range w.Players {
-				p.Ready = false
-			}
-			if w.sleighAt >= 0 {
-				w.T = w.sleighAt
-			} else {
-				w.T = 0
-			}
-		}
-		if w.sleighAt >= 0 && w.T <= w.sleighAt {
-			w.launchSleigh()
-		}
-		if w.T <= 0 {
-			w.startNight()
-		}
+		w.updateDay()
 	case Night:
 		w.updateSpawning()
 		w.updateNight()

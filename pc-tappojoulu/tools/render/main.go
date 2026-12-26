@@ -157,11 +157,15 @@ func main() {
 		add("rock", i, func() *model { return rock(i) }, view{size: 52})
 	}
 	for i := range 3 {
-		add("crate", i, func() *model { return crate(i, false) }, view{size: 48})
-		add("cratebad", i, func() *model { return crate(i, true) }, view{size: 48})
 		add("gift", i, func() *model { return gift(i, false) }, view{size: 64, heading: 0.12 * float64(i-1)})
 		add("torn", i, func() *model { return gift(i, true) }, view{size: 64, heading: 0.12 * float64(i-1)})
 	}
+	for i := range 4 {
+		add("pale", i, func() *model { return palisade(i, false) }, view{size: 52})
+		add("palebad", i, func() *model { return palisade(i, true) }, view{size: 52})
+		add("garland", i, func() *model { return garland(i) }, view{size: 52, heading: float64(i)})
+	}
+	add("logs", 0, logs, view{size: 52, heading: -0.35})
 	add("yule", 0, func() *model { return spruce(1, true) }, view{heading: 1, size: 100})
 	add("stakes", 0, spikeBundle, view{size: 44, heading: -0.35})
 	for i := range 5 {
