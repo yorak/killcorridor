@@ -1,8 +1,8 @@
 # Killcorridor / Killer xmas
 
 <p align="center">
-  <a href="web-tappokaytava/"><img src="boxart/killcorridor.jpeg" width="48%" alt="Kill Corridor box art: a commando with a minigun between palisades, zombies behind him"></a>
-  <a href="pc-tappojoulu/"><img src="boxart/tappojoulu.jpeg" width="48%" alt="Tappojoulu box art: five armed Santas defend a Christmas tree against Krampus and his horde"></a>
+  <a href="web-tappokaytava/"><img src="boxart/killcorridor-stickers.jpg" width="48%" alt="Kill Corridor box art: a commando with a minigun between palisades, zombies behind him"></a>
+  <a href="pc-tappojoulu/"><img src="boxart/tappojoulu-stickers.jpg" width="48%" alt="Tappojoulu box art: five armed Santas defend a Christmas tree against Krampus and his horde"></a>
 </p>
 
 Games whipped up with Claude: a mashup of tower defense, 2D Minecraft and run-and-gun.
