@@ -18,10 +18,64 @@ Christmas melodies.
 
 ## Run
 
-- **VICE:** open `release/tappojoulu.d64` in `x64sc`.
+- **VICE:** open `release/tappojoulu.d64` in `x64sc`. See [Linux setup](#linux-setup).
 - **Real C64:** `LOAD"*",8` then `RUN`. It has not been tested on real hardware.
 - **Joysticks:** port 2 is the green elf, port 1 the blue one. Fire starts the game. The other
   player can join at any time by pressing fire. The game never reads the keyboard.
+
+### Linux setup
+
+Tested on Ubuntu 24.04 with VICE 3.7.1.
+
+1. Install VICE. It is in `multiverse` on Ubuntu and `contrib` on Debian.
+
+   ```sh
+   sudo apt install vice
+   ```
+
+2. The package has no C64 ROMs. Copy them from VICE's own source archive:
+
+   ```sh
+   wget https://downloads.sourceforge.net/project/vice-emu/releases/vice-3.7.1.tar.gz
+   sudo tar xzf vice-3.7.1.tar.gz -C /usr/share/vice --strip-components=2 --no-same-owner \
+     --wildcards 'vice-3.7.1/data/C64/*.bin' 'vice-3.7.1/data/DRIVES/*.bin'
+   ```
+
+3. Start the game from this folder. With two gamepads:
+
+   ```sh
+   x64sc -joydev2 4 -joydev1 5 release/tappojoulu.d64
+   ```
+
+**No gamepads?** Two can play on one keyboard. Save this as `~/.config/vice/vicerc` (it replaces any
+VICE settings you already have there) and run `x64sc release/tappojoulu.d64`:
+
+```ini
+[Version]
+ConfigVersion=3.7.1
+
+[C64SC]
+KeySetEnable=1
+KeySet1North=119
+KeySet1South=115
+KeySet1West=97
+KeySet1East=100
+KeySet1Fire=32
+KeySet2North=65362
+KeySet2South=65364
+KeySet2West=65361
+KeySet2East=65363
+KeySet2Fire=65508
+JoyDevice1=3
+JoyDevice2=2
+```
+
+| Elf | Move | Fire |
+|---|---|---|
+| Green (port 2) | W A S D | Space |
+| Blue (port 1) | Arrow keys | Right Ctrl |
+
+Set `ConfigVersion` to your VICE version if it differs. You can change the keys in VICE's joystick settings.
 
 ## How to play
 
