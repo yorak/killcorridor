@@ -181,7 +181,7 @@ def tools(port):
 
 
 def coop(port):
-    """Kaatunut herää aamulla; kun molemmat kaatuvat, lahja aloittaa uuden pelin."""
+    """Kaatunut herää aamulla; kun molemmat kaatuvat, tuli aloittaa uuden pelin."""
     v = boot(port, (16, 16)); v.wait_frames(5)
     v.sync(); v.poke('day_t', 2, 0); v.wait_frames(20)
     check('yö', v.peek('phase')[0] == 2)
@@ -194,22 +194,54 @@ def coop(port):
     v.poke('kills', 123, 0)
     v.setpl(0, 'php', 0); v.setpl(1, 'php', 0); v.wait_frames(5)
     check('molemmat kaatuivat', v.peek('phase')[0] == 3)
-    v.wait_frames(260)
-    check('reki tuo lahjan', v.peek('phase')[0] == 4 and v.peek('sl_st')[0] == 2 and v.peek('sl_item')[0] == 5 and v.pl(0, 'on') == 1)
-    v.shot(SC + 'p_lahja.png')
-    v.joy(R, 0); v.wait_frames(60); v.joy(0, 0); v.wait_frames(5)
-    check('lahja aloittaa uuden pelin', v.peek('phase')[0] == 1 and v.peekw('kills') == 0 and v.peek('night')[0] == 0 and v.pl(1, 'on') == 1)
+    v.wait_frames(170)
+    check('odottaa uutta peliä', v.peek('phase')[0] == 4)
+    v.setpl(0, 'gun', 2)
+    v.joy(F, 0); v.wait_frames(1); v.go(); time.sleep(1.5); v.joy(0, 0); v.wait_frames(3)
+    check('tuli aloittaa uuden pelin molemmille', v.peek('phase')[0] == 1 and v.peekw('kills') == 0 and v.peek('night')[0] == 0 and (v.pl(0, 'on'), v.pl(1, 'on')) == (1, 1))
+    check('uusi peli alkaa vakiopyssyllä', v.pl(0, 'gun') == 0)
     check('ennätys', v.peekw('hiscore') == 123)
     fl = v.peek(FL, 920); n = sum(1 for f in fl if f & 64)
     check('ei haamuruutuja', n <= 8, n)
-    # lahjaa ei haeta: takaisin otsikkoon
+    # kukaan ei paina: takaisin otsikkoon
     v.setpl(0, 'php', 0); v.setpl(1, 'php', 0); v.wait_frames(180)
     v.poke('day_t', 3, 0); v.go(); time.sleep(0.5)
-    check('hakematon lahja: otsikko', v.peek('music_song')[0] == 0, v.peek('music_song'))
+    check('ei painallusta: otsikko', v.peek('music_song')[0] == 0, v.peek('music_song'))
     v.quit()
 
 
-T = dict(ports=ports, cargo=cargo, tools=tools, coop=coop)
+def guns(port):
+    """Lahja avautuu kävelemällä, pyssy tupsahtaa viereen, vain sen päälle kävely vaihtaa pyssyn."""
+    v = boot(port, (16, 16)); v.wait_frames(110)
+    fl = v.peek(FL, 920)
+    check('reki jättää lahjan kullekin', sum(1 for f in fl if f & 2) == 2, [i for i, f in enumerate(fl) if f & 2])
+    for x in range(3):
+        clear(v); v.poke(FL + 40, *([0] * 840))
+        v.setpl(1, 'px', 300 & 255, 1); c = stand(v, R, 8, 11)
+        v.poke(FL + c + 2, 2); v.poke('dbg_cmd', 1)
+        v.joy(R); v.wait_frames(45); v.joy(0); v.wait_frames(2)
+        fl = v.peek(FL, 920); g = [i for i, f in enumerate(fl) if f & 128]
+        check('lahja aukesi, pyssy vieressä, kävely jatkui ohi', not fl[c + 2] & 2 and len(g) == 1 and g[0] in (c + 42, c - 38) and v.pl(0, 'gun') == 0, (c, g))
+        t = v.peek(HP + g[0])[0]
+        give(v, 0, 1, 9)
+        v.setpl(0, 'px', (g[0] % 40 - 2) * 8 + 4, 0, g[0] // 40 * 8 + 4); v.wait_frames(3)
+        v.joy(R); v.wait_frames(4); v.joy(F); v.wait_frames(4); v.joy(0); v.wait_frames(12)
+        check('lapio ei tuhoa pyssyä', v.peek(MAP + g[0])[0] == 0 and v.peek(FL + g[0])[0] & 128)
+        give(v, 0, 0, 0); v.joy(R); v.wait_frames(20); v.joy(0); v.wait_frames(2)
+        check('pyssyn päälle: vaihtuu', v.pl(0, 'gun') == t and not v.peek(FL + g[0])[0] & 128, t)
+        v.setpl(0, 'gun', 0)
+    # jokainen pyssy tappaa; singon räjähdys ei satuta ampujaa
+    for g in range(4):
+        clear(v); c = stand(v, R, 10, 11); v.setpl(0, 'gun', g); v.setpl(0, 'heat', 0, 0, 0); v.setpl(0, 'php', 100)
+        v.sync(); z = c + 4; k = v.peekw('kills')
+        v.poke('zt', 0); v.poke('zh', 1); v.poke('ztm', 250); v.poke('zc', z & 255, z >> 8)
+        v.poke('zx', z % 40); v.poke('zy', z // 40); v.poke('zlist', 0); v.poke('nz', 1); v.poke(OCC + z, 1)
+        v.joy(F); v.wait_frames(5); v.joy(0); v.wait_frames(5)
+        check('pyssy %d tappaa' % g, v.peekw('kills') == k + 1 and v.pl(0, 'php') == 100, (v.peekw('kills'), v.pl(0, 'heat')))
+    v.quit()
+
+
+T = dict(ports=ports, cargo=cargo, tools=tools, coop=coop, guns=guns)
 if __name__ == '__main__':
     if len(sys.argv) > 2 and sys.argv[1] == '-one':
         T[sys.argv[2]](6700 + list(T).index(sys.argv[2]))

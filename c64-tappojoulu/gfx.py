@@ -67,6 +67,11 @@ chars[87] = mc(["c.cd", "cccd", "dd.d", "dc.c", "dccc", "d.dd", "cc.d", "cccd"])
 chars[88] = mc(["crcd", "cccd", "drdd", "dccr", "drcc", "dddd", "ccrd", "crcd"])  # kuutio veri
 chars[89] = mc([".cc.", "dcrd", ".dd.", "cddr", ".dcd", "rddc", "ddcd", ".dd."])  # valokuusi A
 chars[90] = mc([".rr.", "drcd", ".dd.", "rddc", ".drd", "cddr", "ddrd", ".dd."])  # valokuusi B
+chars[91] = mc(["r..r", ".rr.", "ccrc", "ccrc", "rrrr", "ccrc", "ccrc", "ccrc"])  # lahja
+# pyssyt maassa (hires)
+chars[92] = hr(["........", "########", "########", ".##..###", "......##", "......##", "........", "........"])  # haulikko
+chars[93] = hr(["........", "..#.....", "########", "..######", "..##.##.", ".##..##.", ".##.....", "........"])  # sarjatuli
+chars[136] = hr(["........", "#######.", "########", "########", "#######.", "..#..#..", "..#..#..", "........"])  # singko
 chars[94] = mc(["....", ".d..", "dcd.", "....", "..dd", ".dc.", "....", "d..."])  # raunio (lattia)
 chars[95] = mc(["..r.", ".dr.", "dcd.", "rr..", "..dd", "rdc.", "..r.", "d..."])  # raunio+veri
 
@@ -182,17 +187,16 @@ ICONS = [
     ["#........#", ".#..#..#..", ".#..#..#..", ".##.##.##.", ".##.##.##.", ".##.##.##.", "##########", "##########", "..........", "#........#"],  # 146 piikit
     ["##########", "#........#", "#.######.#", "#.#....#.#", "#.#.##.#.#", "#.#.##.#.#", "#.#....#.#", "#.######.#", "#........#", "##########"],  # 147 kuutiot
     ["#........#", ".#......#.", "..######..", ".##....##.", ".##.##.##.", ".##.##.##.", "....##....", "....##....", "....##....", "#........#"],  # 148 valot
-    [".###..###.", "..######..", "##########", "##########", "####..####", ".###..###.", "..........", ".###..###.", ".###..###.", ".###..###."],  # 149 lahja
 ]
 for ic in ICONS:
     sprites.append(spr(ic, hires=True))
 REIN = ["s..s........", "ss.s.s......", ".sss.s......", "..sss.......", ".ssss.......", "rsbss.......", ".sssss......",
         "...sssssss..", "...rsssssss.", "...rssssssss", "...ssssssss.", "...ssssssss."]
 sprites += [spr(REIN + ["...s.s..s.s.", "...s.s..s.s.", "...s.s..s.s."]),
-            spr(REIN + ["..ss.s..ss..", ".s....s...s.", "s......s...s"])]                                  # 150-151 poro
+            spr(REIN + ["..ss.s..ss..", ".s....s...s.", "s......s...s"])]                                  # 149-150 poro
 sprites.append(spr(["...rr.......", "..rrrr......", "s.ssss......", "...bbb......", "..sssb......", "..ssss..ss..",
                     "..rssrr.ssss", ".brrrrr.ssss", "bbrrrrr.ssss", "rssssssssssr", "rrrrrrrrrrrr", "rrrrrrrrrrrr",
-                    ".rrrrrrrrrr.", "..rrrrrrrr..", "..s......s..", "s.s......s..", ".ssssssssss."]))                  # 152 reki ja pukki
+                    ".rrrrrrrrrr.", "..rrrrrrrr..", "..s......s..", "s.s......s..", ".ssssssssss."]))                  # 151 reki ja pukki
 
 with open(sys.argv[1] if len(sys.argv) > 1 else 'gfx.s', 'w') as f:
     f.write('; generoitu gfx.py:llä\n.export _gfx_chars, _gfx_sprites, _gfx_nsprites, _snowbase, _snowbuf\n.segment "RODATA"\n')

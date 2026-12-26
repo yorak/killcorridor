@@ -2,14 +2,15 @@
 import sys
 from vh import *
 np = int(sys.argv[1]) if len(sys.argv) > 1 else 2
-v = Vice(SC + 'tk.prg', port=6524 + np)
+gun = int(sys.argv[2]) if len(sys.argv) > 2 else 0
+v = Vice(SC + 'tk.prg', port=6524 + np * 4 + gun)
 v.go(); time.sleep(2.5)
 v.start((16, 16 if np == 2 else 0), seed=77)
 v.poke('night', 7); v.poke('day_t', 2, 0); v.wait_frames(10)
 v.poke('spawn_int', 3)
 for i in range(14):
     for p in range(np):
-        v.setpl(p, 'php', 100)
+        v.setpl(p, 'php', 100); v.setpl(p, 'gun', gun)
     d = 8 if i & 2 else 4
     v.joy(F | d, (F | d ^ 12) if np == 2 else 0)
     f0 = v.frames(); c0 = cycles(v); o0 = v.peekw('dbg_over')

@@ -163,7 +163,7 @@ class Vice:
 U, D, L, R, F = 1, 2, 4, 8, 16
 # Player-rakenteen kentät (main.c)
 PL = dict(px=0, py=2, pc=4, pbox=6, opx=14, opy=16, pdir=18, panim=19, pinv=20, php=21, heat=22, overheat=23,
-          fire_cd=24, act_cd=25, item=26, cnt=27, ctick=28, placing=29, joy=30, ojoy=31, on=32)
+          fire_cd=24, act_cd=25, item=26, cnt=27, ctick=28, placing=29, joy=30, ojoy=31, on=32, gun=33)
 SC = os.path.dirname(HERE) + '/'  # pelin hakemisto: käännökset ja testien tulosteet
 MAP, HP, FL, OCC = 0x9800, 0x9C00, 0xA000, 0xA400
 

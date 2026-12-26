@@ -178,10 +178,31 @@ static u16 bplan(void) { /* 0 = ei kohdetta */
     }
     return 0;
 }
+u8 bot_keep; /* 1 = älä hae lahjoja */
+/* lahja, tai pyssy jos kädessä on vielä vakiopyssy; haku harvoin, muuten vanha kohde */
+static u16 bgift[2];
+static u8 bfetch(void) {
+    static u16 c;
+    static u8 f;
+    c = bgift[pi];
+    f = pl.gun ? FL_GIFT : FL_GIFT | FL_GUN;
+    if (bot_keep || (!c && ((frame >> 1) & 31))) return 0;
+    if (!c || !(fl[c] & f)) {
+        bgift[pi] = 0;
+        for (c = 7 * 40; c < 16 * 40; ++c) if ((fl[c] & f) && c != bskip[pi]) break;
+        if (c == 16 * 40) return 0;
+        bgift[pi] = c;
+    }
+    if (bnav(c) != 2) return 1;
+    bskip[pi] = c;
+    bgift[pi] = 0;
+    return 0;
+}
 static void bot_day(void) {
     if (pl.item && blast[pi] != pl.item) { ++bot_got[pi][pl.item]; bwait[pi] = 0; }
     blast[pi] = pl.item;
     if (pl.item && bwork()) return;
+    if (bfetch()) return;
     bnav(PSTART - 1 + pi);
 }
 static void bot_night(void) {
@@ -200,7 +221,7 @@ static void bot_night(void) {
         ay = dy < 0 ? -dy : dy;
         d = ax > ay ? ax : ay;
         if (d < nd) { nd = d; nx = (dx < 0 ? 0 : dx > 0 ? 2 : 1); ny = (dy < 0 ? 0 : dy > 0 ? 6 : 3); }
-        if ((dx && dy && ax != ay) || d >= bd || d > 13) continue;
+        if ((dx && dy && ax != ay) || d >= bd || d >= GRANGE[pl.gun]) continue;
         dd = DIR3[(dy < 0 ? 0 : dy > 0 ? 6 : 3) + (dx < 0 ? 0 : dx > 0 ? 2 : 1)];
         if (dd == 255) continue;
         c = pl.pc;
@@ -235,6 +256,5 @@ static void bot(void) {
     if (bot_lvl == 2 || pl.on != ALIVE) return;
     if (phase == 1) { if (!bot_lvl) bot_day(); else bnav(PSTART - 1 + pi); }
     else if (phase == 2) bot_night();
-    else if (phase == 4) { if (sl_st == SL_PARK) bnav(PSTART); }
 }
 #pragma codesize(pop)
