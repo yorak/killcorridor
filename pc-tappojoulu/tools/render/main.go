@@ -109,14 +109,16 @@ func main() {
 	}
 	d16, d8 := dirs(16), dirs(8)
 	for d := range 16 {
-		for f := range 6 {
+		for b := range builds {
 			for c, n := range []string{"santa", "carry"} {
-				add(n, d*7+f, func() *model { return santa(float64(f)/6, true, c == 1) }, view{heading: d16(d), size: 56})
+				n = fmt.Sprint(n, b)
+				for f := range 6 {
+					add(n, d*7+f, func() *model { return santa(b, float64(f)/6, true, c == 1) }, view{heading: d16(d), size: 68})
+				}
+				add(n, d*7+6, func() *model { return santa(b, 0, false, c == 1) }, view{heading: d16(d), size: 68})
 			}
 		}
-		add("santa", d*7+6, func() *model { return santa(0, false, false) }, view{heading: d16(d), size: 56})
-		add("carry", d*7+6, func() *model { return santa(0, false, true) }, view{heading: d16(d), size: 56})
-		for k := range 5 {
+		for k := range 15 {
 			add(fmt.Sprintf("gun%d", k), d, func() *model { return weapon(k) }, view{heading: d16(d), size: 48, lift: 7})
 		}
 	}
@@ -143,10 +145,11 @@ func main() {
 		add("dead0", d, func() *model { return krampus(0.15, 0.2, false) }, view{heading: d8(d), lie: 1.5, lift: 2.6, size: 72})
 		add("dead1", d, func() *model { return elf(0.15, 0.2) }, view{heading: d8(d), lie: 1.5, lift: 1.9, size: 72})
 		add("dead2", d, func() *model { return troll(0.15, 0.2) }, view{heading: d8(d), lie: 1.5, lift: 3.6, size: 88})
-		add("deadS", d, func() *model { return santa(0.15, true, true) }, view{heading: d8(d), lie: 1.5, lift: 3, size: 72})
+		add("deadS", d, func() *model { return santa(0, 0.15, true, true) }, view{heading: d8(d), lie: 1.5, lift: 3, size: 72})
 	}
 	for i := range 4 {
-		add("tree", i, func() *model { return spruce(i, true) }, view{heading: float64(i), size: 100})
+		add("tree", i, func() *model { return spruce(i, false) }, view{heading: float64(i), size: 100})
+		add("lit", i, func() *model { return litSpruce(i) }, view{heading: float64(i), size: 100})
 		add("pine", i, func() *model { return spruce(i+7, false) }, view{heading: float64(i), size: 100, scale: 1.1})
 		add("spikes", i, func() *model { return spikes(i) }, view{size: 40})
 	}
@@ -156,11 +159,17 @@ func main() {
 	for i := range 3 {
 		add("crate", i, func() *model { return crate(i, false) }, view{size: 48})
 		add("cratebad", i, func() *model { return crate(i, true) }, view{size: 48})
-		add("parcel", i, func() *model { return parcel(i) }, view{size: 44, heading: 0.12 * float64(i-1)})
+		add("gift", i, func() *model { return gift(i, false) }, view{size: 64, heading: 0.12 * float64(i-1)})
+		add("torn", i, func() *model { return gift(i, true) }, view{size: 64, heading: 0.12 * float64(i-1)})
 	}
+	add("yule", 0, func() *model { return spruce(1, true) }, view{heading: 1, size: 100})
 	add("stakes", 0, spikeBundle, view{size: 44, heading: -0.35})
-	for k := 1; k < 4; k++ {
-		add("pickup", k-1, func() *model { return weapon(k) }, view{heading: -0.5, size: 52, lift: 2.5, scale: 1.15})
+	for i := range 5 {
+		add("paper", i, func() *model { return paper(i) }, view{size: 32, heading: float64(i)})
+	}
+	add("lights", 0, lights, view{size: 44})
+	for k := range 15 {
+		add("pickup", k, func() *model { return weapon(k) }, view{heading: -0.5, size: 52, lift: 2.5, scale: 1.15})
 	}
 	add("firework", 0, firework, view{size: 44})
 	add("bauble", 0, bauble, view{size: 40})

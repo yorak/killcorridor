@@ -5,19 +5,6 @@ import "math"
 // Everything in this file exists to make plans go wrong: fire, ice, knockback, lit parcels,
 // special weapons, blizzards, bombing runs and the boss.
 
-// Special weapons; WGun is the overheating rifle everyone always has.
-const (
-	WGun = iota
-	WShotgun
-	WFlamer
-	WRocket
-)
-
-var weaponAmmo = [4]int{WShotgun: 20, WFlamer: 260, WRocket: 5}
-
-// WeaponNames as shown to players.
-var WeaponNames = [4]string{"KIVÄÄRI", "HAULIKKO", "LIEKINHEITIN", "RAKETIT"}
-
 // Rocket is a New Year's firework: it does not fly quite straight.
 type Rocket struct {
 	X, Y, Dir float64
@@ -128,7 +115,7 @@ func (w *World) lightCarried(p *Player) {
 	if p.Carry == int(KParcel)+1 && p.CarryFuse == 0 {
 		p.CarryFuse = fuseCarry
 		w.ev(EvLit, p.X, p.Y, p.Idx, 1)
-		w.say("PUKILLA "+Names[p.Idx]+" SYTTYI PAKETTI KÄSIIN - HEITÄ SE!", 90)
+		w.say(""+Names[p.Idx]+" HOLDS SIZZLING LIGHTS - THROW THEM!", 90)
 	}
 }
 
@@ -184,6 +171,7 @@ func (w *World) shove(z *Zombie, dx, dy float64, n int) {
 	if z.Dead || z.Type == Boss {
 		return
 	}
+	z.pin = 0 // that tears the nail out
 	if z.Type == Troll {
 		n--
 	}
@@ -243,7 +231,7 @@ func (w *World) hazards(p *Player, c, was int) {
 		p.VX, p.VY = 0, 0
 		p.stuck = 28
 		p.stain(0.4)
-		w.killMsg = "PUKKI " + Names[p.Idx] + " TIPAHTI PIIKKEIHIN!"
+		w.killMsg = "" + Names[p.Idx] + " FELL ON THE SPIKES!"
 		w.hurtPlayer(p, 34, p.pushedBy, -1)
 		w.killMsg = ""
 		if p.Dead {
@@ -263,7 +251,7 @@ func (w *World) hazards(p *Player, c, was int) {
 	if p.Burn > 0 {
 		p.Burn--
 		if p.Burn%15 == 0 {
-			w.killMsg = "PUKKI " + Names[p.Idx] + " PALOI KARRELLE!"
+			w.killMsg = "" + Names[p.Idx] + " IS WELL DONE!"
 			w.hurtPlayer(p, int(w.Rules.BurnHurt), p.pushedBy, -1)
 			w.killMsg = ""
 		}
@@ -273,42 +261,6 @@ func (w *World) hazards(p *Player, c, was int) {
 			p.Carry, p.CarryN = 0, 0
 			w.booms = append(w.booms, boom{c, 2, 1, p.Idx})
 		}
-	}
-}
-
-func (w *World) pickWeapon(p *Player, k int) {
-	p.Ammo[k] += weaponAmmo[k]
-	p.Weapon = k
-	w.ev(EvWeapon, p.X, p.Y, p.Idx, k)
-}
-
-// special fires the held special weapon.
-func (w *World) special(p *Player) {
-	s, c := math.Sincos(p.Aim)
-	switch p.Weapon {
-	case WShotgun:
-		p.fireCD, p.ShotT = 32, 6
-		choke := 0.075
-		if p.Kneel {
-			choke = 0.035
-		}
-		for i := range 8 {
-			a := p.Aim + (float64(i)-3.5)*choke + (w.rng.Float64()-0.5)*0.05
-			w.ray(p, a, 95, 1, 1, 5, 2)
-		}
-		p.push(-c*1.5, -s*1.5)
-	case WFlamer:
-		p.fireCD, p.ShotT = 1, 3
-		w.flame(p)
-	case WRocket:
-		p.fireCD, p.ShotT = 40, 6
-		w.Rockets = append(w.Rockets, &Rocket{X: p.X + c*6, Y: p.Y + s*6, Dir: p.Aim, Life: 90, By: p.Idx})
-		p.push(-c*2.2, -s*2.2)
-		w.ev(EvRocket, p.X, p.Y, p.Idx, 0)
-	}
-	if p.Ammo[p.Weapon]--; p.Ammo[p.Weapon] <= 0 {
-		p.Weapon = WGun
-		p.fireLock = true
 	}
 }
 
@@ -385,22 +337,22 @@ func (w *World) planNight() {
 	n := w.NightNo
 	w.raids, w.raidT = 0, 0
 	w.WindX, w.WindY = 0, 0
-	msg := "YÖ TULEE - KRAMPUKSET TULEVAT!"
+	msg := "NIGHT FALLS - THE KRAMPUSES ARE COMING!"
 	if n >= 3 {
 		w.raids = 1 + (n-3)/2
 		w.raidT = 5 * TPS
-		msg = "YÖ TULEE - PIMEÄ REKI POMMITTAA!"
+		msg = "NIGHT FALLS - THE DARK SLEIGH DROPS BOMBS!"
 	}
 	if n >= 4 && w.rng.IntN(3) == 0 {
 		a := w.rng.Float64() * 2 * math.Pi
 		f := min(0.6, 0.25+0.02*float64(n))
 		w.WindX, w.WindY = math.Cos(a)*f, math.Sin(a)*f*0.7
-		msg = "LUMIMYRSKY! PIDÄ KIINNI JOSTAKIN!"
+		msg = "BLIZZARD! HOLD ON TO SOMETHING!"
 	}
 	w.bosses = 0
 	if n%4 == 0 {
 		w.bosses = 1 + n/12
-		msg = "SUURKRAMPUS TULEE. ONNEA."
+		msg = "THE GRAND KRAMPUS IS COMING. GOOD LUCK."
 	}
 	w.say(msg, 3*TPS)
 }
@@ -414,7 +366,7 @@ func (w *World) updateNight() {
 				p.push(dx/(d+1)*0.5, dy/(d+1)*0.5)
 				if w.Tick%20 == 0 {
 					w.aimAt(dx, dy)
-					w.killMsg = "HELVETIN PORTTI NIELAISI PUKIN " + Names[p.Idx] + "!"
+					w.killMsg = "THE GATE OF HELL SWALLOWED " + Names[p.Idx] + "!"
 					w.hurtPlayer(p, 8, -1, -1)
 					w.killMsg = ""
 				}

@@ -18,36 +18,15 @@ const (
 	boostNear = 15.0
 )
 
-// Secondary tools.
-const (
-	Shovel = iota
-	Baubles
-	nSecond
-)
-
-var SecondNames = [nSecond]string{"LAPIO", "PALLOT"}
-
 // moves handles the buttons that are neither weapons nor building.
 func (w *World) moves(p *Player, in Input, was Input) {
-	for _, t := range []*int{&p.dashCD, &p.shoveCD, &p.SwingT, &p.HoT, &p.hoCD, &p.WipeT} {
+	for _, t := range []*int{&p.dashCD, &p.shoveCD, &p.SwingT, &p.HoT, &p.hoCD, &p.WipeT, &p.ToolT} {
 		if *t > 0 {
 			*t--
 		}
 	}
-	if in.Next && !was.Next {
-		for k := 1; k <= len(p.Ammo); k++ {
-			if n := (p.Weapon + k) % len(p.Ammo); n == WGun || p.Ammo[n] > 0 {
-				p.Weapon = n
-				break
-			}
-		}
-		p.fireLock = true
-		w.ev(EvSwap, p.X, p.Y, p.Idx, 0)
-	}
-	if in.Next2 && !was.Next2 {
-		p.Second = (p.Second + 1) % nSecond
-		w.ev(EvSwap, p.X, p.Y, p.Idx, 1)
-	}
+	w.shoulder(p, Guns, in.Next)
+	w.shoulder(p, Tools, in.Next2)
 	p.Kneel = in.Kneel && p.DashT == 0 && p.Carry == 0 && !p.Up && p.stuck == 0
 	if in.Dash && !was.Dash && p.dashCD == 0 && !p.Kneel {
 		a := p.Aim
@@ -61,9 +40,6 @@ func (w *World) moves(p *Player, in Input, was Input) {
 			p.Burn = 0
 		}
 		w.ev(EvDash, p.X, p.Y, p.Idx, 0)
-	}
-	if in.Shove && !was.Shove && p.shoveCD == 0 {
-		w.shoveAll(p)
 	}
 	if in.Ho && !was.Ho && p.hoCD == 0 {
 		p.HoT, p.hoCD = hoTicks, hoWait
@@ -89,6 +65,33 @@ func (p *Player) before(x, y, reach float64) (dx, dy float64, ok bool) {
 	dx, dy = dx/d, dy/d
 	s, c := math.Sincos(p.Aim)
 	return dx, dy, dx*c+dy*s > 0.3
+}
+
+// tackle ends a dash into somebody with a shove.
+func (w *World) tackle(p *Player) {
+	if p.shoveCD > 0 {
+		return
+	}
+	aim := p.Aim
+	p.Aim = math.Atan2(p.dashY, p.dashX)
+	defer func() { p.Aim = aim }()
+	hit := false
+	for _, z := range w.Zombies {
+		_, _, ok := p.before(z.X, z.Y, 13)
+		hit = hit || ok && !z.Dead
+	}
+	for _, q := range w.Players {
+		_, _, ok := p.before(q.X, q.Y, 13)
+		hit = hit || ok && q != p && !q.Dead
+	}
+	for _, b := range w.Bundles {
+		_, _, ok := p.before(b.X, b.Y, 13)
+		hit = hit || ok && b.Fuse > 0 && b.fly == 0
+	}
+	if hit {
+		w.shoveAll(p)
+		p.DashT = min(p.DashT, 1)
+	}
 }
 
 // shoveAll pushes away whoever stands in front, friend or foe. Mind the pit.

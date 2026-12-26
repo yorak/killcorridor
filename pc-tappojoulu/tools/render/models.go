@@ -26,50 +26,94 @@ func swing(f float64) (s, c float64) { return math.Sincos(f * 2 * math.Pi) }
 
 // Every character faces +x, stands on z = 0 and is roughly a game cell (8 units) wide.
 
-func santa(ph float64, walking, carry bool) *model {
-	m := &model{top: 19}
+// build is what one Santa has and another one lacks.
+type build struct {
+	leg          float64 // height of the hips
+	belly        v3      // half sizes
+	chest        float64 // height of the middle of the chest over the belly
+	shoulder, sr float64 // half width and thickness
+	hips         v3      // an extra pair behind, if any
+	head, neck   float64 // size of the head; how far it sits over the shoulders
+	stance       float64
+	hood         bool
+}
+
+var builds = [6]build{
+	{4.2, v(3.3, 3.5, 3.3), 0, 3.1, 1.4, v3{}, 1, 2.6, 1.6, false},              // dime a dozen
+	{7.2, v(2.2, 2.4, 4.6), 1.4, 2.4, 1.1, v3{}, 0.95, 3.1, 1.3, false},         // beanpole
+	{2, v(3, 3.2, 2.5), -0.3, 2.9, 1.3, v3{}, 1.15, 2, 1.5, false},              // shortbread
+	{3.4, v(5, 5.1, 4.4), 0.6, 4.6, 1.6, v3{}, 1.02, 3, 2.2, false},             // plum pudding
+	{4.4, v(3, 3.6, 3.5), 1.4, 5, 2.2, v3{}, 0.95, 2.4, 1.7, true},              // brother bulk
+	{4.2, v(2.7, 2.8, 3.1), 0.2, 2.6, 1.2, v(3.4, 5.2, 3), 0.95, 2.8, 3, false}, // big bottom
+}
+
+// santa looks along +x.
+func santa(kind int, ph float64, walking, carry bool) *model {
+	k := builds[kind]
+	m := &model{top: 18 + k.leg}
 	s, c := 0.0, 0.0
 	if walking {
 		s, c = swing(ph)
 	}
 	bob := math.Abs(c) * 0.5
 	for i, sd := range []float64{-1, 1} {
-		k := s
+		q := s
 		if i == 1 {
-			k = -s
+			q = -s
 		}
-		lift := math.Max(0, -k*0) + math.Max(0, []float64{c, -c}[i])*1.0
-		foot := v(k*2.6, sd*1.7, 0.9+lift)
-		m.add(suit, 0.3, limb(v(0, sd*1.5, 4.2+bob), foot.add(v(0, 0, 0.8)), 1.5, 1.2))
+		lift := math.Max(0, []float64{c, -c}[i])
+		foot := v(q*2.6, sd*(k.stance+0.1), 0.9+lift)
+		m.add(suit, 0.3, limb(v(0, sd*k.stance*0.94, k.leg+bob), foot.add(v(0, 0, 0.8)), 1.5, 1.2))
 		m.add(leather, 0, limb(foot.add(v(-0.3, 0, 0)), foot.add(v(1.3, 0, -0.1)), 1.1, 1))
 		m.add(fur, 0.1, ring(foot.add(v(-0.2, 0, 1.2)), 1.1, 1, 0.45))
 	}
 	b := func(x, y, z float64) v3 { return v(x, y, z+bob) }
-	m.add(suit, 0.8, ell(b(0.2, 0, 5.9), v(3.3, 3.5, 3.3)))
-	m.add(fur, 0.2, ring(b(0.1, 0, 3.6), 2.9, 1.06, 0.65))
-	m.add(leather, 0, ring(b(0.2, 0, 5.3), 3.2, 1.06, 0.42))
-	m.add(gold, 0, box(b(3.55, 0, 5.3), v(0.3, 0.75, 0.6), 0.1))
-	m.add(fur, 0.2, limb(b(3.3, 0, 6), b(2.4, 0, 8.4), 0.45, 0.45))
-	// head
-	m.add(skin, 0, ball(b(0.7, 0, 10.3), 2.35))
-	m.add(beard, 0.5, ell(b(1.7, 0, 8.9), v(1.9, 2.1, 2)))
-	m.add(beard, 0.3, limb(b(2.9, -0.9, 9.8), b(2.9, 0.9, 9.8), 0.5, 0.5))
-	m.add(nose, 0, ball(b(3.15, 0, 10.4), 0.55))
-	for _, sd := range []float64{-1, 1} {
-		m.add(black, 0, ball(b(2.75, sd*0.85, 11), 0.33))
-		m.add(fur, 0.1, limb(b(2.7, sd*0.4, 11.75), b(2.4, sd*1.4, 11.7), 0.25, 0.25))
+	mid := k.leg + 1.7 + k.chest*0.5
+	m.add(suit, 0.8, ell(b(0.2, 0, mid), k.belly))
+	if k.hips != (v3{}) {
+		sway := s * 0.9
+		m.add(suit, 0.9, ell(b(-1.3, sway, k.leg+0.6), k.hips))
+		m.add(fur, 0.2, ring(b(-0.7, sway, k.leg-1), 4, 1.12, 0.6))
+	} else {
+		m.add(fur, 0.2, ring(b(0.1, 0, mid-2.3), k.belly.y*0.83, 1.06, 0.65))
 	}
-	m.add(fur, 0.2, ring(b(0.5, 0, 11.9), 2.15, 1, 0.75))
-	m.add(suit, 0.4, limb(b(0.4, 0, 12.3), b(-0.8, 0.2, 14.6), 1.95, 1.1))
-	m.add(suit, 0.4, limb(b(-0.8, 0.2, 14.6), b(-2.9, 0.5-s*0.4, 14), 1.0, 0.45))
-	m.add(fur, 0, ball(b(-3.4, 0.6-s*0.5, 13.4), 0.95))
+	m.add(leather, 0, ring(b(0.2, 0, mid-0.6), k.belly.y*0.93, 1.04, 0.42))
+	m.add(gold, 0, box(b(k.belly.x+0.25, 0, mid-0.6), v(0.3, 0.75, 0.6), 0.1))
+	top := mid + 1.8 + k.chest // the shoulders
+	if k.sr > 2 || k.leg > 6 {
+		m.add(suit, 1, limb(b(0.2, -k.shoulder*0.7, top), b(0.2, k.shoulder*0.7, top), k.sr+0.3, k.sr+0.3))
+	}
+	m.add(fur, 0.2, limb(b(k.belly.x, 0, mid+0.1), b(k.belly.x*0.72, 0, mid+k.belly.z*0.75), 0.45, 0.45))
+	// head
+	hz := top + k.neck
+	h := func(x, y, z float64) v3 { return b(0.7+(x-0.7)*k.head, y*k.head, hz+z*k.head) }
+	r := k.head
+	m.add(skin, 0, ball(h(0.7, 0, 0), 2.35*r))
+	m.add(beard, 0.5, ell(h(1.7, 0, -1.4), v(1.9, 2.1, 2).mul(r)))
+	m.add(beard, 0.3, limb(h(2.9, -0.9, -0.5), h(2.9, 0.9, -0.5), 0.5*r, 0.5*r))
+	m.add(nose, 0, ball(h(3.15, 0, 0.1), 0.55*r))
 	for _, sd := range []float64{-1, 1} {
-		sh := b(0.4, sd*3.1, 7.7)
-		hand := b(4.3, sd*1.0, 6.7)
+		m.add(black, 0, ball(h(2.75, sd*0.85, 0.7), 0.33*r))
+		m.add(fur, 0.1, limb(h(2.7, sd*0.4, 1.45), h(2.4, sd*1.4, 1.4), 0.25*r, 0.25*r))
+	}
+	if k.hood { // a monk
+		m.add(suit, 0.6, ell(h(-0.3, 0, 0.5), v(2.7, 2.9, 3).mul(r)))
+		m.add(suit, 0.6, limb(h(-1.2, 0, 2.2), h(-2.9, 0, 2.6), 1.5*r, 0.6*r))
+		m.add(rope, 0, ring(b(0.2, 0, mid-1), k.belly.y*0.98, 1.04, 0.5))
+		m.add(rope, 0, limb(b(k.belly.x+0.4, 1.4, mid-1), b(k.belly.x+0.2, 1.7, mid-4), 0.4, 0.5))
+	} else {
+		m.add(fur, 0.2, ring(h(0.5, 0, 1.6), 2.15*r, 1, 0.75*r))
+		m.add(suit, 0.4, limb(h(0.4, 0, 2), h(-0.8, 0.2, 4.3), 1.95*r, 1.1*r))
+		m.add(suit, 0.4, limb(h(-0.8, 0.2, 4.3), h(-2.9, 0.5-s*0.4, 3.7), 1.0*r, 0.45*r))
+		m.add(fur, 0, ball(h(-3.4, 0.6-s*0.5, 3.1), 0.95*r))
+	}
+	for _, sd := range []float64{-1, 1} {
+		sh := b(0.4, sd*k.shoulder, top)
+		hand := b(math.Max(4.3, k.belly.x+1.2), sd*1.0, 6.7)
 		if carry {
-			hand = b(1.4, sd*3.6, 12.6)
+			hand = b(1.4, sd*(k.shoulder*0.6+1.7), top+4.9)
 		}
-		m.add(suit, 0.5, limb(sh, hand, 1.4, 1.05))
+		m.add(suit, 0.5, limb(sh, hand, k.sr, 1.05))
 		m.add(fur, 0.1, ball(mix(sh, hand, 0.85), 1.15))
 		m.add(leather, 0, ball(hand, 0.95))
 	}
@@ -338,24 +382,83 @@ func crate(seed int, broken bool) *model {
 	return m
 }
 
-func parcel(kind int) *model {
+// gift is a big present; torn takes the lid and half of the paper off.
+func gift(kind int, torn bool) *model {
 	cs := [][2]v3{{v(0.8, 0.07, 0.09), v(0.98, 0.78, 0.2)}, {v(0.08, 0.42, 0.2), v(0.95, 0.95, 0.95)}, {v(0.12, 0.25, 0.75), v(0.95, 0.8, 0.25)}}[kind]
+	card := v(0.62, 0.44, 0.26)
 	paper := &mat{tex: func(p v3) v3 {
-		if noise(p.mul(1.1)) > 0.68 {
-			return mix(cs[0], cs[1], 0.35)
+		if torn && noise(p.mul(0.45))+p.z*0.04 > 0.62 {
+			return card
+		}
+		if noise(p.mul(0.9)) > 0.68 {
+			return mix(cs[0], cs[1], 0.45)
 		}
 		return cs[0]
 	}}
 	rib := &mat{col: cs[1]}
-	m := &model{top: 13}
-	m.add(paper, 0, box(v(0, 0, 3), v(3.4, 3.1, 3), 0.25))
-	m.add(rib, 0, box(v(0, 0, 3.05), v(0.7, 3.25, 3.1), 0.1))
-	m.add(rib, 0, box(v(0, 0, 3.05), v(3.55, 0.7, 3.1), 0.1))
-	for _, s := range []float64{-1, 1} {
-		m.add(rib, 0, at(v(s*1.4, 0, 6.9), 0, -s*0.5, ring(v(0, 0, 0), 1.1, 0.75, 0.4)))
+	m := &model{top: 20}
+	m.add(paper, 0, box(v(0, 0, 4.2), v(5.4, 4.6, 4.2), 0.3))
+	if torn {
+		m.add(black, 0, box(v(0, 0, 8.3), v(4.6, 3.8, 0.4), 0.1))
+		m.add(paper, 0, at(v(-6.4, 0, 4.4), 0, 0.5, box(v(0, 0, 0), v(0.3, 4.4, 4), 0.1)))
+		return m
 	}
-	m.add(rib, 0, ball(v(0, 0, 6.6), 0.7))
-	m.add(leather, 0, limb(v(2, 1.6, 6), v(2.9, 2, 7.9), 0.25, 0.2))
+	m.add(rib, 0, box(v(0, 0, 4.25), v(1, 4.8, 4.35), 0.1))
+	m.add(rib, 0, box(v(0, 0, 4.25), v(5.6, 1, 4.35), 0.1))
+	for _, s := range []float64{-1, 1} {
+		m.add(rib, 0, at(v(s*2.1, 0, 9.7), 0, -s*0.5, ring(v(0, 0, 0), 1.7, 0.8, 0.55)))
+	}
+	m.add(rib, 0, ball(v(0, 0, 9.2), 1))
+	return m
+}
+
+// paper is a scrap of wrapping.
+func paper(kind int) *model {
+	c := []v3{v(0.85, 0.07, 0.09), v(0.98, 0.78, 0.2), v(0.08, 0.45, 0.2), v(0.95, 0.95, 0.95), v(0.12, 0.28, 0.8)}[kind]
+	m := &model{top: 6}
+	m.add(&mat{col: c, bump: 0.8, freq: 0.9}, 0, at(v(0, 0, 1), float64(kind), 0.35, box(v(0, 0, 0), v(2.4, 1.5, 0.12), 0.1)))
+	m.add(&mat{col: c.mul(0.8), bump: 0.8, freq: 0.9}, 0, at(v(1.6, 0.9, 1.6), float64(kind)+1, -0.6, box(v(0, 0, 0), v(1.3, 1, 0.12), 0.1)))
+	return m
+}
+
+func bulbs(m *model, n int, at func(i int) v3, r float64) {
+	for i := range n {
+		c := []v3{v(1, 0.2, 0.15), v(1, 0.75, 0.2), v(0.25, 0.6, 1), v(0.3, 1, 0.4)}[i%4]
+		m.add(&mat{col: c, glow: c}, 0, ball(at(i), r))
+	}
+}
+
+var rope = &mat{col: v(0.75, 0.65, 0.45), bump: 0.4, freq: 3}
+
+// lights is a coil of Christmas lights with a stick of something red in the middle.
+func lights() *model {
+	m := &model{top: 11}
+	for i := range 3 {
+		m.add(greenP, 0, ring(v(0, 0, 1+float64(i)*1.1), 3.6-float64(i)*0.3, 1, 0.5))
+	}
+	m.add(redP, 0, limb(v(0, -0.7, 0.5), v(0, -0.7, 5.2), 1, 1))
+	m.add(redP, 0, limb(v(0, 1.2, 0.5), v(0, 1.2, 4.4), 1, 1))
+	bulbs(m, 12, func(i int) v3 {
+		a := float64(i) * 2.4
+		return v(4*math.Cos(a), 4*math.Sin(a), 1.2+float64(i%3)*1.1)
+	}, 0.75)
+	return m
+}
+
+// litSpruce is one wearing them.
+func litSpruce(seed int) *model {
+	m := spruce(seed, true)
+	h := 1 + 0.22*(hash(seed, 3, 3)-0.5)
+	bulbs(m, 30, func(i int) v3 {
+		a := float64(i)*0.9 + float64(seed)
+		z := 4 + float64(i)*0.6
+		r := 6 * (1 - (z-3)/22)
+		return v(math.Cos(a)*r, math.Sin(a)*r, z)
+	}, 0.95)
+	m.add(redP, 0, limb(v(4.2, 1, 0), v(4.2, 1, 4), 1, 1))
+	m.add(redP, 0, limb(v(4.2, -1.2, 0), v(4.2, -1.2, 4), 1, 1))
+	star := &mat{col: v(1, 0.95, 0.5), glow: v(1, 0.9, 0.4)}
+	m.add(star, 0, ball(v(0, 0, 23*h), 1.9))
 	return m
 }
 
@@ -390,24 +493,90 @@ func spikeBundle() *model {
 
 func weapon(k int) *model { // lies along +x, grip at the origin, z = 0 is the hand
 	m := &model{top: 12}
+	stripe := func(c v3) *mat {
+		return &mat{tex: func(p v3) v3 {
+			if math.Sin((p.x+p.z+p.y)*2.6) > 0 {
+				return c
+			}
+			return v(0.95, 0.93, 0.9)
+		}}
+	}
+	yellow := &mat{col: v(0.95, 0.65, 0.08)}
+	orange := &mat{col: v(0.95, 0.35, 0.05)}
+	frost := &mat{col: v(0.45, 0.8, 0.95), glow: v(0.1, 0.35, 0.5)}
 	switch k {
 	case 0:
+		m.add(steel, 0, box(v(2.4, 0, 0.5), v(2.7, 0.55, 0.7), 0.2))
+		m.add(wood, 0, box(v(0.6, 0, -1.1), v(0.7, 0.5, 1.2), 0.2))
+	case 5: // nail gun
+		m.add(yellow, 0, box(v(1.5, 0, 0.6), v(2.4, 1, 1.2), 0.4))
+		m.add(black, 0, limb(v(3.8, 0, 0.6), v(6.6, 0, 0.6), 0.6, 0.45))
+		m.add(steel, 0, at(v(3, 0, -1.6), 0, 0.5, box(v(0, 0, 0), v(0.6, 0.45, 2.2), 0.1)))
+	case 6: // freezer
+		m.add(white, 0, box(v(-0.6, 0, 0.4), v(2.8, 1.5, 1.5), 0.4))
+		m.add(frost, 0, limb(v(2, 0, 0.4), v(5.4, 0, 0.4), 0.7, 0.7))
+		m.add(steel, 0, limb(v(5.4, 0, 0.4), v(8, 0, 0.4), 0.6, 1.7))
+	case 7: // candy cane on a rope
+		c := stripe(v(0.9, 0.08, 0.12))
+		m.add(wood, 0, limb(v(-3, 0, 0), v(3, 0, 0), 0.7, 0.7))
+		m.add(rope, 0, limb(v(0.4, 0, 0), v(2, 0, 0), 1.3, 1.3))
+		m.add(c, 0, limb(v(3, 0, 0.2), v(8.6, 0, 0.2), 0.65, 0.65))
+		m.add(c, 0.2, limb(v(8.6, 0, 0.2), v(9.3, -1.8, 0.2), 0.65, 0.65))
+		m.add(c, 0.2, limb(v(9.3, -1.8, 0.2), v(7.4, -2.6, 0.2), 0.65, 0.55))
+	case 8: // sparking lights
+		m.add(black, 0, box(v(-0.5, 0, 0), v(2.2, 0.8, 1), 0.3))
+		m.add(greenP, 0, limb(v(1.5, 0, 0.2), v(7, 0, 0.2), 0.4, 0.4))
+		bulbs(m, 7, func(i int) v3 {
+			a := float64(i) * 2.1
+			return v(1.8+float64(i)*0.9, 1.1*math.Cos(a), 0.3+1.1*math.Sin(a))
+		}, 0.6)
+	case 9: // minigun
+		m.add(black, 0, box(v(-1.4, 0, 0.2), v(2.2, 1.3, 1.3), 0.4))
+		m.add(gold, 0, limb(v(-1, -2, -0.6), v(1, -2, -0.6), 1.2, 1.2))
+		for i := range 5 {
+			a := float64(i) * 2 * math.Pi / 5
+			m.add(steel, 0, limb(v(0.6, 1.05*math.Cos(a), 0.3+1.05*math.Sin(a)), v(8.4, 1.05*math.Cos(a), 0.3+1.05*math.Sin(a)), 0.42, 0.42))
+		}
+		m.add(redP, 0, limb(v(6.4, 0, 0.3), v(7, 0, 0.3), 1.6, 1.6))
+	case 11:
+		return bauble()
+	case 12: // chainsaw
+		m.add(orange, 0, box(v(-0.6, 0, 0.4), v(2.5, 1.4, 1.6), 0.5))
+		m.add(black, 0, limb(v(-1.6, -1, 2.6), v(1.2, 1, 2.6), 0.4, 0.4))
+		m.add(steel, 0, box(v(5.8, 0, 0.2), v(4.2, 1.3, 0.35), 0.3))
+		teeth := &mat{tex: func(p v3) v3 {
+			if math.Sin(p.x*7) > 0 {
+				return v(0.8, 0.8, 0.82)
+			}
+			return v(0.12, 0.12, 0.13)
+		}}
+		for _, sd := range []float64{-1, 1} {
+			m.add(teeth, 0, limb(v(1.9, sd*1.35, 0.2), v(9.8, sd*1.2, 0.2), 0.36, 0.36))
+		}
+	case 13: // jackhammer
+		m.add(yellow, 0, limb(v(-1.5, 0, 0.3), v(3.8, 0, 0.3), 1.5, 1.2))
+		m.add(black, 0, limb(v(-2.4, -2.2, 0.3), v(-2.4, 2.2, 0.3), 0.5, 0.5))
+		m.add(steel, 0, limb(v(3.8, 0, 0.3), v(9.4, 0, 0.3), 0.65, 0.25))
+	case 14: // leaf blower
+		m.add(greenP, 0, ell(v(-0.8, 0, 0.4), v(2.7, 1.8, 1.8)))
+		m.add(black, 0, limb(v(1, 0, 0), v(8, 0, 0), 0.95, 1.3))
+	case 1:
 		m.add(gun, 0, box(v(1.5, 0, 0), v(2.8, 0.55, 0.8), 0.2))
 		m.add(gun, 0, limb(v(4, 0, 0.2), v(8, 0, 0.2), 0.42, 0.38))
 		m.add(gun, 0, box(v(1.6, 0, -1.5), v(0.5, 0.4, 1.1), 0.1))
 		m.add(wood, 0, box(v(-2, 0, -0.3), v(1.5, 0.5, 0.75), 0.25))
-	case 1:
+	case 2:
 		m.add(wood, 0, box(v(-2, 0, -0.4), v(2, 0.6, 0.9), 0.3))
 		m.add(wood, 0, box(v(3.6, 0, -0.4), v(1.5, 0.85, 0.6), 0.3))
 		m.add(steel, 0, limb(v(0, -0.5, 0.4), v(7.6, -0.5, 0.4), 0.6, 0.6))
 		m.add(steel, 0, limb(v(0, 0.5, 0.4), v(7.6, 0.5, 0.4), 0.6, 0.6))
-	case 2:
+	case 3:
 		pilot := &mat{col: v(1, 0.6, 0.2), glow: v(1, 0.45, 0.1)}
 		m.add(redP, 0.1, limb(v(-3, 0, 0.3), v(0.6, 0, 0.3), 1.45, 1.45))
 		m.add(steel, 0, limb(v(1, 0, 0.3), v(6.4, 0, 0.3), 0.5, 0.5))
 		m.add(gold, 0, limb(v(6.4, 0, 0.3), v(7.6, 0, 0.3), 0.6, 1))
 		m.add(pilot, 0, ball(v(8, 0, -0.5), 0.45))
-	case 3:
+	case 4:
 		stripe := &mat{tex: func(p v3) v3 {
 			if math.Sin((p.x+p.z+p.y)*2) > 0 {
 				return v(0.85, 0.1, 0.15)
@@ -417,7 +586,7 @@ func weapon(k int) *model { // lies along +x, grip at the origin, z = 0 is the h
 		m.add(stripe, 0, limb(v(-3, 0, 0.8), v(5.4, 0, 0.8), 1.3, 1.3))
 		m.add(black, 0, ball(v(6.3, 0, 0.8), 0.95))
 		m.add(gold, 0, ring(v(0, 0, 0.8), 1.2, 1, 0.35))
-	case 4: // the shovel
+	case 10: // the shovel
 		m.add(wood, 0, limb(v(-4.5, 0, 0.2), v(5, 0, 0.2), 0.5, 0.5))
 		m.add(wood, 0, limb(v(-4.5, -1.1, 0.2), v(-4.5, 1.1, 0.2), 0.5, 0.5))
 		m.add(steel, 0.2, box(v(7, 0, 0.1), v(2.4, 1.9, 0.35), 0.3))
@@ -508,7 +677,7 @@ func sleigh(evil bool) *model {
 			m.add(p.m, p.k, func(q v3) float64 { return f(q.sub(v(1, 0, 6))) })
 		}
 	} else {
-		k := santa(0, false, true)
+		k := santa(0, 0, false, true)
 		for _, p := range k.ps {
 			f := p.f
 			mt := p.m
@@ -519,7 +688,7 @@ func sleigh(evil bool) *model {
 		}
 	}
 	for i, p := range []v3{v(-8, -2, 9), v(-7, 2.4, 9), v(-4, -0.5, 9.4), v(-9, 0.5, 12)} {
-		g := parcel(i % 3)
+		g := gift(i%3, false)
 		if evil {
 			m.add(redP, 0, limb(p.add(v(0, -1, 0)), p.add(v(0, -1, 4)), 0.8, 0.8))
 			m.add(redP, 0, limb(p.add(v(0, 0.8, 0)), p.add(v(0, 0.8, 4)), 0.8, 0.8))
@@ -677,7 +846,7 @@ func gibs() map[string]*model {
 	}
 	heads("head0", krampus(0, 0, false), 8.9, v(2.8, 0, 8.6))
 	heads("head1", elf(0, 0), 7.1, v(1.6, 0, 6.8))
-	heads("headS", santa(0, false, false), 8.2, v(0.7, 0, 7.8))
+	heads("headS", santa(0, 0, false, false), 8.2, v(0.7, 0, 7.8))
 	ice := &mat{tex: func(p v3) v3 { return mix(v(0.25, 0.45, 0.62), v(0.75, 0.93, 1), fbm(p)) }, bump: 0.8, freq: 0.8}
 	m = mk("ice0")
 	m.add(ice, 0.2, at(v(0, 0, 1.2), 0.5, 0.4, box(v(0, 0, 0), v(2.1, 1.5, 1.2), 0.3)))

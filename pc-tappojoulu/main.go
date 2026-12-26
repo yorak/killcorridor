@@ -95,6 +95,7 @@ func (g *game) toLobby() {
 }
 
 func (g *game) startGame() {
+	g.snd.sing(0)
 	g.lobby, g.overT, g.record = false, 0, false
 	g.w = sim.New(g.newSeed())
 	g.v.reset(g.w)
@@ -120,8 +121,8 @@ func (g *game) join(d *device) {
 		return
 	}
 	g.devs = append(g.devs, d)
-	g.snd.effect("pick", 0)
 	if !g.lobby {
+		g.snd.effect("pick", 0)
 		g.w.AddPlayer()
 		g.bots = append(g.bots, sim.NewBot(sim.Veteran, uint64(len(g.bots))))
 	}
@@ -242,6 +243,7 @@ func (g *game) updateLobby(joining []*device) error {
 		}
 		g.held[i] = r
 	}
+	g.snd.sing(len(g.devs))
 	g.v.step(g.w)
 	return nil
 }

@@ -44,6 +44,9 @@ type Zombie struct {
 	burnBy int
 	lastBy int
 	charge int
+	pin    int // tick until which it is nailed to the ground
+	frozen int // tick until which it is a block of ice
+	chill  int
 }
 
 const inf = int32(1) << 29
@@ -59,7 +62,7 @@ func (w *World) enter(c int) int32 {
 	if t == Yule {
 		return 1
 	}
-	if w.careful && w.Phase == Night && t >= Solid {
+	if w.careful && (w.Phase == Night || w.laden) && t >= Solid {
 		return 400
 	}
 	if t == Parcel {
@@ -335,6 +338,10 @@ func (w *World) stepZombie(z *Zombie) {
 	} else if h == 2 || h == 1 && w.rng.IntN(5) == 0 {
 		w.burnZ(z, z.burnBy)
 	}
+	if z.frozen > w.Tick {
+		z.wait(8)
+		return
+	}
 	// A Santa next door is always worth stopping for.
 	for _, o := range nb4 {
 		c := z.Cell + o
@@ -378,6 +385,10 @@ func (w *World) stepZombie(z *Zombie) {
 			}
 		}
 	}
+	if z.pin > w.Tick {
+		z.wait(8)
+		return
+	}
 	home := &w.Flow
 	if w.TreeHP > 0 && z.Type != Elf && z.Type != Boss && !w.lured(z) { // elves and the boss hunt Santas
 		home = &w.TreeFlow
@@ -399,7 +410,7 @@ func (w *World) stepZombie(z *Zombie) {
 	w.toTree = f == &w.TreeFlow
 	n := w.downhill(f, z.Cell, k)
 	w.toTree = false
-	if len(w.Gifts) > 0 && z.Type != Boss {
+	if len(w.lit) > 0 && w.Rules.Lure > 0 && z.Type != Boss && z.Burn == 0 {
 		if c := w.party(z); c == z.Cell {
 			z.Bite = 16
 			z.wait(16 + w.rng.IntN(8))
@@ -407,6 +418,9 @@ func (w *World) stepZombie(z *Zombie) {
 		} else if c >= 0 {
 			n = c
 		}
+	}
+	if w.Rules.Heap > 0 && z.Type != Boss && w.heap(z, f) {
+		return
 	}
 	if n < 0 { // nobody left to eat: mill around
 		n = z.Cell + nb4[k]
@@ -498,8 +512,18 @@ func (w *World) trapped(z *Zombie, dmg int) int {
 	if z.gnaw > w.Tick {
 		k *= w.Rules.Splinter
 	}
+	if z.frozen > w.Tick {
+		k *= 3
+	}
+	if w.Rules.Squeeze > 1 && w.Tight(z.Cell) {
+		k *= w.Rules.Squeeze
+	}
 	return int(float64(dmg)*k + 0.5)
 }
+
+// Frozen tells whether z is a block of ice, Pinned whether it is nailed down.
+func (w *World) Frozen(z *Zombie) bool { return z.frozen > w.Tick }
+func (w *World) Pinned(z *Zombie) bool { return z.pin > w.Tick }
 
 func (w *World) hurtZombie(z *Zombie, dmg, by int, big bool) {
 	if z.Dead {
@@ -549,7 +573,10 @@ func (w *World) hurtZombie(z *Zombie, dmg, by int, big bool) {
 				w.booms = append(w.booms, boom{c, 2, 4 + w.rng.IntN(24), by})
 			}
 		}
-		w.Pick[z.Cell] = PickWeapon + WRocket - 1
+		w.addDrop(loaded(WRocket), z.X, z.Y)
+		if w.Rules.Presents > 0 {
+			w.addDrop(loaded(w.randomWeapon()), z.X, z.Y+Cell)
+		}
 	} else if z.Type == Snowman {
 		w.booms = append(w.booms, boom{z.Cell, 1, 4, by})
 	} else if w.Map[z.Cell] == Snow && w.Pick[z.Cell] == 0 {
@@ -558,7 +585,7 @@ func (w *World) hurtZombie(z *Zombie, dmg, by int, big bool) {
 		} else if k < 13 {
 			w.Pick[z.Cell] = PickCane
 		} else if k < 17 {
-			w.Pick[z.Cell] = PickWeapon + uint8(w.rng.IntN(3))
+			w.addDrop(loaded(w.randomWeapon()), z.X, z.Y)
 		}
 	}
 }
@@ -634,4 +661,49 @@ func (w *World) setFlag(i, c int) {
 	}
 	fx, fy := XY(p.Flag)
 	w.ev(EvFlag, fx, fy, i, 1)
+}
+
+// Tight tells whether c lies between two solid things: a corridor, where nobody dodges.
+func (w *World) Tight(c int) bool {
+	return w.Map[c] < Solid && c > W && c < NC-W &&
+		(w.Map[c-1] >= Solid && w.Map[c+1] >= Solid || w.Map[c-W] >= Solid && w.Map[c+W] >= Solid)
+}
+
+// heap lets a crowd climb over a crate: whoever is pressed against it steps on the others.
+func (w *World) heap(z *Zombie, f *Field) bool {
+	n := 0
+	for dy := -W; dy <= W; dy += W {
+		for dx := -1; dx <= 1; dx++ {
+			if c := z.Cell + dy + dx; c >= 0 && c < NC && w.Occ[c] != nil {
+				n++
+			}
+		}
+	}
+	if n < int(w.Rules.Heap) {
+		z.climb = max(0, z.climb-5)
+		return false
+	}
+	for _, o := range nb4 {
+		c, to := z.Cell+o, z.Cell+2*o
+		if to < 0 || to >= NC || w.Map[c] != Wood || w.Map[to] >= Solid || w.Occ[to] != nil || w.pbox[c] > 0 || w.pbox[to] > 0 || f[to] >= f[z.Cell] {
+			continue
+		}
+		if z.climb += 20; z.climb < climbTime {
+			z.Bite = 16
+			z.wait(20)
+			return true
+		}
+		z.climb = 0
+		w.Occ[z.Cell], w.Occ[to] = nil, z
+		z.fx, z.fy = XY(z.Cell)
+		z.Cell = to
+		z.t, z.tt = 40, 40
+		z.Dir = math.Atan2(float64(o/W), float64(o%W))
+		w.ev(EvClimb, z.fx, z.fy, 0, 0)
+		if w.Map[to] == Spike { // look before you leap
+			w.impale(z)
+		}
+		return true
+	}
+	return false
 }

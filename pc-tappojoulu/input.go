@@ -11,11 +11,12 @@ import (
 )
 
 type keyset struct {
-	name                     string
-	up, down, left, right    []ebiten.Key
-	fire, alt, use, grenade  []ebiten.Key
-	next, dash, shove, kneel []ebiten.Key
-	ho, wipe, readyKeys      []ebiten.Key
+	name                    string
+	up, down, left, right   []ebiten.Key
+	fire, alt, use, grenade []ebiten.Key
+	next, next2             []ebiten.Key
+	dash, rage, kneel       []ebiten.Key
+	ho, wipe, readyKeys     []ebiten.Key
 }
 
 type ks = []ebiten.Key
@@ -23,18 +24,18 @@ type ks = []ebiten.Key
 var keysets = [3]keyset{
 	{name: "WASD", up: ks{ebiten.KeyW}, down: ks{ebiten.KeyS}, left: ks{ebiten.KeyA}, right: ks{ebiten.KeyD},
 		fire: ks{ebiten.KeySpace}, alt: ks{ebiten.KeyX}, use: ks{ebiten.KeyE}, grenade: ks{ebiten.KeyQ},
-		next: ks{ebiten.KeyDigit1}, dash: ks{ebiten.KeyShiftLeft}, shove: ks{ebiten.KeyF}, kneel: ks{ebiten.KeyC},
+		next: ks{ebiten.KeyDigit1}, next2: ks{ebiten.KeyDigit2}, dash: ks{ebiten.KeyShiftLeft}, rage: ks{ebiten.KeyF}, kneel: ks{ebiten.KeyC},
 		ho: ks{ebiten.KeyR}, wipe: ks{ebiten.KeyV}, readyKeys: ks{ebiten.KeyTab}},
-	{name: "NUOLET", up: ks{ebiten.KeyArrowUp}, down: ks{ebiten.KeyArrowDown}, left: ks{ebiten.KeyArrowLeft}, right: ks{ebiten.KeyArrowRight},
+	{name: "ARROWS", up: ks{ebiten.KeyArrowUp}, down: ks{ebiten.KeyArrowDown}, left: ks{ebiten.KeyArrowLeft}, right: ks{ebiten.KeyArrowRight},
 		fire: ks{ebiten.KeyControlRight, ebiten.KeyNumpad0}, alt: ks{ebiten.KeyHome, ebiten.KeyNumpad7},
 		use: ks{ebiten.KeyShiftRight, ebiten.KeyNumpad1}, grenade: ks{ebiten.KeyEnter, ebiten.KeyNumpad2},
-		next: ks{ebiten.KeyInsert, ebiten.KeyNumpad8}, dash: ks{ebiten.KeyEnd, ebiten.KeyNumpad4},
-		shove: ks{ebiten.KeyPageDown, ebiten.KeyNumpad5}, kneel: ks{ebiten.KeyPageUp, ebiten.KeyNumpad6},
+		next: ks{ebiten.KeyInsert, ebiten.KeyNumpad8}, next2: ks{ebiten.KeyNumpadDivide, ebiten.KeyPause}, dash: ks{ebiten.KeyEnd, ebiten.KeyNumpad4},
+		rage: ks{ebiten.KeyPageDown, ebiten.KeyNumpad5}, kneel: ks{ebiten.KeyPageUp, ebiten.KeyNumpad6},
 		ho: ks{ebiten.KeyBackspace, ebiten.KeyNumpad3}, wipe: ks{ebiten.KeyNumpad9},
 		readyKeys: ks{ebiten.KeyDelete, ebiten.KeyNumpadEnter}},
 	{name: "IJKL", up: ks{ebiten.KeyI}, down: ks{ebiten.KeyK}, left: ks{ebiten.KeyJ}, right: ks{ebiten.KeyL},
 		fire: ks{ebiten.KeyB}, alt: ks{ebiten.KeyY}, use: ks{ebiten.KeyH}, grenade: ks{ebiten.KeyG},
-		next: ks{ebiten.KeyO}, dash: ks{ebiten.KeyN}, shove: ks{ebiten.KeyM}, kneel: ks{ebiten.KeyU},
+		next: ks{ebiten.KeyO}, next2: ks{ebiten.KeyDigit8}, dash: ks{ebiten.KeyN}, rage: ks{ebiten.KeyM}, kneel: ks{ebiten.KeyU},
 		ho: ks{ebiten.KeyT}, wipe: ks{ebiten.KeyDigit7}, readyKeys: ks{ebiten.KeyDigit6}},
 }
 
@@ -60,15 +61,15 @@ type device struct {
 func (d *device) name() string {
 	switch {
 	case d.bot:
-		return "BOTTI"
+		return "BOT"
 	case d.lost:
-		return "OHJAIN IRTI!"
+		return "UNPLUGGED!"
 	case d.mouse:
-		return "WASD+HIIRI"
+		return "WASD+MOUSE"
 	case d.keys >= 0:
 		return keysets[d.keys].name
 	}
-	return "PELIOHJAIN"
+	return "GAMEPAD"
 }
 
 func dead(v float64) float64 {
@@ -93,7 +94,8 @@ func (d *device) read() (in sim.Input) {
 		in.MX = b(down(k.right)) - b(down(k.left))
 		in.MY = b(down(k.down)) - b(down(k.up))
 		in.Fire, in.Use, in.Grenade = down(k.fire), down(k.use), down(k.grenade)
-		in.Alt, in.Next, in.Dash, in.Shove = down(k.alt), down(k.next), down(k.dash), down(k.shove)
+		in.Alt, in.Dash, in.Rage = down(k.alt), down(k.dash), down(k.rage)
+		in.Next, in.Next2 = down(k.next), down(k.next2)
 		in.Kneel, in.Ho, in.Wipe, in.Ready = down(k.kneel), down(k.ho), down(k.wipe), down(k.readyKeys)
 		in.Assist = 0.2
 		if d.keys == 0 {
@@ -127,7 +129,7 @@ func (d *device) read() (in sim.Input) {
 		in.AY = ax(ebiten.StandardGamepadAxisRightStickVertical)
 		in.Fire, in.Alt = bt(ebiten.StandardGamepadButtonFrontBottomRight), bt(ebiten.StandardGamepadButtonFrontBottomLeft)
 		in.Next, in.Next2 = bt(ebiten.StandardGamepadButtonFrontTopRight), bt(ebiten.StandardGamepadButtonFrontTopLeft)
-		in.Dash, in.Shove = bt(ebiten.StandardGamepadButtonRightBottom), bt(ebiten.StandardGamepadButtonRightRight)
+		in.Dash, in.Rage = bt(ebiten.StandardGamepadButtonRightBottom), bt(ebiten.StandardGamepadButtonRightRight)
 		in.Use, in.Kneel = bt(ebiten.StandardGamepadButtonRightLeft), bt(ebiten.StandardGamepadButtonRightTop)
 		in.Ho, in.Wipe = bt(ebiten.StandardGamepadButtonLeftStick), bt(ebiten.StandardGamepadButtonRightStick)
 		in.Ready = bt(ebiten.StandardGamepadButtonCenterRight)
@@ -147,7 +149,7 @@ func (d *device) read() (in sim.Input) {
 	} else {
 		in.AX, in.AY = ax(2), ax(3)
 	}
-	in.Dash, in.Shove, in.Kneel, in.Use = bt(0), bt(1), bt(2), bt(3)
+	in.Dash, in.Rage, in.Kneel, in.Use = bt(0), bt(1), bt(2), bt(3)
 	in.Next2, in.Next, in.Alt, in.Fire = bt(4), bt(5), bt(6), bt(7)
 	in.Ready, in.Ho, in.Wipe = bt(9), bt(11), bt(12)
 	return

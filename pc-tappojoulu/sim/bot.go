@@ -3,6 +3,7 @@ package sim
 import (
 	"math"
 	"math/rand/v2"
+	"slices"
 )
 
 // Policy weighs the advisors that judge where a bot should step next at night.
@@ -49,8 +50,8 @@ func (p Plan) String() string {
 }
 
 func (p Plan) uses(kind uint8) bool {
-	if kind > KParcel {
-		return true // a weapon
+	if kind == KPresent {
+		return false // not to be carried
 	}
 	return p&[3]Plan{KWood: Walls, KSpike: Pits, KParcel: Mines}[kind] > 0
 }
@@ -67,6 +68,7 @@ var (
 type Bot struct {
 	Skill
 	rng   *rand.Rand
+	laden bool
 	goal  int
 	field Field
 	age   int
@@ -77,7 +79,12 @@ type Bot struct {
 	queue []Input
 	mind  Input // the latest decision
 	was   Phase
-	idle  int // ticks of the day without anything to do
+	plan  Field
+	lane  []int   // the killing ground: corridor and traps on the horde's ways
+	mouth int     // where to shoot into it from
+	tired int     // tick until which it carries nothing
+	grab  [2]bool // holding a shoulder button to pick something up
+	idle  int     // ticks of the day without anything to do
 }
 
 func NewBot(s Skill, seed uint64) *Bot {
@@ -86,8 +93,8 @@ func NewBot(s Skill, seed uint64) *Bot {
 
 // aim refreshes the route map to goal. At night nothing can be dug, so walls are walls.
 func (b *Bot) aim(w *World, goal int) {
-	if b.age--; b.goal != goal || b.age <= 0 {
-		b.goal, b.age = goal, 15
+	if b.age--; b.goal != goal || b.age <= 0 || b.laden != w.laden {
+		b.goal, b.age, b.laden = goal, 15, w.laden
 		w.careful = true
 		w.solve(&b.field, []int{goal})
 		w.careful = false
@@ -107,6 +114,11 @@ func (b *Bot) walkTo(w *World, p *Player, goal int, in *Input) (there bool) {
 		return true
 	}
 	x, y := XY(n)
+	if w.Map[n] >= Solid && p.Carry > 0 { // walled in: put it down and take a walk
+		in.Fire = b.press()
+		b.spot, b.tired = -1, w.Tick+4*TPS
+		return false
+	}
 	if w.Map[n] >= Solid {
 		in.Use = w.Phase == Day && p.Carry == 0 // dig through
 		in.AX, in.AY = x-p.X, y-p.Y
@@ -121,6 +133,16 @@ func (b *Bot) press() bool { b.tap = !b.tap; return b.tap }
 // Think returns the bot's input for the next tick. It makes up its mind every other tick.
 func (b *Bot) Think(w *World, p *Player) Input {
 	if (w.Tick+p.Idx)%2 == 0 || b.was != w.Phase {
+		if w.Phase == Night && (b.was != Night || w.Tick/2%300 == p.Idx*7) {
+			b.mouth = b.stand(w, p)
+		} else if w.Tick/2%30 == p.Idx && b.Smart {
+			b.lane = b.lane[:0]
+			for _, c := range w.Route {
+				if r := ring(c); r > 2 && r < 14 && (w.Tight(c) || trap(w, c)) {
+					b.lane = append(b.lane, c)
+				}
+			}
+		}
 		b.was = w.Phase
 		b.mind = Input{Assist: 0.12}
 		switch {
@@ -131,12 +153,22 @@ func (b *Bot) Think(w *World, p *Player) Input {
 		default:
 			b.drift += -b.drift*0.08 + b.rng.NormFloat64()*b.AimErr*0.4
 			b.fight(w, p, &b.mind)
+			if w.Dry(p) { // up, down
+				b.mind.Fire, b.mind.Next, b.mind.AX, b.mind.AY = true, false, 0, -1
+				if w.Tick/(6+b.React/2)%2 == 0 {
+					b.mind.AY = 1
+				}
+			}
 		}
 	}
 	if p.Dead || w.Phase == Day {
+		if !p.Dead {
+			b.take(w, p, &b.mind)
+		}
 		b.queue = b.queue[:0]
 		return b.mind
 	}
+	b.take(w, p, &b.mind)
 	b.queue = append(b.queue, b.mind)
 	if len(b.queue) <= b.React {
 		return Input{}
@@ -167,6 +199,8 @@ func (b *Bot) haunt(w *World, p *Player, in *Input) {
 }
 
 func (b *Bot) build(w *World, p *Player, in *Input) {
+	w.laden = p.Carry > 0
+	defer func() { w.laden = false }()
 	if p.CarryFuse > 0 {
 		in.Fire = b.press()
 		return
@@ -197,6 +231,10 @@ func (b *Bot) build(w *World, p *Player, in *Input) {
 			return
 		}
 		b.walkTo(w, p, b.spot, in)
+		return
+	}
+	if w.Tick < b.tired {
+		b.walkTo(w, p, b.post(p), in)
 		return
 	}
 	if b.collect(w, p, in) {
@@ -268,7 +306,7 @@ func (b *Bot) later(k uint8) float64 {
 	if !b.Smart {
 		return 0
 	}
-	return [4]float64{KWood: 240, KSpike: 0, KParcel: 120, KWeapon: 0}[min(k, KWeapon)]
+	return [4]float64{KWood: 240, KSpike: 0, KParcel: 120, KPresent: 0}[k]
 }
 
 // dig opens pits on the horde's route, where spikes can go.
@@ -335,12 +373,17 @@ func (b *Bot) collect(w *World, p *Player, in *Input) bool {
 func (b *Bot) wants(w *World, p *Player, reach float64) int {
 	best := -1
 	for c, k := range w.Pick {
-		if k == PickNone || k == PickCane && p.HP > 75 || k == PickBaubles && p.Grenades > 7 || k >= PickWeapon && p.Ammo[k-PickWeapon+1] > 0 {
+		if k == PickNone || k == PickCane && p.HP > 75 || k == PickBaubles && p.Grenades > 7 {
 			continue
 		}
 		x, y := XY(c)
 		if d := math.Hypot(x-p.X, y-p.Y); d < reach {
 			best, reach = c, d
+		}
+	}
+	for _, d := range w.Drops {
+		if l := math.Hypot(d.X-p.X, d.Y-p.Y); l < reach && b.fancies(p, d) {
+			best, reach = At(d.X, d.Y), l
 		}
 	}
 	return best
@@ -375,19 +418,24 @@ func (b *Bot) pick(w *World, p *Player, k uint8) int {
 	trap := func(c int) bool { return w.Map[c] == Pit || w.Map[c] == Spike }
 	switch k {
 	case KWood:
-		// A plug right behind the spikes: the queue has to wait in them.
-		for i := 1; i < len(w.Route); i++ {
-			c, up := w.Route[i], w.Route[i-1]
-			if ring(c) < 2 || !trap(up) || trap(c) {
-				continue
+		if w.Rules.CrateCost >= 8 {
+			if best = b.gate(w, p); best == 0 {
+				best = b.funnel(w, p)
 			}
-			side := W
-			if d := c - up; d == W || d == -W {
-				side = 1
+		} else { // they chew: a plug right behind the spikes, so that the queue has to wait in them
+			for i := 1; i < len(w.Route); i++ {
+				c, up := w.Route[i], w.Route[i-1]
+				if ring(c) < 2 || !trap(up) || trap(c) {
+					continue
+				}
+				side := W
+				if d := c - up; d == W || d == -W {
+					side = 1
+				}
+				try(c, 0)
+				try(c+side, 15)
+				try(c-side, 15)
 			}
-			try(c, 0)
-			try(c+side, 15)
-			try(c-side, 15)
 		}
 		for y := H/2 - 2; y <= H/2+1 && best == 0; y++ {
 			for x := W/2 - 2; x <= W/2+1; x++ {
@@ -397,6 +445,21 @@ func (b *Bot) pick(w *World, p *Player, k uint8) int {
 			}
 		}
 	case KParcel:
+		if w.Rules.Spruces > 0 {
+			for c, t := range w.Map {
+				if t != Tree || ring(c) < 6 {
+					continue
+				}
+				near := 99
+				for _, o := range w.Route {
+					near = min(near, apart(c, o))
+				}
+				if near < int(w.Rules.Glow) {
+					try(c, float64(near)*4)
+				}
+			}
+			return best
+		}
 		for i, c := range w.Route {
 			if r := ring(c); r < 6 {
 				continue
@@ -435,6 +498,9 @@ func (b *Bot) fight(w *World, p *Player, in *Input) {
 		in.Fire = b.press()
 	}
 	goal := b.post(p)
+	if b.mouth > 0 && w.Map[b.mouth] < Solid {
+		goal = b.mouth
+	}
 	if c := b.wants(w, p, 70); c >= 0 {
 		goal = c
 	}
@@ -451,6 +517,9 @@ func (b *Bot) fight(w *World, p *Player, in *Input) {
 		see := d
 		if w.TreeHP > 0 && d > 40 { // what is close to the tree goes first
 			d = 40 + d/4 + math.Hypot(z.X-W*Cell/2, z.Y-H*Cell/2)
+		}
+		if b.Smart && see > 20 && z.gnaw <= w.Tick && !w.Sees(p.X, p.Y, z.X, z.Y) { // behind our own wall: let it come round
+			d += 120
 		}
 		if d < bd && see < 190 && w.Clear(p, z.X, z.Y) {
 			t, bd = z, d
@@ -491,7 +560,7 @@ func (b *Bot) fight(w *World, p *Player, in *Input) {
 	if b.Tricks {
 		b.stunts(w, p, near, in)
 	}
-	in.Ho = in.Ho || p.Fury >= 100 && near < 45 && w.Tick/2%5 == 0
+	in.Rage = p.Fury >= 100 && near < 45 && w.Tick/2%5 == 0
 	patient := b.Tricks
 	if b.Tricks {
 		if x, y, ok := b.parcelAmong(w, p); ok {
@@ -513,12 +582,16 @@ func (b *Bot) fight(w *World, p *Player, in *Input) {
 			}
 		}
 	}
-	reach := [4]float64{150, 55, 60, 170}[p.Weapon]
-	if in.Fire = false; w.Tick/2%12 == p.Idx { // the right tool for the distance
-		special := p.Ammo[1]+p.Ammo[2]+p.Ammo[3] > 0
-		in.Next = p.Weapon != WGun && ad > reach*1.3 || p.Weapon == WGun && special && ad < 50
+	if b.Smart && ad > 20 && t.gnaw <= w.Tick && patient && !w.Sees(p.X, p.Y, t.X, t.Y) && p.Gun() != WNailer {
+		return // no holes in our own wall
 	}
-	in.Fire = ad < reach && !(patient && b.spoils(w, p, math.Atan2(in.AY, in.AX))) && !(b.Tricks && p.Weapon == WGun && p.Heat > 85)
+	reach := gunReach[p.Gun()]
+	if other := p.Slots[Guns][1-p.Sel[Guns]].K; other >= 0 && w.Tick/2%12 == p.Idx { // the right tool for the distance
+		o := gunReach[other]
+		in.Next = in.Next || ad > reach*1.2 && o > reach || ad < o && taste[other] > taste[p.Gun()]
+	}
+	in.Fire = ad < reach && !(patient && b.spoils(w, p, math.Atan2(in.AY, in.AX))) && !(b.Tricks && p.Gun() <= WRifle && p.Heat > 85)
+	b.handy(w, p, near, in)
 	if p.Grenades > 0 && w.Tick/2%15 == p.Idx*2 {
 		ts, tc := math.Sincos(p.Aim)
 		gx, gy := p.X+tc*68, p.Y+ts*68
@@ -549,8 +622,14 @@ func (b *Bot) stunts(w *World, p *Player, near float64, in *Input) {
 			close++
 		}
 	}
-	in.Shove = close > 0
-	in.Dash = close > 1 && p.HP < 60 || p.Burn > 30
+	in.Dash = close > 0 || p.Burn > 30
+	if close > 0 && p.HP >= 60 { // into them, else away
+		for _, z := range w.Zombies {
+			if d := math.Hypot(z.X-p.X, z.Y-p.Y); d < 15 && d > 0 {
+				in.MX, in.MY = (z.X-p.X)/d, (z.Y-p.Y)/d
+			}
+		}
+	}
 	in.Wipe = p.Face > 0.6 && near > 60
 	in.Ho = w.TreeHurt > 0 && p.HP > 70 && w.TreeHP*2 < w.TreeMax
 }
@@ -667,3 +746,204 @@ func (b *Bot) value(w *World, p *Player, x, y float64, t *Zombie) (v float64) {
 
 // Idle is how many ticks of daylight the bot had nothing to do.
 func (b *Bot) Idle() int { return b.idle }
+
+// how far bots shoot with each gun, and how much they like each weapon
+var (
+	gunReach = [NWeapons]float64{140, 150, 55, 55, 170, 115, 50, 110, 85, 140}
+	taste    = [NWeapons]int{WPistol: 0, WRifle: 3, WShotgun: 3, WFlamer: 3, WRocket: 3, WNailer: 2, WFreezer: 2, WHook: 1,
+		WLights: 4, WMinigun: 4, TShovel: 0, TBaubles: 2, TChainsaw: 3, THammer: 1, TBlower: 1}
+)
+
+// fancies tells whether d is worth a walk.
+func (b *Bot) fancies(p *Player, d *Drop) bool {
+	if d.K < 0 {
+		return true
+	}
+	if it := p.slot(d.K); it != nil {
+		return it.N > 0 && it.N < weaponAmmo[d.K]
+	}
+	h := hand(d.K)
+	for _, it := range p.Slots[h] {
+		if it.K < 0 || taste[it.K] < taste[d.K] {
+			return true
+		}
+	}
+	return false
+}
+
+// take holds the shoulder button down when something better lies at p's feet.
+func (b *Bot) take(w *World, p *Player, in *Input) {
+	for h, btn := range [2]*bool{&in.Next, &in.Next2} {
+		d := w.Reachable(p, h)
+		if d == nil || !b.fancies(p, d) || p.slot(d.K) != nil {
+			if p.hold[h] > 0 && p.hold[h] < longPress && b.grab[h] {
+				b.grab[h] = false
+				*btn = false
+			}
+			continue
+		}
+		other := p.Slots[h][1-p.Sel[h]].K
+		if other >= 0 && taste[other] < taste[p.In(h).K] {
+			*btn = p.hold[h] < 6 && w.Tick%16 < 6 // give away the other one
+			continue
+		}
+		*btn, b.grab[h] = true, true
+	}
+}
+
+// handy is what to do with the left hand when they come close.
+func (b *Bot) handy(w *World, p *Player, near float64, in *Input) {
+	reach := [NWeapons]float64{TShovel: 13, TChainsaw: 15, THammer: 16, TBlower: 34}[p.Tool()]
+	if other := p.Slots[Tools][1-p.Sel[Tools]].K; near < 30 && reach == 0 && other >= 0 && w.Tick/2%12 == p.Idx {
+		in.Next2 = true
+	}
+	if near > reach {
+		return
+	}
+	s, c := math.Sincos(p.Aim)
+	for _, q := range w.Players {
+		if dx, dy := q.X-p.X, q.Y-p.Y; b.Lane && q != p && !q.Dead && math.Hypot(dx, dy) < 18 && dx*c+dy*s > 0 {
+			return
+		}
+	}
+	in.Alt = true
+}
+
+// toll is what the ways from all gates to the tree cost the horde: their length, and the traps on them.
+func (b *Bot) toll(w *World) (v float64) {
+	to, goals := &b.plan, YuleCells[:]
+	w.toTree = w.TreeHP > 0
+	if !w.toTree {
+		goals = []int{C(W/2, H/2)}
+	}
+	w.solve(to, goals)
+	for _, s := range w.Spawners[:w.NSpawners] {
+		v += math.Min(400, float64(to[s]))
+		for _, c := range w.Trace(to, s) {
+			switch w.Map[c] {
+			case Pit, Spike, Parcel:
+				v += 6
+			case Wood: // the wall is closed, now they chew
+				v -= 40
+			}
+		}
+	}
+	w.toTree = false
+	return
+}
+
+// funnel finds the place where one more crate does most to lengthen the horde's way and to lead all
+// of it through the same traps.
+func (b *Bot) funnel(w *World, p *Player) int {
+	var cs []int
+	for _, c := range w.Route {
+		if r := ring(c); r < 6 || r > 16 {
+			continue
+		}
+		cs = append(cs, c)
+	}
+	if len(cs) == 0 {
+		return 0
+	}
+	now := b.toll(w)
+	best, bv := 0, 1.0
+	for range 14 {
+		c := cs[b.rng.IntN(len(cs))]
+		if t := w.Map[c]; t == Pit || t == Spike || !w.CanPlace(KWood, c) {
+			continue
+		}
+		old, hp := w.Map[c], w.HP[c]
+		w.Map[c] = Wood
+		v := b.toll(w) - now
+		w.Map[c], w.HP[c] = old, hp
+		for _, o := range nb4 { // walls grow from what is there
+			if t := w.Map[c+o]; t >= Solid {
+				v++
+			}
+		}
+		x, y := XY(c)
+		if v -= math.Hypot(x-p.X, y-p.Y) / 60; v > bv {
+			best, bv = c, v
+		}
+	}
+	return best
+}
+
+// gate puts crates on both sides of the horde's ways, a few cells deep: a corridor.
+func (b *Bot) gate(w *World, p *Player) int {
+	best, bd := 0, math.Inf(1)
+	for i := 1; i < len(w.Route)-1; i++ {
+		c := w.Route[i]
+		if r := ring(c); r < laneFrom || r >= laneFrom+laneLong || w.Tight(c) {
+			continue
+		}
+		side := W // the way goes sideways, the walls are above and below
+		if d := w.Route[i+1] - w.Route[i-1]; d == 2*W || d == -2*W {
+			side = 1
+		}
+		for _, o := range []int{side, -side} {
+			n := c + o
+			if w.Map[n] >= Solid || !w.CanPlace(KWood, n) || slices.Contains(w.Route, n) {
+				continue
+			}
+			x, y := XY(n)
+			if d := math.Hypot(x-p.X, y-p.Y) + 6*float64(ring(c)); d < bd {
+				best, bd = n, d
+			}
+		}
+	}
+	return best
+}
+
+var laneFrom, laneLong = 5, 5
+
+// stand picks a place from where p sees as much of the killing ground as possible that the Santas
+// before p do not cover yet.
+func (b *Bot) stand(w *World, p *Player) int {
+	if len(b.lane) == 0 {
+		return 0
+	}
+	worth := make([]float64, len(b.lane))
+	for i := range worth {
+		worth[i] = 1
+	}
+	var taken []int
+	for range p.Idx + 1 {
+		best, bv := 0, 0.0
+		for y := H/2 - 7; y < H/2+7; y++ {
+			for x := W/2 - 7; x < W/2+7; x++ {
+				c := C(x, y)
+				if r := ring(c); r < 2 || r > 6 || w.Map[c] >= Solid || trap(w, c) || slices.Contains(b.lane, c) {
+					continue
+				}
+				cx, cy := XY(c)
+				v := 0.0
+				for i, l := range b.lane {
+					lx, ly := XY(l)
+					if d := math.Hypot(lx-cx, ly-cy); d > 20 && d < 130 && w.Sees(cx, cy, lx, ly) {
+						v += worth[i]
+					}
+				}
+				for _, o := range taken {
+					v -= 6 / float64(1+apart(o, c))
+				}
+				if v > bv {
+					best, bv = c, v
+				}
+			}
+		}
+		if best == 0 {
+			return 0
+		}
+		taken = append(taken, best)
+		cx, cy := XY(best)
+		for i, l := range b.lane {
+			if lx, ly := XY(l); w.Sees(cx, cy, lx, ly) {
+				worth[i] *= 0.6
+			}
+		}
+	}
+	return taken[p.Idx]
+}
+
+func trap(w *World, c int) bool { return w.Map[c] == Pit || w.Map[c] == Spike }

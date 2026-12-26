@@ -1,9 +1,10 @@
 package sim
 
-// The horde cannot resist a present: the first one to reach a placed parcel starts to unwrap it, and
-// everybody nearby gathers round to see. Whoever waits before shooting it gets the whole party.
+// The horde cannot resist a Christmas tree with lights on: monsters passing by gather round it, the
+// first one there starts to fiddle with the bulbs, and a while later it all blows up. Whoever waits
+// before shooting it gets the whole party. Under the old rules it was a parcel on the ground.
 
-// gift is a parcel being unwrapped.
+// gift is a lit spruce, or parcel, in the hands of the horde.
 type gift struct{ c, t int }
 
 func (w *World) unwrap(c int) {
@@ -18,6 +19,12 @@ func (w *World) unwrap(c int) {
 }
 
 func (w *World) updateGifts() {
+	w.lit = w.lit[:0]
+	for c, t := range w.Map {
+		if t == Parcel {
+			w.lit = append(w.lit, c)
+		}
+	}
 	keep := w.Gifts[:0]
 	var open []int
 	for _, g := range w.Gifts {
@@ -57,8 +64,21 @@ func (w *World) party(z *Zombie) int {
 			at, d = g.c, n
 		}
 	}
+	fresh := false // nobody has touched it yet
+	if at < 0 && w.Rules.Spruces > 0 {
+		d = int(w.Rules.Glow) + 1
+		for _, c := range w.lit {
+			if n := apart(c, z.Cell); n < d {
+				at, d, fresh = c, n, true
+			}
+		}
+	}
 	if at < 0 {
 		return -1
+	}
+	if fresh && d == 1 {
+		w.unwrap(at)
+		return z.Cell
 	}
 	k := w.rng.IntN(4)
 	for i := range nb4 {
@@ -68,6 +88,9 @@ func (w *World) party(z *Zombie) int {
 		}
 	}
 	if d <= 4 {
+		if fresh { // cannot reach it, throws something
+			w.unwrap(at)
+		}
 		return z.Cell
 	}
 	return -1
