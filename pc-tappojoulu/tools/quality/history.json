@@ -1,0 +1,464 @@
+{
+ "note": "Each stage's rules replayed with today's bots: 60 sessions per stage, 3–6 bots, the same worlds for all, not used for tuning.",
+ "stages": [
+  {
+   "name": "Start",
+   "score": 0.5217,
+   "score_se": 0.0047,
+   "paper": 0.3707,
+   "paper_se": 0.0171,
+   "genre": 0.673,
+   "genre_se": 0.0093,
+   "criteria": {
+    "Completion": 0.9,
+    "Duration": 0.529,
+    "Uncertainty": -0.266,
+    "Drama": 0.056,
+    "Lead change": 0.015,
+    "Permanence": 0.804,
+    "Killer moves": 0.068,
+    "Action": 0.517,
+    "Alive": 0.705,
+    "Shared glory": 0.927,
+    "Escalation": 0.634,
+    "Close shaves": 0.808,
+    "Kill variety": 0.447
+   },
+   "minutes": [
+    3.9,
+    11.9,
+    14.7,
+    18.0,
+    16.0,
+    23.9
+   ],
+   "dead": 29.333333333333332,
+   "horde": 8.333333333333334
+  },
+  {
+   "name": "Harder horde, deadlier pits",
+   "score": 0.534,
+   "score_se": 0.006,
+   "paper": 0.4053,
+   "paper_se": 0.0088,
+   "genre": 0.663,
+   "genre_se": 0.0095,
+   "criteria": {
+    "Completion": 1.0,
+    "Duration": 0.543,
+    "Uncertainty": -0.175,
+    "Drama": 0.114,
+    "Lead change": 0.031,
+    "Permanence": 0.72,
+    "Killer moves": 0.137,
+    "Action": 0.416,
+    "Alive": 0.759,
+    "Shared glory": 0.891,
+    "Escalation": 0.599,
+    "Close shaves": 0.801,
+    "Kill variety": 0.509
+   },
+   "minutes": [
+    4.7,
+    7.3,
+    6.0,
+    8.9,
+    9.0,
+    8.8
+   ],
+   "dead": 24.0,
+   "horde": 10.333333333333334
+  },
+  {
+   "name": "Tree to defend",
+   "score": 0.5477,
+   "score_se": 0.0018,
+   "paper": 0.4253,
+   "paper_se": 0.0081,
+   "genre": 0.6707,
+   "genre_se": 0.0105,
+   "criteria": {
+    "Completion": 1.0,
+    "Duration": 0.438,
+    "Uncertainty": -0.13,
+    "Drama": 0.128,
+    "Lead change": 0.03,
+    "Permanence": 0.798,
+    "Killer moves": 0.144,
+    "Action": 0.506,
+    "Alive": 0.678,
+    "Shared glory": 0.869,
+    "Escalation": 0.593,
+    "Close shaves": 0.879,
+    "Kill variety": 0.501
+   },
+   "minutes": [
+    2.0,
+    5.7,
+    5.4,
+    6.6,
+    6.8,
+    7.5
+   ],
+   "dead": 32.0,
+   "horde": 8.666666666666666
+  },
+  {
+   "name": "Horde keeps to its route",
+   "score": 0.5257,
+   "score_se": 0.0114,
+   "paper": 0.3763,
+   "paper_se": 0.0233,
+   "genre": 0.675,
+   "genre_se": 0.001,
+   "criteria": {
+    "Completion": 1.0,
+    "Duration": 0.464,
+    "Uncertainty": -0.253,
+    "Drama": 0.098,
+    "Lead change": 0.021,
+    "Permanence": 0.743,
+    "Killer moves": 0.124,
+    "Action": 0.453,
+    "Alive": 0.701,
+    "Shared glory": 0.889,
+    "Escalation": 0.603,
+    "Close shaves": 0.903,
+    "Kill variety": 0.501
+   },
+   "minutes": [
+    2.8,
+    5.9,
+    6.3,
+    6.8,
+    7.5,
+    7.2
+   ],
+   "dead": 30.0,
+   "horde": 8.0
+  },
+  {
+   "name": "Tougher crates",
+   "score": 0.5343,
+   "score_se": 0.0046,
+   "paper": 0.403,
+   "paper_se": 0.0068,
+   "genre": 0.6657,
+   "genre_se": 0.0028,
+   "criteria": {
+    "Completion": 1.0,
+    "Duration": 0.485,
+    "Uncertainty": -0.204,
+    "Drama": 0.116,
+    "Lead change": 0.028,
+    "Permanence": 0.792,
+    "Killer moves": 0.149,
+    "Action": 0.421,
+    "Alive": 0.687,
+    "Shared glory": 0.87,
+    "Escalation": 0.612,
+    "Close shaves": 0.92,
+    "Kill variety": 0.483
+   },
+   "minutes": [
+    3.3,
+    4.9,
+    6.4,
+    8.0,
+    6.9,
+    7.7
+   ],
+   "dead": 31.0,
+   "horde": 7.666666666666667
+  },
+  {
+   "name": "Waves adapt, rifle overheats",
+   "score": 0.5343,
+   "score_se": 0.0081,
+   "paper": 0.3877,
+   "paper_se": 0.0069,
+   "genre": 0.681,
+   "genre_se": 0.0093,
+   "criteria": {
+    "Completion": 0.967,
+    "Duration": 0.591,
+    "Uncertainty": -0.261,
+    "Drama": 0.084,
+    "Lead change": 0.016,
+    "Permanence": 0.815,
+    "Killer moves": 0.094,
+    "Action": 0.542,
+    "Alive": 0.835,
+    "Shared glory": 0.96,
+    "Escalation": 0.594,
+    "Close shaves": 0.684,
+    "Kill variety": 0.469
+   },
+   "minutes": [
+    5.4,
+    6.4,
+    15.4,
+    17.3,
+    19.6,
+    17.6
+   ],
+   "dead": 16.333333333333332,
+   "horde": 25.0
+  },
+  {
+   "name": "Parcels draw a crowd",
+   "score": 0.5273,
+   "score_se": 0.0062,
+   "paper": 0.3643,
+   "paper_se": 0.0032,
+   "genre": 0.6907,
+   "genre_se": 0.0125,
+   "criteria": {
+    "Completion": 0.85,
+    "Duration": 0.466,
+    "Uncertainty": -0.27,
+    "Drama": 0.07,
+    "Lead change": 0.014,
+    "Permanence": 0.818,
+    "Killer moves": 0.089,
+    "Action": 0.563,
+    "Alive": 0.817,
+    "Shared glory": 0.956,
+    "Escalation": 0.602,
+    "Close shaves": 0.686,
+    "Kill variety": 0.519
+   },
+   "minutes": [
+    4.2,
+    9.7,
+    15.8,
+    19.4,
+    16.6,
+    20.3
+   ],
+   "dead": 18.333333333333332,
+   "horde": 30.333333333333332
+  },
+  {
+   "name": "Corridors restored",
+   "score": 0.524,
+   "score_se": 0.0042,
+   "paper": 0.3523,
+   "paper_se": 0.0063,
+   "genre": 0.6963,
+   "genre_se": 0.002,
+   "criteria": {
+    "Completion": 0.883,
+    "Duration": 0.502,
+    "Uncertainty": -0.281,
+    "Drama": 0.068,
+    "Lead change": 0.019,
+    "Permanence": 0.724,
+    "Killer moves": 0.091,
+    "Action": 0.55,
+    "Alive": 0.832,
+    "Shared glory": 0.959,
+    "Escalation": 0.592,
+    "Close shaves": 0.721,
+    "Kill variety": 0.524
+   },
+   "minutes": [
+    6.8,
+    6.4,
+    14.5,
+    18.5,
+    19.1,
+    17.2
+   ],
+   "dead": 16.666666666666668,
+   "horde": 29.333333333333332
+  },
+  {
+   "name": "Presents, lit spruces, reloading",
+   "score": 0.531,
+   "score_se": 0.0119,
+   "paper": 0.3467,
+   "paper_se": 0.0194,
+   "genre": 0.7153,
+   "genre_se": 0.0047,
+   "criteria": {
+    "Completion": 1.0,
+    "Duration": 0.514,
+    "Uncertainty": -0.305,
+    "Drama": 0.07,
+    "Lead change": 0.015,
+    "Permanence": 0.643,
+    "Killer moves": 0.107,
+    "Action": 0.522,
+    "Alive": 0.857,
+    "Shared glory": 0.925,
+    "Escalation": 0.617,
+    "Close shaves": 0.594,
+    "Kill variety": 0.778
+   },
+   "minutes": [
+    4.8,
+    8.7,
+    7.2,
+    10.5,
+    7.6,
+    9.9
+   ],
+   "dead": 14.666666666666666,
+   "horde": 44.666666666666664
+  },
+  {
+   "name": "Gentler wave control",
+   "score": 0.5313,
+   "score_se": 0.0087,
+   "paper": 0.3327,
+   "paper_se": 0.0109,
+   "genre": 0.73,
+   "genre_se": 0.0065,
+   "criteria": {
+    "Completion": 0.983,
+    "Duration": 0.622,
+    "Uncertainty": -0.338,
+    "Drama": 0.057,
+    "Lead change": 0.015,
+    "Permanence": 0.599,
+    "Killer moves": 0.078,
+    "Action": 0.531,
+    "Alive": 0.856,
+    "Shared glory": 0.937,
+    "Escalation": 0.615,
+    "Close shaves": 0.634,
+    "Kill variety": 0.808
+   },
+   "minutes": [
+    4.9,
+    6.7,
+    9.9,
+    11.0,
+    13.7,
+    10.9
+   ],
+   "dead": 14.666666666666666,
+   "horde": 43.333333333333336
+  }
+ ],
+ "strategies": [
+  {
+   "stage": 0,
+   "nights": {
+    "Gun only": [
+     16,
+     0.0
+    ],
+    "Crates": [
+     16,
+     0.0
+    ],
+    "Spike pits": [
+     15.97,
+     0.03
+    ],
+    "Lights": [
+     16,
+     0.0
+    ],
+    "Pits + lights": [
+     16,
+     0.0
+    ],
+    "All": [
+     15.94,
+     0.04
+    ]
+   }
+  },
+  {
+   "stage": 6,
+   "nights": {
+    "Gun only": [
+     5.66,
+     0.51
+    ],
+    "Crates": [
+     5.94,
+     0.38
+    ],
+    "Spike pits": [
+     5.66,
+     0.22
+    ],
+    "Lights": [
+     5.81,
+     0.49
+    ],
+    "Pits + lights": [
+     6.19,
+     0.27
+    ],
+    "All": [
+     6.09,
+     0.3
+    ]
+   }
+  },
+  {
+   "stage": 7,
+   "nights": {
+    "Gun only": [
+     6.12,
+     0.57
+    ],
+    "Crates": [
+     5.66,
+     0.47
+    ],
+    "Spike pits": [
+     6,
+     0.22
+    ],
+    "Lights": [
+     5.09,
+     0.43
+    ],
+    "Pits + lights": [
+     6.12,
+     0.23
+    ],
+    "All": [
+     5.97,
+     0.27
+    ]
+   }
+  },
+  {
+   "stage": 9,
+   "nights": {
+    "Gun only": [
+     2.88,
+     0.2
+    ],
+    "Crates": [
+     2.81,
+     0.25
+    ],
+    "Spike pits": [
+     3.44,
+     0.29
+    ],
+    "Lights": [
+     3.88,
+     0.28
+    ],
+    "Pits + lights": [
+     4.66,
+     0.36
+    ],
+    "All": [
+     4.19,
+     0.37
+    ]
+   }
+  }
+ ],
+ "strategy_note": "Four expert bots, 32 worlds per\nplan, ±1 standard error. Games\nstop after 25 minutes: at stage 0\nevery plan got that far (16 nights),\nso nothing can be told apart.\n\nStages 6 and 7 have parcels\ninstead of lights."
+}
