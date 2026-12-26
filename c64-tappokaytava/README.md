@@ -3,7 +3,12 @@
 A Commodore 64 version of the web game, written in C (cc65) with the hot paths in 6502
 assembly. It runs at a full 50 fps on PAL. Joystick in port 2.
 
-![Title and night 8](release/screenshot.png)
+| | |
+|---|---|
+| ![Title screen](screenshots/title.png) | ![Day: route preview](screenshots/day-route.png) |
+| Title screen | Day: the red dots preview the zombies' route |
+| ![Sandbag fort with a corridor](screenshots/fort-corridor.png) | ![Night 8: the horde in a corridor](screenshots/night8-horde.png) |
+| A sandbag fort with one corridor in, night 2 | Night 8: the horde pushed into a line, blood everywhere |
 
 ## Run
 

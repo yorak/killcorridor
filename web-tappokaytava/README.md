@@ -6,6 +6,13 @@ Web Audio. Works on phones (twin virtual sticks) and on desktop.
 
 Published as a Claude artifact: https://claude.ai/artifact/UHUGbRNFgMisdXFvKjH4Jc
 
+| | |
+|---|---|
+| ![Title screen](screenshots/menu.jpg) | ![Night: firing down a walled corridor](screenshots/night-corridor.jpg) |
+| Title screen | Night 1: firing down a walled corridor by flashlight |
+| ![Spiked corridor on a phone](screenshots/spike-corridor-mobile.jpg) | ![Grenade blast and gore](screenshots/gore.jpg) |
+| A spiked corridor, phone layout with the virtual stick | A grenade into the crowd |
+
 ## Play
 
 Open `index.html` in a browser, or serve this folder as static files. Landscape works best on
