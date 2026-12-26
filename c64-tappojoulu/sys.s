@@ -1,10 +1,14 @@
-; Tappokäytävä C64 – raster-IRQ ja zombien reitityskenttä (SPFA, aikaviipaloitu)
+; Tappojoulu – raster-IRQ ja zombien reitityskenttä (SPFA, aikaviipaloitu)
 .include "zeropage.inc"
-.import _music_play, _snowbase, _snowbuf
-.export _snow_step
+.ifndef BOT
+.import _music_play
+.endif
+.import _snowbase, _snowbuf
+.export _snow_step, _flow_src2, _swap_pl
+.import _pl, _p2
 .export _flow_pops, _flow_ovf, _irq_init, _frame_flag, _rnd, _seed, _fieldbg, _hudbg, _fscroll, _bordcol, _flow_start, _flow_run, _flow_cur, _flow_busy, _flow_reset
 
-BEDROCK = 21
+BEDROCK = 20
 NCELLS  = 920
 ; sivurajoille kohdistetut taulukot (1 kt kukin), sama kuin main.c:ssä
 MAPA  = $9800
@@ -17,8 +21,14 @@ DISTB = $B000
 INQA  = $B400
 
 .segment "BSS"
+.ifdef BOT                      ; tilaa botille: spritet on jo kopioitu
+.import _gfx_sprites
+qlo = _gfx_sprites+400
+qhi = _gfx_sprites+656
+.else
 qlo:    .res 256
 qhi:    .res 256
+.endif
 
 .segment "DATA"
 _flow_cur:  .word DISTA
@@ -37,6 +47,7 @@ qh:         .byte 0
 qt:         .byte 0
 fstate:     .byte 0
 fstart:     .word 0
+_flow_src2: .word 0             ; toinen lähtösolu (sama kuin 1. jos yksi pelaaja)
 budget:     .byte 0
 ; lattioiden kulkukustannus (ruoho, kuoppa, piikkikuoppa, vesi, luola, raunio)
 costtab:    .byte 1,3,3,2,1,1,1,1,1,1,1,1,1,1,1,1
@@ -45,7 +56,7 @@ costtab:    .byte 1,3,3,2,1,1,1,1,1,1,1,1,1,1,1,1
 
 ; ---------------- raster-IRQ: kaksi jakoa ----------------
 ; rivi 68 (pelikentän 1. rivi = peruskallio peittää värinvaihdon): kentän tausta + vieritys
-; rivi 250: HUD-tausta, frame_flag, KERNALin näppäimistö ($EA31). CIA-IRQ pois.
+; rivi 250: HUD-tausta, frame_flag, musiikki. CIA-IRQ ja KERNALin näppäimistöluku pois.
 _irq_init:
         sei
         lda #$7f
@@ -94,8 +105,10 @@ irq:
         sta irqstate
         lda #1
         sta _frame_flag
+.ifndef BOT
         jsr _music_play
-        jmp $ea31
+.endif
+        jmp $ea81               ; ei $EA31: näppäimistöä ei lueta lainkaan
 
 ; ---------------- u8 rnd(void): 16-bit Galois LFSR ----------------
 _rnd:
@@ -193,8 +206,9 @@ _flow_run:
         sta budget
         lda fstate
         cmp #5
-        beq fr_loop
-        cmp #4
+        bne :+
+        jmp fr_loop
+:       cmp #4
         beq fr_init
         ; täytä yksi sivu: dist=255, inq=0
         clc
@@ -245,6 +259,31 @@ fr_init:  ; dist[start]=0, inq[start]=1, jono=[start]
         sta qt
         lda #5
         sta fstate
+        ; toinen pelaaja: dist=0, inq=1, jono=[start, src2]
+        lda _flow_src2
+        cmp fstart
+        bne @two
+        ldx _flow_src2+1
+        cpx fstart+1
+        bne @two
+        jmp fr_loop
+@two:   sta ptr3
+        sta ptr4
+        sta qlo+1
+        lda _flow_src2+1
+        sta qhi+1
+        clc
+        adc dsthi
+        sta ptr3+1
+        lda _flow_src2+1
+        clc
+        adc #>INQA
+        sta ptr4+1
+        tya
+        sta (ptr3),y
+        lda #1
+        sta (ptr4),y
+        inc qt
 fr_loop:  ldx qh
         cpx qt
         bne fr_pop
@@ -322,31 +361,31 @@ fr_out:   lda #0
         ldx #0
         rts
 
-; ---------------- sisälmysten fysiikka (spritet 2-6) ----------------
+; ---------------- sisälmysten fysiikka (spritet 2-4) ----------------
 ; palauttaa bittimaskin sisälmyksistä, jotka laskeutuivat lopullisesti tässä ruudussa
 .export _gxl, _gxh, _gyl, _gyh, _gzl, _gzh, _gvxl, _gvxh, _gvyl, _gvyh, _gvzl, _gvzh, _glife, _gib_phys
 .import _msbx
 .segment "BSS"
-_gxl:   .res 5
-_gxh:   .res 5
-_gyl:   .res 5
-_gyh:   .res 5
-_gzl:   .res 5
-_gzh:   .res 5
-_gvxl:  .res 5
-_gvxh:  .res 5
-_gvyl:  .res 5
-_gvyh:  .res 5
-_gvzl:  .res 5
-_gvzh:  .res 5
-_glife: .res 5
+_gxl:   .res 3
+_gxh:   .res 3
+_gyl:   .res 3
+_gyh:   .res 3
+_gzl:   .res 3
+_gzh:   .res 3
+_gvxl:  .res 3
+_gvxh:  .res 3
+_gvyl:  .res 3
+_gvyh:  .res 3
+_gvzl:  .res 3
+_gvzh:  .res 3
+_glife: .res 3
 gres:   .res 1
 gtx:    .res 1
 gmsb:   .res 1
 .segment "RODATA"
-gbit:   .byte 1,2,4,8,16
-spbit:  .byte 4,8,16,32,64
-spnbit: .byte $fb,$f7,$ef,$df,$bf
+gbit:   .byte 1,2,4
+spbit:  .byte 4,8,16
+spnbit: .byte $fb,$f7,$ef
 .segment "CODE"
 _gib_phys:
         lda #0
@@ -495,7 +534,7 @@ _gib_phys:
         ora spbit,x
 @m0:    sta _msbx
 @next:  inx
-        cpx #5
+        cpx #3
         beq @done
         jmp @loop
 @done:  lda gres
@@ -707,4 +746,100 @@ sn_o:   lda _snowbase,x
         sta SNOWCH,x
         dex
         bpl sn_o
+        rts
+
+; ---------------- void __fastcall__ swap_pl(u8 n): vaihtaa pelaajien tilat (pl <-> p2), n = tavuja - 1 ----------------
+_swap_pl:
+        tax
+@l:     ldy _pl,x
+        lda _p2,x
+        sta _pl,x
+        tya
+        sta _p2,x
+        dex
+        bpl @l
+        rts
+
+; ---------------- u8 boxfree(void): mahtuuko 6x6-runko kohtaan (_bx, _by) ----------------
+.export _boxfree
+.import _bx, _by, _ROW
+.segment "BSS"
+bfx0:    .res 1
+bfx1:    .res 1
+.segment "CODE"
+_boxfree:
+        sec
+        lda _bx
+        sbc #3
+        tay
+        lda _bx+1
+        sbc #0
+        lsr
+        tya
+        ror
+        lsr
+        lsr
+        sta bfx0
+        clc
+        lda _bx
+        adc #2
+        tay
+        lda _bx+1
+        adc #0
+        lsr
+        tya
+        ror
+        lsr
+        lsr
+        sta bfx1
+        lda _by
+        sec
+        sbc #3
+        lsr
+        lsr
+        and #$fe                ; rivi * 2 = ROWin indeksi
+        sta tmp1
+        jsr bfrow
+        bne @no
+        lda _by
+        clc
+        adc #2
+        lsr
+        lsr
+        and #$fe
+        cmp tmp1
+        beq @yes
+        jsr bfrow
+        bne @no
+@yes:   lda #1
+        ldx #0
+        rts
+@no:    lda #0
+        tax
+        rts
+; Z=1 jos rivin molemmat ruudut ovat vapaat
+bfrow:  tax
+        lda _ROW,x
+        sta ptr1
+        sta ptr2
+        lda _ROW+1,x
+        clc
+        adc #>MAPA
+        sta ptr1+1
+        lda _ROW+1,x
+        adc #>OCCA
+        sta ptr2+1
+        ldy bfx0
+        lda (ptr1),y
+        cmp #16
+        bcs @bad
+        lda (ptr2),y
+        bne @bad
+        ldy bfx1
+        lda (ptr1),y
+        cmp #16
+        bcs @bad
+        lda (ptr2),y
+        rts
+@bad:   lda #1
         rts
