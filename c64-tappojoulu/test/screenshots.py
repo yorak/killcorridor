@@ -7,7 +7,14 @@ while True:  # "PAINA TULTA" vilkkuu
     if v.peek(0xC000 + 23 * 40 + 13)[0] == 16:
         break
     v.go(); time.sleep(0.02)
-v.start((16, 16), seed=1); v.poke('dbg_mode', 2)
+v.start((16, 16), seed=1); v.wait_frames(112)
+for x, g in ((16, 1), (18, 2), (22, 3)):  # näytteeksi kaikki pyssyt lahjan viereen
+    v.poke(MAP + 13 * 40 + x, 0); v.poke(HP + 13 * 40 + x, g); v.poke(FL + 13 * 40 + x, 128)
+v.poke('dbg_cmd', 1); v.wait_frames(3)
+v.shot(SC + 'x_lahja.png')
+for x in (16, 18, 22):
+    v.poke(FL + 13 * 40 + x, 0)
+v.poke('dbg_cmd', 1); v.poke('dbg_mode', 2)
 def until(cond, step=16, n=2000):
     for _ in range(n):
         v.wait_frames(step)
@@ -24,6 +31,4 @@ until(lambda: 4 < v.peek('ex_t')[0] < 12, step=3)  # valkoinen välähdys on ohi
 v.shot(SC + 'x_valot.png')
 until(lambda: v.peek('nz')[0] >= 14 or v.peek('to_spawn')[0] == 0)
 v.shot(SC + 'x_night.png')
-v.setpl(0, 'php', 0); v.setpl(1, 'php', 0); v.poke('bot_lvl', 2); v.wait_frames(260)
-v.shot(SC + 'x_lahja.png')
 v.quit()

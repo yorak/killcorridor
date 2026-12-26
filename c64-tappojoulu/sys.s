@@ -18,8 +18,14 @@ DISTB = $B000
 INQA  = $B400
 
 .segment "BSS"
+.ifdef BOT                      ; tilaa botille: spritet on jo kopioitu
+.import _gfx_sprites
+qlo = _gfx_sprites+400
+qhi = _gfx_sprites+656
+.else
 qlo:    .res 256
 qhi:    .res 256
+.endif
 
 .segment "DATA"
 _flow_cur:  .word DISTA

@@ -38,11 +38,14 @@ typedef signed int s16;
 #define T_BEDROCK 20
 
 #define FL_BLOOD 1
+#define FL_GIFT 2
 #define FL_MED 4
 #define FL_PATH 8
 #define FL_X 16
 #define FL_NEW 32
 #define FL_PBOX 64
+#define FL_GUN 128 /* pyssyn tyyppi on ruudun hp:ssä */
+#define FL_THING (FL_MED | FL_GIFT | FL_GUN)
 #define FL_KEEP (FL_BLOOD | FL_PBOX)
 
 /* sivurajoille kohdistetut taulukot vapaassa muistissa (ohjelma < $9800, pino $B800-$BFFF) */
@@ -94,7 +97,7 @@ static const u8 BIT[8] = {1, 2, 4, 8, 16, 32, 64, 128};
 static const u8 TMAX[21] = {0, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 120, 60, 120, 60, 255};
 
 /* ---------------- tila ---------------- */
-static u8 phase; /* 0 otsikko 1 päivä 2 yö 3 kuollut 4 lahjan haku */
+static u8 phase; /* 0 otsikko 1 päivä 2 yö 3 kuollut 4 odottaa uutta peliä */
 u16 frame;
 u8 night, nightsurv;
 u16 kills, hiscore;
@@ -114,6 +117,7 @@ typedef struct {
     u8 heat, overheat, fire_cd, act_cd;
     u8 item, cnt, ctick, placing;
     u8 joy, ojoy, on;
+    u8 gun;
 } Player;
 Player pl, p2;
 #define OFF 0
@@ -133,8 +137,21 @@ u8 bot_got[2][5], bot_put[2][5]; /* noudot ja käytöt tavaroittain */
 #define I_SPIKE 2
 #define I_BLOCK 3
 #define I_LIGHT 4
-#define I_PRESENT 5
 static const u8 IGIVE[5] = {0, 10, 6, 12, 3}; /* lapio: sekunteja */
+
+/* pyssyt: kullakin pelaajalla yksi. Uudet tulevat lahjoista. */
+#define NGUN 4
+#define G_PISTOL 0
+#define G_SHOT 1
+#define G_AUTO 2
+#define G_ROCKET 3
+static const u8 GRANGE[NGUN] = {14, 7, 14, 12};
+static const u8 GCD[NGUN] = {7, 12, 4, 50};
+static const u8 GHEAT[NGUN] = {14, 21, 9, 100};
+static const u8 GDMG[NGUN] = {1, 2, 1, 0};
+static const u8 GPIERCE[NGUN] = {3, 2, 2, 1};
+static const u8 GCHR[NGUN] = {0, 92, 93, 136};
+static const char *const GUNN[NGUN] = {"pyssy     ", "haulikko  ", "sarjatuli ", "singko    "};
 
 /* reki */
 #define SL_OFF 0
@@ -148,7 +165,7 @@ static const u8 IGIVE[5] = {0, 10, 6, 12, 3}; /* lapio: sekunteja */
 #define SL_GAP 30
 #define SL_CYCLE (SL_GAP + SL_FLY + SL_PARKT + SL_FLY)
 #define DAY_T (4 * SL_CYCLE + 250)
-u8 sl_st, sl_item, sl_y, sl_got;
+u8 sl_st, sl_item, sl_y;
 u16 sl_x, sl_t;
 
 /* valokuuset */
@@ -188,7 +205,12 @@ static const u8 ZWALL[4] = {5, 4, 14, 5};
 
 /* väliaikaiset merkit (jäljet, välähdykset) */
 #define NTMP 32
+#ifdef BOT
+#define tmpa ((u16 *)(gfx_sprites + 912)) /* tilaa botille, ks. newc */
+#define tmpb ((u16 *)(gfx_sprites + 976))
+#else
 u16 tmpa[NTMP], tmpb[NTMP];
+#endif
 u8 ntmpa, ntmpb, tcur;
 
 /* sisälmykset: spritet 2-4 */
@@ -324,8 +346,10 @@ static void drawc(void) {
         cl = TCL[t];
         if (t == T_GRASS) {
             cl = grasscol;
-            if (f & (FL_MED | FL_PATH | FL_BLOOD)) {
-                if (f & FL_MED) { ch = 137; cl = 8 + 1; }
+            if (f & (FL_THING | FL_PATH | FL_BLOOD)) {
+                if (f & FL_GIFT) { ch = 91; cl = 8 + 7; }
+                else if (f & FL_GUN) { ch = GCHR[hp[dc]]; cl = 4; }
+                else if (f & FL_MED) { ch = 137; cl = 8 + 1; }
                 else if (f & FL_PATH) { ch = 69; cl = 8 + 2; }
                 else ch = 67 + (tv[dc] & 1);
             } else ch += tv[dc];
@@ -414,7 +438,7 @@ static void gib_update(void) {
 #define H_PHASE 64
 #define H_KILLS 128
 #define HB(b) (pi ? (b) << 3 : (b)) /* pelaajan 2 bitit 8, 16, 32 */
-static const char *const ITEMN[5] = {"pyssy  ", "lapio  ", "piikit ", "kuutiot", "valot  "};
+static const char *const ITEMN[5] = {"", "lapio  ", "piikit ", "kuutiot", "valot  "};
 static const u8 PCOL[2] = {5, 14};
 
 static void hud_static(void) {
@@ -435,9 +459,11 @@ static void hud_player(Player *p, u8 f, u8 x, u8 num) {
     }
     if (f & H_HEAT) bar(x + 11, 0, (u8)(p->heat / 7), 3, p->overheat ? 2 : 7);
     if ((f & H_ITEM) && !msg_t) {
-        puts_at(x, 1, ITEMN[p->item], p->item ? 7 : 1);
-        if (p->item) pnum(x + 8, 1, p->cnt, 2, 7);
-        else puts_at(x + 8, 1, "  ", 1);
+        if (p->item) {
+            puts_at(x, 1, ITEMN[p->item], 7);
+            puts_at(x + 7, 1, " ", 7);
+            pnum(x + 8, 1, p->cnt, 2, 7);
+        } else puts_at(x, 1, GUNN[p->gun], 1);
     }
 }
 static void hud_update(void) {
@@ -527,6 +553,7 @@ static void gen_world(void) {
 
 /* ---------------- räjähdykset ---------------- */
 static void zkill(u8 i, u8 big);
+static void zset_ch(u8 i);
 static void destroy_cell(u16 c);
 
 static void explode_q(u16 c, u8 r, u8 delay) {
@@ -563,7 +590,7 @@ static u8 closest(u8 cx, u8 cy) {
 }
 static void do_explode(u16 c, u8 r) {
     static s8 dx, dy;
-    static u8 cx, cy, o, ad;
+    static u8 cx, cy, o, ad, k;
     static u16 n;
     cy = (u8)(c / 40);
     cx = (u8)(c - ROW[cy]);
@@ -577,8 +604,10 @@ static void do_explode(u16 c, u8 r) {
             o = occ[n];
             if (o) {
                 --o;
-                if (zh[o] <= 10) zkill(o, 1);
-                else zh[o] -= 10;
+                /* singko (r=2) kaataa krampuksen ja tontun, ei peikkoa eikä lumiukkoa */
+                k = r == 2 ? 5 : 10;
+                if (zh[o] <= k) zkill(o, 1);
+                else { zh[o] -= k; zset_ch(o); draw(n); }
             }
             /* tavalliset kuuset säästyvät, valokuuset syttyvät ketjussa */
             o = map[n];
@@ -691,7 +720,7 @@ static void zkill(u8 i, u8 big) {
     S_SPLAT();
     if (shake < 3) shake = 3;
     if (t == 3) explode_q(c, 1, 3);
-    else if (map[c] == T_GRASS && rnd() < 7) fl[c] |= FL_MED;
+    else if (map[c] == T_GRASS && !(fl[c] & FL_THING) && rnd() < 7) fl[c] |= FL_MED;
     draw(c);
 }
 static void zhurt(u8 i, u8 dmg) {
@@ -813,7 +842,11 @@ static void zombies_update(void) {
 }
 
 /* ---------------- reittiesikatselu (päivällä) ---------------- */
+#ifdef BOT
+#define newc ((u16 *)gfx_sprites) /* tilaa botille: spritet on jo kopioitu */
+#else
 u16 newc[NPATH];
+#endif
 static void preview_clear(void) {
     static u16 k, c;
     for (k = 0; k < npath; ++k) {
@@ -865,36 +898,52 @@ static void preview_make(void) {
 }
 
 /* ---------------- toiminnot ---------------- */
-static void fire_gun(void) {
-    static u16 c;
-    static u8 s, pierce, t, x, y, o;
+/* yksi luotirata suuntaan d */
+static void ray(u8 d) {
+    static u16 c, n;
+    static u8 s, pierce, t, x, y, o, g;
+    g = pl.gun;
     c = pl.pc;
     x = (u8)(pl.px >> 3);
     y = (u8)(pl.py >> 3);
     pierce = 0;
-    for (s = 0; s < 14; ++s) {
-        x += DX[pl.pdir];
-        y += DY[pl.pdir];
-        if (x < 1 || x > 38 || y < 1 || y > 21) break;
-        c += DOFF[pl.pdir];
-        o = occ[c];
+    for (s = 0; s < GRANGE[g]; ++s) {
+        x += DX[d];
+        y += DY[d];
+        n = c + DOFF[d];
+        t = x < 1 || x > 38 || y < 1 || y > 21 ? T_BEDROCK : map[n];
+        o = occ[n];
+        if (g == G_ROCKET && (o || t >= 16)) {
+            /* osuma seinään räjähtää sen edessä, ettei rako jää välistä */
+            if (o || t != T_BEDROCK) c = n;
+            break;
+        }
+        if (t == T_BEDROCK) return;
+        c = n;
         if (o) {
-            zhurt(o - 1, 1);
-            if (++pierce >= 3) break;
+            zhurt(o - 1, GDMG[g]);
+            if (++pierce >= GPIERCE[g]) return;
             continue;
         }
-        t = map[c];
         if (t >= 16) {
             if (t == T_LIT) destroy_cell(c);
             else tmp_add(c, 140, 8 + 7, 2);
-            break;
+            return;
         }
-        tmp_add(c, TRCH[pl.pdir], 7, 2);
+        tmp_add(c, TRCH[d], 7, 2);
+    }
+    if (g == G_ROCKET) explode_q(c, 2, 1);
+}
+static void fire_gun(void) {
+    ray(pl.pdir);
+    if (pl.gun == G_SHOT) {
+        ray((pl.pdir + 1) & 7);
+        ray((pl.pdir + 7) & 7);
     }
     S_SHOT();
     SPCOL(pi) = 7;
-    pl.fire_cd = 7;
-    pl.heat += 14;
+    pl.fire_cd = GCD[pl.gun];
+    pl.heat += GHEAT[pl.gun];
     if (pl.heat >= 100) { pl.heat = 100; pl.overheat = 1; S_HOT(); }
     hud_dirty |= HB(H_HEAT);
 }
@@ -902,7 +951,7 @@ static void fire_gun(void) {
 static u8 can_use(u16 c) {
     static u8 t;
     t = map[c];
-    if (occ[c] || inpbox(c)) return 0;
+    if (occ[c] || inpbox(c) || (t == T_GRASS && (fl[c] & FL_THING))) return 0;
     switch (pl.item) {
     case I_SHOVEL:
         return t == T_GRASS || t == T_RUBBLE || t == T_SPIKE || t == T_ROCK || t == T_BLOCK;
@@ -910,7 +959,7 @@ static u8 can_use(u16 c) {
         return t == T_TREE;
     case I_SPIKE:
     case I_BLOCK:
-        return (t == T_GRASS || t == T_RUBBLE || t == T_PIT) && !(fl[c] & FL_MED);
+        return t == T_GRASS || t == T_RUBBLE || t == T_PIT;
     }
     return 0;
 }
@@ -1010,6 +1059,26 @@ static void move_axis(s8 dx, s8 dy) {
         if (BOXFREE(pl.px + 2, ny) && BOXFREE(pl.px + 1, pl.py)) { ++pl.px; return; }
     }
 }
+/* avaa lahjan ruudussa pl.pc: pyssy tupsahtaa viereen, sivuun kulkusuunnasta,
+   joten ei-toivottua ei poimi vahingossa kävelemällä eteenpäin */
+static void open_gift(void) {
+    static const u8 TURN[8] = {2, 6, 3, 5, 1, 7, 4, 0};
+    static u8 k, g;
+    static u16 c;
+    for (k = 0; k < 8; ++k) {
+        c = pl.pc + DOFF[(pl.pdir + TURN[k]) & 7];
+        if (map[c] == T_GRASS && !occ[c] && !inpbox(c) && !(fl[c] & FL_THING)) break;
+    }
+    if (k == 8) return; /* ei tilaa: lahja jää odottamaan */
+    do g = 1 + (rnd() & 3); while (g >= NGUN || g == pl.gun);
+    hp[c] = g;
+    fl[c] |= FL_GUN;
+    draw(c);
+    fl[pl.pc] &= ~FL_GIFT;
+    draw(pl.pc);
+    S_BELL();
+    msg(GUNN[g], 4, 60);
+}
 static void player_update(void) {
     static u8 d, steps, s, t, fire, fpress, spr;
     static s8 dx, dy;
@@ -1036,6 +1105,17 @@ static void player_update(void) {
     calc_pbox();
     if (pl.pc != opc) {
         flow_dirty = 1;
+        if (map[pl.pc] == T_GRASS) {
+            if (fl[pl.pc] & FL_GIFT) open_gift();
+            else if (fl[pl.pc] & FL_GUN) {
+                pl.gun = hp[pl.pc];
+                hp[pl.pc] = 0;
+                fl[pl.pc] &= ~FL_GUN;
+                draw(pl.pc);
+                hud_dirty |= HB(H_ITEM);
+                S_PICK();
+            }
+        }
         if (fl[pl.pc] & FL_MED) {
             fl[pl.pc] &= ~FL_MED;
             pl.php = pl.php > 70 ? 100 : pl.php + 30;
@@ -1133,12 +1213,25 @@ static void fall_player(void) {
 #define PSTART (11 * 40 + 20)
 
 /* ---------------- reki: tuo tavarat ylhäältä ---------------- */
-static const char *const SLMSG[6] = {
+static const char *const SLMSG[5] = {
     "", "lapio! tuli kaivaa",
     "piikit! tuli asettaa",
     "kuutiot! tuli asettaa",
-    "valot! ripusta kuuseen",
-    "hae lahja reest[: uusi peli!"};
+    "valot! ripusta kuuseen"};
+/* päivän lahja: reen vierelle riville 9 tai 13, täyden sattuessa vähän kauemmas */
+static void drop_gift(void) {
+    static u8 k, x, y;
+    static u16 c;
+    for (k = 0; k < 60; ++k) {
+        if (k < 30) { x = 17 + rnd() % 7; y = (rnd() & 1) ? 9 : 13; }
+        else { x = 12 + rnd() % 17; y = (rnd() & 1) ? 7 + (rnd() & 1) : 14 + (rnd() & 1); }
+        c = ROW[y] + x;
+        if (map[c] != T_GRASS || occ[c] || inpbox(c) || (fl[c] & FL_THING)) continue;
+        fl[c] |= FL_GIFT;
+        draw(c);
+        return;
+    }
+}
 static void sleigh_call(u8 item) {
     static u8 k;
     sl_item = item;
@@ -1146,9 +1239,8 @@ static void sleigh_call(u8 item) {
     sl_t = SL_FLY;
     sl_x = SL_LANDX + 2 * SL_FLY;
     sl_y = SL_LANDY - 2 * SL_FLY;
-    sl_got = 0;
     for (k = 0; k < NG; ++k) glife[k] = 0;
-    SPTR[4] = 152;
+    SPTR[4] = 151;
     SPCOL(2) = SPCOL(3) = 8;
     SPCOL(4) = 1;
     S_BELL();
@@ -1167,7 +1259,6 @@ static void sleigh_take(void) {
     dx = pl.px > 164 ? pl.px - 164 : 164 - pl.px;
     dy = (u8)pl.py > 92 ? (u8)pl.py - 92 : 92 - (u8)pl.py;
     if (dx > 40 || dy > 14) return;
-    if (sl_item == I_PRESENT) { sl_got = 1; return; }
     if (pl.item == sl_item) {
         if (pl.placing || pl.cnt == IGIVE[sl_item]) return;
     } else if (pl.joy & 16) return;
@@ -1180,7 +1271,7 @@ static void sleigh_take(void) {
 static void sleigh_update(void) {
     static u8 a;
     if (!sl_st) return;
-    a = 150;
+    a = 149;
     if (sl_st == SL_PARK) {
         if (!ex_t) {
             SPTR[7] = 144 + sl_item;
@@ -1204,6 +1295,10 @@ static void sleigh_update(void) {
             sl_t = SL_PARKT;
             S_THUD();
             msg(SLMSG[sl_item], 7, 100);
+            if (sl_item == I_SHOVEL) { /* päivän ensimmäinen reki: lahja kullekin */
+                if (pl.on == ALIVE) drop_gift();
+                if (p2.on == ALIVE) drop_gift();
+            }
         } else if (sl_st == SL_PARK) {
             sl_st = SL_OUT;
             sl_t = SL_FLY;
@@ -1262,7 +1357,7 @@ static void grow_trees(u8 n) {
         x = 2 + rnd() % 36;
         y = 2 + rnd() % 19;
         c = ROW[y] + x;
-        if (map[c] != T_GRASS || near_center(x, y) || inpbox(c) || (fl[c] & FL_MED)) continue;
+        if (map[c] != T_GRASS || near_center(x, y) || inpbox(c) || (fl[c] & FL_THING)) continue;
         map[c] = T_TREE;
         hp[c] = 60;
         fl[c] &= FL_KEEP;
@@ -1288,35 +1383,6 @@ static void start_day(void) {
     music_start(M_DAWN);
     msg("aamu! +40hp", 7, 80);
 }
-/* kaikki kaatuivat: hirviöt katoavat, reki tuo lahjan ja lahja aloittaa uuden pelin */
-static void start_lobby(void) {
-    static u8 i, x;
-    static u16 c;
-    phase = 4;
-    if (kills > hiscore) hiscore = kills;
-    for (i = 0; i < nz; ++i) {
-        x = zlist[i];
-        occ[zc[x]] = 0;
-        zt[x] = 255;
-        draw(zc[x]);
-    }
-    nz = 0;
-    nexq = 0;
-    for (x = 12; x < 29; ++x) for (i = 10; i < 13; ++i) {
-        c = ROW[i] + x;
-        if (map[c] >= 16) { map[c] = T_GRASS; hp[c] = 0; draw(c); }
-    }
-    if (pl.on) place_player(11 * 40 + 13, 100);
-    SWAP();
-    if (pl.on) place_player(11 * 40 + 27, 100);
-    SWAP();
-    fade_t = 32;
-    fade_dir = 0;
-    day_t = 40 * 50;
-    hud_dirty = 255;
-    music_start(M_DAY);
-    sleigh_call(I_PRESENT);
-}
 static const u8 FADEN[4] = {15, 12, 11, 0};
 static void recolor_grass(void) {
     static u16 c;
@@ -1324,7 +1390,7 @@ static void recolor_grass(void) {
     f = FC;
     m2 = map;
     for (c = 0; c < NC; ++c) {
-        if (m2[c] == T_GRASS && !occ[c] && !(fl[c] & (FL_MED | FL_PATH))) f[c] = grasscol;
+        if (m2[c] == T_GRASS && !occ[c] && !(fl[c] & (FL_THING | FL_PATH))) f[c] = grasscol;
     }
 }
 static void fade_update(void) {
@@ -1356,6 +1422,7 @@ static void game_init(void) {
     memset(kdig, 0, 5);
     ntmpa = ntmpb = 0;
     nexq = 0;
+    pl.gun = p2.gun = G_PISTOL;
     npath = 0;
     ex_t = 0;
     sl_st = SL_OFF;
@@ -1408,7 +1475,7 @@ static void player_turn(void) {
     if (pl.on == ALIVE) {
         player_update();
         sleigh_take();
-    } else if (pl.on == OFF && phase != 3 && !occ[PSTART + pi] && (pl.joy & 16) && !(pl.ojoy & 16)) {
+    } else if (pl.on == OFF && phase < 3 && !occ[PSTART + pi] && (pl.joy & 16) && !(pl.ojoy & 16)) {
         place_player(PSTART + pi, 100);
         S_PICK();
     }
@@ -1431,7 +1498,7 @@ static void game_update(void) {
     }
 #endif
     player_turn();
-    if (p2.on == ALIVE || (p2.on == OFF && (p2.joy & 16))) {
+    if (p2.on == ALIVE || (p2.on == OFF && phase < 3 && (p2.joy & 16))) {
         SWAP();
         player_turn();
         SWAP();
@@ -1476,7 +1543,7 @@ static void game_update(void) {
     }
     if (msg_t && --msg_t == 0) { hud_static(); }
     hud_update();
-    if (phase != 3) {
+    if (phase < 3) {
         if (pl.on == ALIVE && !pl.php) fall_player();
         if (p2.on == ALIVE && !p2.php) {
             SWAP();
@@ -1531,6 +1598,7 @@ static void title(void) {
     puts_at(3, 13, "aseta tulella. valot kuuseen: pum!", 1);
     puts_at(3, 15, "y]ll[ krampukset tulevat halvinta", 1);
     puts_at(3, 16, "reitti[. tyhjin k[sin tuli ampuu.", 1);
+    puts_at(3, 17, "lahjasta saa uuden pyssyn.", 1);
     puts_at(3, 18, "ohjain 2: vihre[ tonttu", 5);
     puts_at(3, 19, "ohjain 1: sininen tonttu", 6);
     if (hiscore) {
@@ -1636,7 +1704,7 @@ int main(void) {
         game_init();
         for (;;) {
             while (!frame_flag) {
-                if (flow_busy || (flow_dirty && phase != 3)) {
+                if (flow_busy || (flow_dirty && phase < 3)) {
                     flow_step(4);
                     flow_starved = 0;
                 } else if (preview_dirty && phase == 1) {
@@ -1646,17 +1714,21 @@ int main(void) {
             }
             frame_flag = 0;
             /* reittilaskenta saa osuutensa myös silloin, kun ruutuaikaa ei jää yli */
-            if (flow_starved && phase != 3) flow_step(8);
+            if (flow_starved && phase < 3) flow_step(8);
             flow_starved = 1;
             game_update();
             if (frame_flag) ++dbg_over;
 
-            if (phase == 3 && --pdead_t == 0) start_lobby();
-            if (phase == 4) {
-                if (sl_got) { again = 1; break; }
-                if (sl_st == SL_PARK) sl_t = 2; /* odottaa hakijaa */
-                if (!(--day_t & 127) && sl_st == SL_PARK) {
-                    if (day_t & 128) msg(SLMSG[I_PRESENT], 7, 127);
+            if (phase == 3 && --pdead_t == 0) {
+                phase = 4;
+                if (kills > hiscore) hiscore = kills;
+                day_t = 40 * 50;
+            } else if (phase == 4) {
+                /* tuli: uusi peli samoilla pelaajilla (ja sillä, joka painoi) */
+                if ((pl.joy & 16) && !(pl.ojoy & 16)) { pl.on = ALIVE; again = 1; break; }
+                if ((p2.joy & 16) && !(p2.ojoy & 16)) { p2.on = ALIVE; again = 1; break; }
+                if (!(--day_t & 127)) {
+                    if (day_t & 128) msg("tuli: uusi peli", 7, 127);
                     else {
                         msg("y]t     tapot       enn[tys      ", 1, 127);
                         pnum(8, 1, nightsurv, 2, 1);
@@ -1664,7 +1736,7 @@ int main(void) {
                         pnum(31, 1, hiscore, 5, 1);
                     }
                 }
-                if (!day_t) break; /* kukaan ei hae: otsikkoon */
+                if (!day_t) break; /* otsikkoon */
             }
         }
     }

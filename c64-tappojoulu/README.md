@@ -9,8 +9,8 @@ Christmas melodies.
 |---|---|
 | ![Title screen with falling snow](screenshots/title.png) | ![Day: the sleigh has landed with a load of blocks](screenshots/day.png) |
 | Title screen | Day: the sleigh has landed with a load of blocks |
-| ![Night: Christmas lights blow up a spruce](screenshots/night.png) | ![The sleigh brings a present: a new game](screenshots/present.png) |
-| Night: Christmas lights blow up a spruce | Everyone fell: the present in the sleigh starts a new game |
+| ![Night: Christmas lights blow up a spruce](screenshots/night.png) | ![A present and the guns that come out of them](screenshots/present.png) |
+| Night: Christmas lights blow up a spruce | A yellow present, and guns lying in the snow (purple) |
 
 `release/aaninayte.mp3` is a 44-second recording of the music: title → day → night while shooting.
 
@@ -44,8 +44,7 @@ time. You can go back for more while it waits.
 
 - **Day:** red dots show the monsters' route, and a red X marks a wall they would rather break than
   walk around. Wall off the other sides and leave one long straight opening. Night falls by itself.
-- **Night:** there is one gun. Bullets pierce up to 3 monsters in a line. It overheats, so fire in
-  bursts. Shooting a tree with lights sets it off at once. The lights never hurt the elves.
+- **Night:** guns overheat, so fire in bursts. Shooting a tree with lights sets it off at once. The lights never hurt the elves.
 - **Enemies:**
   - Krampus: purple, horned.
   - Evil elf: yellow, fast.
@@ -53,9 +52,23 @@ time. You can go back for more while it waits.
   - Evil snowman: explodes when killed, so kill it at range. The blast hurts you and breaks walls.
 - **Dawn** gives +40 hp, grows three new spruces and brings a fallen elf back with 50 hp. Monsters
   sometimes drop a candy cane (+30 hp).
-- **Game over:** when nobody is left standing, the sleigh brings a present. Walk to it to start a new
-  game with the same players. If nobody fetches it in 40 seconds, the title screen returns.
+- **Game over:** fire starts a new game with the same players. After 40 seconds the title returns.
 - **Two players:** 1.5 times as many monsters per night.
+
+### Presents and guns
+
+Each elf carries one gun. The first sleigh of the day leaves one present per elf beside it. Walk on a
+present to open it, and a gun drops next to it, off your path. Walk on the gun to swap it for yours;
+your old gun is gone. If you don't like it, just leave it there. The gun's name is shown when it drops.
+
+| Gun | Character |
+|---|---|
+| Pyssy | The starting gun. Long range, each bullet goes through 3 monsters |
+| Haulikko (shotgun) | Three rays with double damage, but short range |
+| Sarjatuli (machine gun) | Fires nearly twice as fast, each bullet goes through 2 |
+| Singko (rocket launcher) | Explodes on impact and overheats on every shot. Breaks your own blocks, but doesn't hurt elves. Weak against trolls and snowmen |
+
+A new game starts with the pyssy.
 
 ## What differs from the base game
 
@@ -110,31 +123,36 @@ VICE requirements are the same as in the [base game](../c64-tappokaytava/README.
 
 | Command | What it checks |
 |---|---|
-| `python3 test/functest.py` | Real joystick ports, joining, sleigh order, every tool, reviving, present → new game |
+| `python3 test/functest.py` | Real joystick ports, joining, sleigh order, every tool, reviving, restart, presents and guns |
 | `python3 test/songs.py` | Song switching: title → day → night (speed by night) → dawn → day → death |
-| `python3 test/stress.py <1\|2>` | Night 8 with fast spawning, one or two players: monster count, path delay, fps |
+| `python3 test/stress.py <1\|2> [gun 0–3]` | Night 8 with fast spawning, one or two players: monster count, path delay, fps |
 | `python3 test/profile.py <1\|2>` | Sampling profiler under the same load |
 | `python3 test/screenshots.py` | Title, sleigh, day, lights, night and present screenshots |
 | `python3 test/sound.py night 3 12` then `python3 test/pitch.py snd_night.wav 3.4 12 0.16 300 1000` | Records a WAV in real time and prints the dominant pitches (needs numpy) |
 | `python3 test/demo.py` | Records the 44-second demo to `demo.wav`. Convert it with `ffmpeg -ss 2.3 -i demo.wav -af loudnorm -ac 1 -b:a 128k demo.mp3` |
-| `python3 test/bal.py <1p\|2p> <build\|shoot\|idle> <seeds> <port> [last night] [first night]` | Bot plays until it dies |
+| `python3 test/bal.py <1p\|2p> <build\|shoot\|idle> <seeds> <port> [last night] [first night] [gun 0–3]` | Bot plays until it dies. With a gun number it keeps that gun and ignores presents |
 
 The bot (`bot.h`, only in `tkbot.prg`) plays through the joystick bits alone. By day it fetches each
 load and builds a ring of blocks with one opening to the east, spikes and pits in front of it, and
-lights in the nearest spruces. At night it lines up shots, backs off while firing, and flees when the
+lights in the nearest spruces. It opens presents and swaps the pyssy for the first gun it finds. At night it lines up shots, backs off while firing, and flees when the
 gun is hot. `shoot` skips the building and `idle` does nothing.
 
-Results at release, games started from night 3 (the night the last elf fell):
+Results at release, as the night the last elf fell. In normal games the bot opens presents. They
+started from night 3 and were stopped after night 12:
 
-| Bot | Seeds 1–4 |
+| Bot | Seeds 1, 2, 3 |
 |---|---|
-| 1 player, builds | 7, 8, 4, 4 |
-| 1 player, only shoots | 6, 5, 6, 9 |
-| 2 players, build | 11, 15+, 15+ (seeds 1–3) |
-| 2 players, only shoot | 9, 10, 14 (seeds 1–3) |
+| 1 player, builds | 10, 8, 8 |
+| 2 players, build | 12+, 12+ (seeds 1 and 2) |
 
-A bot that does nothing dies on night 1. Two builders finish the whole fort in one day. A lone
-builder doesn't, and the bot gains nothing from half a fort.
+One player who only shoots, with the gun fixed, from night 4:
+
+| Gun | Seeds 1, 2, 3 |
+|---|---|
+| Pyssy | 7, 7 (seeds 1 and 2) |
+| Haulikko | 10, 10, 7 |
+| Sarjatuli | 7, 9, 9 |
+| Singko | 11, 12+, 6 |
 
 Under the heaviest load (night 8, fast spawning) one player gets about 50 fps with 36 monsters. Two
-players get 46–50 fps with 28, which is the cap in two-player games. Path updates lag up to about 2.4 s.
+players get 42–50 fps with 28, which is the cap in two-player games. Path updates lag up to about 2.4 s.
