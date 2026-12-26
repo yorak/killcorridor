@@ -1,4 +1,4 @@
-# killcorridor
+# Killcorridor / Killer xmas
 
 Games whipped up with Claude: a mashup of tower defense, 2D Minecraft and run-and-gun.
 By day you dig and build. By night the horde takes the cheapest route to you, so you shape the
