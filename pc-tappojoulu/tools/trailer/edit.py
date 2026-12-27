@@ -88,7 +88,7 @@ def sticker(path, height):
 
 class EndCard:
     def __init__(s):
-        s.cover = sticker(ROOT / "boxart/tappojoulu-stickers.jpg", 940)
+        s.cover = sticker(ROOT / "boxart/tappojoulu-pc-stickers.jpg", 940)
         bg = cv2.imread(str(ROOT / "boxart/tappojoulu.jpeg"))[420:906]
         bg = cv2.GaussianBlur(cv2.resize(bg, (W + 160, H + 90)), (0, 0), 24)
         s.bg = (bg * .33).astype(np.uint8)
@@ -302,7 +302,7 @@ def main():
 
 
 def render(first, last, out):
-    ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "fast", "-threads", "1", "-crf", "21", "-maxrate", "14M", "-bufsize", "20M",
+    ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "medium", "-threads", "1", "-crf", "25", "-maxrate", "5M", "-bufsize", "10M",
                            "-pix_fmt", "yuv420p", str(out)], stdin=subprocess.PIPE)
     snow, titles = Snow(), {}
     for f in range(first, last):

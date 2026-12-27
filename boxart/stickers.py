@@ -29,6 +29,22 @@ def c64(line1, line2):
             + text(0, -17, 50, "C64 DISK", "#fff") + bars + text(0, 55, 22, line1, "#a9a4ff") + text(0, 75, 16, line2, "#fff"))
 
 
+def pc(line1, line2):
+    return ('<rect x="-104" y="-78" width="208" height="164" rx="4" fill="#d9d4c4"/><rect x="-97" y="-71" width="194" height="150" fill="#f4f1e6" stroke="#111" stroke-width="3"/>'
+            '<rect x="-97" y="-71" width="194" height="66" fill="#111"/>' + text(-56, -18, 56, "PC", "#fff") + text(34, -43, 22, "LINUX +", "#7dff8a") + text(34, -17, 22, "WINDOWS", "#7dff8a")
+            + text(0, 34, 36, line1, "#c8201c") + text(0, 64, 20, line2))
+
+
+def web(line1, line2):
+    return ('<rect x="-104" y="-74" width="208" height="160" rx="8" fill="#c9d3dc"/><rect x="-98" y="-68" width="196" height="24" rx="4" fill="#1f5fa8"/>'
+            + "".join(f'<circle cx="{-86 + 15 * i}" cy="-56" r="5" fill="{c}"/>' for i, c in enumerate(["#ff5f56", "#ffbd2e", "#27c93f"]))
+            + '<rect x="-98" y="-44" width="196" height="124" fill="#fff"/>' + text(0, 9, 46, "WEB GAME", "#1f5fa8") + text(0, 40, 22, line1) + text(0, 66, 18, line2, "#c8201c"))
+
+
+def players(s):
+    return '<rect x="-101" y="-29" width="202" height="58" rx="3" fill="#ffe14a"/>' + text(0, 14, 38, s)
+
+
 def rated(what, lines):
     t = "".join(text(48, -24 + 23 * i, 20, l) for i, l in enumerate(lines))
     return ('<rect x="-124" y="-66" width="248" height="132" fill="#fff"/><rect x="-118" y="-60" width="236" height="120" fill="none" stroke="#111" stroke-width="4"/>'
@@ -49,21 +65,23 @@ def seal(ring, lines):
 
 COVERS = {
     "killcorridor": [
-        put(166, 138, -9, .98, c64("64K OF PURE", "CORRIDOR")),
+        put(166, 138, -9, .98, web("NO DISK, NO TAPE", "JUST ONE HTML FILE")),
         put(700, 134, 10, 1.02, burst(92, 18, "#e01b24", [text(0, -26, 25, "NOW WITH", "#fff"), text(0, 20, 48, "100%", "#ffe14a"), text(0, 44, 18, "MORE CORRIDOR", "#fff")])),
         put(186, 1010, -6, .98, rated("RATATATA", ["UNDER 17s", "MUST BRING", "THEIR OWN", "ZOMBIE"])),
         put(716, 990, 8, 1.0, price("ALELAARI", "299,-", "19,90 mk")),
     ],
-    "tappojoulu": [
-        put(148, 352, -10, .98, c64("ONLY 2 SANTAS", "FIT IN 64K")),
-        put(740, 340, 9, .95, seal("SEAL OF QUESTIONABLE QUALITY ★ NORTH POLE ★ ", [text(0, -8, 27, "ELF"), text(0, 16, 22, "TESTED"), text(0, 34, 14, "(2 SURVIVED)")])),
-        put(158, 1040, -6, .92, rated("REINDEER", ["CONTAINS GORE,", "TINSEL AND", "STRONG", "HO HO HO"])),
-        put(734, 1006, 8, .96, burst(96, 18, "#1f8a3b", [text(0, -30, 21, "FRIENDS", "#fff"), text(0, 14, 45, "NOT", "#ffe14a"), text(0, 42, 24, "INCLUDED", "#fff")])),
-        put(738, 876, -7, .74, price("JOULUALE", "249,-", "49,90 mk")),
-    ],
 }
+XMAS = [
+    put(740, 340, 9, .95, seal("SEAL OF QUESTIONABLE QUALITY ★ NORTH POLE ★ ", [text(0, -8, 27, "ELF"), text(0, 16, 22, "TESTED"), text(0, 34, 14, "(2 SURVIVED)")])),
+    put(158, 1040, -6, .92, rated("REINDEER", ["CONTAINS GORE,", "TINSEL AND", "STRONG", "HO HO HO"])),
+    put(734, 1006, 8, .96, burst(96, 18, "#1f8a3b", [text(0, -30, 21, "FRIENDS", "#fff"), text(0, 14, 45, "NOT", "#ffe14a"), text(0, 42, 24, "INCLUDED", "#fff")])),
+    put(738, 876, -7, .74, price("JOULUALE", "249,-", "49,90 mk")),
+]
+COVERS["tappojoulu-pc"] = [put(148, 352, -10, .98, pc("6 SANTAS.", "WOULD NOT FIT IN 64K."))] + XMAS
+COVERS["tappojoulu-c64"] = [put(148, 352, -10, .98, c64("ONLY 2 SANTAS", "FIT IN 64K")), put(429, 1095, -5, 1, players("1–2 PLAYERS"))] + XMAS
 
 for name, stickers in COVERS.items():
+    art = name.split("-")[0]  # both Tappojoulu boxes share a cover
     (OUT / f"{name}.html").write_text(f"""<!DOCTYPE html><meta charset="utf-8"><style>
 @font-face{{font-family:A;src:url({(FONTS / 'anton.woff2').as_uri()})}}
 @font-face{{font-family:M;src:url({(FONTS / 'marker.woff2').as_uri()})}}
@@ -71,7 +89,7 @@ body{{margin:0}} .A{{font-family:A}} .M{{font-family:M}} svg{{display:block}}</s
 <svg id="box" width="864" height="1152" viewBox="0 0 864 1152"><defs>
 <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".35" stop-color="#e2b23a"/><stop offset=".55" stop-color="#fff0a0"/><stop offset="1" stop-color="#b57d16"/></linearGradient>
 <filter id="stick" x="-20%" y="-20%" width="140%" height="140%">
-<feTurbulence type="fractalNoise" baseFrequency=".035 .05" numOctaves="4" seed="{len(name)}" result="n"/>
+<feTurbulence type="fractalNoise" baseFrequency=".035 .05" numOctaves="4" seed="{12 if art == name else 13}" result="n"/>
 <feColorMatrix in="n" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -14 0 0 11.1" result="wear"/>
 <feComposite in="SourceGraphic" in2="wear" operator="in" result="worn"/>
 <feColorMatrix in="SourceAlpha" values="0 0 0 0 .86 0 0 0 0 .82 0 0 0 0 .74 0 0 0 1 0" result="paper"/>
@@ -79,4 +97,4 @@ body{{margin:0}} .A{{font-family:A}} .M{{font-family:M}} svg{{display:block}}</s
 <feColorMatrix in="n" values=".3 0 0 0 .77 .3 0 0 0 .76 .3 0 0 0 .72 0 0 0 0 1" result="dirt"/>
 <feBlend in="s" in2="dirt" mode="multiply" result="d"/><feComposite in="d" in2="SourceAlpha" operator="in" result="done"/>
 <feDropShadow in="done" dx="2" dy="4" stdDeviation="3" flood-opacity=".65"/></filter></defs>
-<image href="{(HERE / (name + '.jpeg')).as_uri()}" width="864" height="1152"/>{''.join(stickers)}</svg>""")
+<image href="{(HERE / (art + '.jpeg')).as_uri()}" width="864" height="1152"/>{''.join(stickers)}</svg>""")
