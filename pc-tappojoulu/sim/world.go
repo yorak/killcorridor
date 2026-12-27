@@ -257,6 +257,8 @@ type World struct {
 	killMsg      string
 	hitX, hitY   float64
 	rng          *rand.Rand
+	src          *rand.PCG // what rng draws from
+	zombies      int       // spawned so far
 }
 
 func C(x, y int) int { return y*W + x }
@@ -285,7 +287,8 @@ func New(seed uint64) *World { return NewWith(seed, Default) }
 
 // NewWith is New with other rules.
 func NewWith(seed uint64, r Rules) *World {
-	w := &World{Mood: 1, Rules: r, rng: rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))}
+	src := rand.NewPCG(seed, seed^0x9e3779b97f4a7c15)
+	w := &World{Mood: 1, Rules: r, rng: rand.New(src), src: src}
 	w.gen()
 	if r.TreeHP > 0 {
 		for _, c := range YuleCells {

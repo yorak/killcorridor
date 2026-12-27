@@ -326,9 +326,14 @@ func (v *view) say(s string) { v.banner, v.bannerT = s, 0 }
 
 // consume turns the simulation's events into light, noise and mess.
 func (v *view) consume(g *game, quiet bool) {
+	v.show(g, g.w.Events, quiet)
+	v.step(g.w)
+}
+
+func (v *view) show(g *game, events []sim.Event, quiet bool) {
 	w := g.w
 	kills := 0
-	for _, e := range w.Events {
+	for _, e := range events {
 		snd := func(n string) {
 			if !quiet {
 				g.snd.effect(n, e.X/pw*2-1)
@@ -703,7 +708,6 @@ func (v *view) consume(g *game, quiet bool) {
 			v.combo = 0
 		}
 	}
-	v.step(w)
 }
 
 // step moves everything that is not simulated.

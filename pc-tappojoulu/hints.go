@@ -36,7 +36,7 @@ func (d *device) button(a action) string {
 			{"B", "Y", "H", "N", "M", "U", "T", "7", "O", "6", "COMMA"},
 		}[d.keys][a]
 	}
-	if !d.bot {
+	if !d.bot && d.far == 0 {
 		if n := strings.ToLower(ebiten.GamepadName(d.pad)); strings.Contains(n, "xbox") || strings.Contains(n, "x-box") || strings.Contains(n, "microsoft") {
 			return [11]string{"RT", "LT", "X", "A", "B", "Y", "LEFT STICK", "RIGHT STICK", "RB", "START", "THE AIM STICK"}[a]
 		}
@@ -223,6 +223,12 @@ func (g *game) drawAdvice(dst *ebiten.Image, i int) {
 	w, p, d, t := g.w, g.w.Players[i], g.devs[i], &g.tips[i]
 	x, y := p.X*4, hudH+p.Y*4
 	top := y - 104
+	if d.far > 0 { // they read it on their own screen
+		if k := max(p.Reloading(), p.Filling()); k > 0 && !p.Dead {
+			meter(dst, x, y-66, k, cGold)
+		}
+		return
+	}
 	line := func(s string, size float64, c rgb) { g.label(dst, s, x, top, size, -1, c); top -= size }
 	if !p.Dead {
 		blink := g.frame/20%2 == 0

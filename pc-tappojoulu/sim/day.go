@@ -181,7 +181,7 @@ func (w *World) updateSleigh() {
 			}
 			s.X += min(left, max(0.8, left/22)) * s.Dir
 		}
-		s.Y = SleighY - math.Min(110, math.Pow(math.Abs(s.X-SleighX), 1.4)/22)
+		s.Y = SleighY - math.Min(110, pow(math.Abs(s.X-SleighX), 1.4)/22)
 	} else if s.On {
 		s.X += 2.2 * s.Dir
 		keep := s.drops[:0]

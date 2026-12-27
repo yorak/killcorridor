@@ -132,11 +132,17 @@ func (g *game) Draw(screen *ebiten.Image) {
 	}
 	g.drawHUD(screen)
 	g.drawCalls(screen)
+	if g.on != nil && !g.paused {
+		g.drawLine(screen)
+	}
 	switch {
 	case g.paused:
 		fill(screen, 0, 0, screenW, screenH, cPanel, 0.86)
 		gx.print(screen, gx.logo, "PAUSE", screenW/2, 20, 150, center, cRed, 1)
 		gx.write(screen, "ESC / SELECT: RESUME     F10: QUIT GAME", screenW/2, 192, 40, center, cGold, 1)
+		if g.on != nil {
+			gx.write(screen, g.on.status(), screenW/2, 1032, 38, center, cIce, 1)
+		}
 		g.drawMenu(screen, 250)
 		g.drawHelp(screen, 680)
 	case w.Phase == sim.Over && g.overT > 60:
@@ -187,7 +193,11 @@ func (g *game) drawHUD(dst *ebiten.Image) {
 		fill(dst, x, 6, cw-8, hudH-12, c.mul(0.17), 1)
 		fill(dst, x, 6, 5, hudH-12, c, 1)
 		if g.devs[i].lost {
-			gx.write(dst, "PAD UNPLUGGED", x+20, 36, 44, left, cRed, 1)
+			s := "PAD UNPLUGGED"
+			if g.devs[i].far > 0 {
+				s = "NOBODY THERE"
+			}
+			gx.write(dst, s, x+20, 36, 44, left, cRed, 1)
 			continue
 		}
 		if p.Dead {
@@ -295,7 +305,11 @@ func (g *game) drawLobby(dst *ebiten.Image) {
 	fill(dst, 0, 0, screenW, screenH, cPanel, 0.42)
 	g.title(dst, 10, 240)
 	gx.writeS(dst, "DIG AND BUILD BY DAY. BY NIGHT THE KRAMPUSES COME.", screenW/2, 262, 40, center, cWhite, 1)
-	gx.writeS(dst, "EVERYTHING HURTS EVERYBODY: BULLETS, FIRE, SPIKES, SAWS AND LIT TREES. DEAD SANTAS LEAD THE HORDE.", screenW/2, 306, 40, center, cWhite, 1)
+	if g.on != nil || g.entry != nil || g.notice != "" {
+		g.drawRoom(dst, 306)
+	} else {
+		gx.writeS(dst, "EVERYTHING HURTS EVERYBODY: BULLETS, FIRE, SPIKES, SAWS AND LIT TREES. DEAD SANTAS LEAD THE HORDE.", screenW/2, 306, 40, center, cWhite, 1)
+	}
 	for i := range sim.MaxPlayers {
 		x, y := float64(48+i*308), 372.0
 		if i >= len(g.devs) {
@@ -329,8 +343,10 @@ func (g *game) drawLobby(dst *ebiten.Image) {
 	}
 	fill(dst, 48, 660, screenW-96, 354, cPanel, 0.8)
 	g.drawHelp(dst, 672)
-	s := "F1 / SELECT: SETTINGS     ESC: QUIT     F11: FULL SCREEN"
-	if g.best != (best{}) {
+	s := "F1 / SELECT: SETTINGS     F2: OPEN A ROOM     F3: JOIN A ROOM     ESC: QUIT     F11: FULL SCREEN"
+	if g.on != nil {
+		s = "F1 / SELECT: SETTINGS     ESC: LEAVE THE ROOM     F11: FULL SCREEN"
+	} else if g.best != (best{}) {
 		s = fmt.Sprintf("RECORD: %d NIGHTS, %d KILLS     ", g.best.Nights, g.best.Kills) + s
 	}
 	gx.writeS(dst, s, screenW/2, 1026, 38, center, cGreen, 1)

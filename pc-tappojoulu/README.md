@@ -19,6 +19,36 @@ theme, monsters and songs, on a larger map, with lit and very bloody graphics.
 | `-mute` | No sound. Used automatically when there is no sound card |
 | `-quality N` | Picture detail, 2–4. By default it starts at 4 and drops by itself if the graphics card cannot keep up |
 | `-seed N` | Fixed world |
+| `-host` | Open a room for other couches at once |
+| `-join CODE` | Join a room at once |
+| `-relays LIST` | Other MQTT brokers than the public ones, comma-separated, as `tls://host:port` or `tcp://host:port`. The same list on every couch |
+
+## Several couches
+
+Up to six Santas in all, on any number of couches with any number of players each.
+
+1. One couch presses **F2** on the title screen (or F1 / Select, *Open a room*) and gets a six-character code.
+2. The others press **F3** (or *Join another couch*) and type it. With a pad: up and down turn the letter, right adds one.
+3. Everybody starts to sing, and any ready button begins the game.
+
+There is nothing to set up in the router. New couches can join in the middle of a game, and one that loses its connection
+continues where the others are when it gets back. If it stays away for 10 seconds, whoever joins next gets its Santas.
+Any couch can pause. All need the same version of the game. If the host quits, the game is over.
+
+**How they find each other.** All of these are tried at once, and the best that works is used, also if that changes during the game:
+
+| Route | Works when |
+|---|---|
+| Local network | Both are in the same one, also without internet |
+| Direct, UDP hole punching | Most home routers. A STUN server of Google or Cloudflare tells each couch its public address |
+| Relay | Always, as long as one of three free public MQTT brokers (HiveMQ, EMQX, Mosquitto) is up. Slower |
+
+The title and pause screens tell which it is, and the round trip time. If all brokers are down, the host can forward UDP port 24120 and
+the others join with `CODE@ADDRESS`. Windows may ask about the firewall: allow it for a direct route, though the
+relay works without. Everything sent is encrypted with a key made of the room code. The other couches see your IP address, the brokers and STUN servers too.
+
+**Lag.** The host's world is the true one. Guests see their own Santas react at once, because their game runs ahead on a guess and is
+corrected when the truth arrives. The host never waits for a slow couch. The short freeze at big explosions is left out in shared games.
 
 ## Controls
 
@@ -216,6 +246,9 @@ Needs Go 1.27, Python 3 and, for Linux, a C compiler and headers
 | `sim/rules.go` | The numbers of the core loop, before and after tuning |
 | `tools/quality/` | Plays, scores and tunes the game, and plots how it developed |
 | `input.go`, `main.go` | Devices, title screen, game loop |
+| `online.go` | Rooms: code entry, who sits where, what guests see |
+| `session/` | One game on several couches: the host's input log, and the guests' guesses and corrections |
+| `link/` | Connects couches by a room code: UDP hole punching, STUN, MQTT relay, encryption |
 | `tools/gen.py` | Converts the C64 `music.py` data into `data_gen.go` |
 
 ## Measuring the game
@@ -295,6 +328,10 @@ go test ./...
 They cover the rules (also that palisades drive the horde onto spikes it would otherwise walk round), full bot games with 1–6 players (state is checked every fifth tick) and the
 level of every song and effect. No display or sound card is needed. The bot games take about 15
 seconds; `go test ./sim -run Bots -v` prints how far the bots got.
+
+Shared games are played by bots over a simulated bad network (`session/`), where every guest must have the same truth as the host,
+and rooms are opened over real sockets with a small broker of our own (`link/`). Hole punching was tried by hand between two
+simulated home routers. The public brokers and STUN servers themselves have not been tried from the development machine, which cannot reach them.
 
 Not tested on hardware: gamepads, real sound output, the Windows build, and frame rate on a real
 graphics card.

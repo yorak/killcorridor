@@ -22,6 +22,7 @@ var (
 )
 
 type Zombie struct {
+	ID     int // counts up from 1
 	Type   int
 	HP     int
 	Cell   int
@@ -296,7 +297,7 @@ func (w *World) updateSpawning() {
 		iv *= 1 - w.Rules.Rush
 	}
 	late := max(0, w.NightNo-8) // the C64 curve flattens here; keep turning the screw
-	w.spawnT = max(2, int(iv*math.Pow(0.88, float64(late))))
+	w.spawnT = max(2, int(iv*pow(0.88, float64(late))))
 	if len(w.Zombies) >= 40+25*(len(w.Players)-1)+5*late {
 		return
 	}
@@ -310,7 +311,8 @@ func (w *World) SpawnZombie(c, typ int) *Zombie {
 	}
 	x, y := XY(c)
 	hp := int(float64(ZombHP[typ])*(1+w.Rules.Tough*float64(max(0, w.NightNo-1))) + 0.5)
-	z := &Zombie{Type: typ, HP: hp, MaxHP: hp, lastBy: -1, burnBy: -1, Cell: c, X: x, Y: y, fx: x, fy: y, t: 12, tt: 12, Owner: -1, Left: c%W > W/2}
+	w.zombies++
+	z := &Zombie{ID: w.zombies, Type: typ, HP: hp, MaxHP: hp, lastBy: -1, burnBy: -1, Cell: c, X: x, Y: y, fx: x, fy: y, t: 12, tt: 12, Owner: -1, Left: c%W > W/2}
 	z.lane = w.rng.IntN(w.lanes())
 	w.Occ[c] = z
 	w.Zombies = append(w.Zombies, z)

@@ -17,6 +17,7 @@ type settings struct {
 	Hints  bool
 	Music  int // 0..10
 	Effect int
+	Room   string // the last one joined
 }
 
 var factory = settings{Hints: true, Music: 7, Effect: 8}
@@ -56,11 +57,31 @@ type menu struct {
 	stick [2]int // so that one push is one step
 }
 
-const menuRows = 5
+const (
+	rowHints = iota
+	rowMusic
+	rowEffect
+	rowFull
+	rowHost
+	rowJoin
+	rowLeave
+	rowDone
+)
 
-// nav reads every keyboard and pad there is.
-func (m *menu) nav() (dx, dy int, ok, back bool) {
-	key := inpututil.IsKeyJustPressed
+// rows of the menu: rooms are opened and left on the title screen only.
+func (g *game) rows() []int {
+	r := []int{rowHints, rowMusic, rowEffect, rowFull}
+	if g.lobby && g.on == nil {
+		r = append(r, rowHost, rowJoin)
+	} else if g.lobby {
+		r = append(r, rowLeave)
+	}
+	return append(r, rowDone)
+}
+
+// nav reads every pad there is, and the keyboards if keys is set.
+func (m *menu) nav(keys bool) (dx, dy int, ok, back bool) {
+	key := func(k ebiten.Key) bool { return keys && inpututil.IsKeyJustPressed(k) }
 	step := func(a, b ebiten.Key) int {
 		if key(a) {
 			return -1
@@ -113,26 +134,43 @@ func clamp(v, a, b int) int { return max(a, min(b, v)) }
 
 // updateMenu tells whether the panel stays open.
 func (g *game) updateMenu() bool {
-	dx, dy, ok, back := g.menu.nav()
-	g.menu.row = ((g.menu.row+dy)%menuRows + menuRows) % menuRows
+	dx, dy, ok, back := g.menu.nav(true)
+	rows := g.rows()
+	n := len(rows)
+	g.menu.row = ((g.menu.row+dy)%n + n) % n
 	was := g.set
-	switch g.menu.row {
-	case 0:
+	switch rows[g.menu.row] {
+	case rowHints:
 		if dx != 0 || ok {
 			g.set.Hints = !g.set.Hints
 			if g.set.Hints {
 				g.tips = [len(g.tips)]tips{} // from the beginning
 			}
 		}
-	case 1:
+	case rowMusic:
 		g.set.Music = clamp(g.set.Music+dx, 0, 10)
-	case 2:
+	case rowEffect:
 		g.set.Effect = clamp(g.set.Effect+dx, 0, 10)
-	case 3:
+	case rowFull:
 		if dx != 0 || ok {
 			ebiten.SetFullscreen(!ebiten.IsFullscreen())
 		}
-	case 4:
+	case rowHost:
+		if ok {
+			g.openRoom()
+			return false
+		}
+	case rowJoin:
+		if ok {
+			g.askCode()
+			return false
+		}
+	case rowLeave:
+		if ok {
+			g.leave("")
+			return false
+		}
+	case rowDone:
 		back = back || ok
 	}
 	if g.set != was {
@@ -152,11 +190,13 @@ func (g *game) drawMenu(dst *ebiten.Image, y float64) {
 		return fmt.Sprintf("%d / 10", n)
 	}
 	gx := g.v.g
-	fill(dst, screenW/2-420, y, 840, 390, cPanel, 1)
+	rows := g.rows()
+	fill(dst, screenW/2-420, y, 840, 110+56*float64(len(rows)), cPanel, 1)
 	fill(dst, screenW/2-420, y, 840, 5, cGold, 1)
 	gx.write(dst, "SETTINGS", screenW/2, y+16, 54, center, cGold, 1)
-	for i, r := range [menuRows][2]string{{"HINTS", onOff[g.set.Hints]}, {"MUSIC", bar(g.set.Music)}, {"SOUND EFFECTS", bar(g.set.Effect)},
-		{"FULL SCREEN", onOff[ebiten.IsFullscreen()]}, {"DONE", ""}} {
+	for i, row := range rows {
+		r := [...][2]string{{"HINTS", onOff[g.set.Hints]}, {"MUSIC", bar(g.set.Music)}, {"SOUND EFFECTS", bar(g.set.Effect)},
+			{"FULL SCREEN", onOff[ebiten.IsFullscreen()]}, {"OPEN A ROOM FOR ANOTHER COUCH", ""}, {"JOIN ANOTHER COUCH", ""}, {"LEAVE THE ROOM", ""}, {"DONE", ""}}[row]
 		c, v := cWhite, r[1]
 		ry := y + 88 + float64(i)*56
 		if i == g.menu.row {

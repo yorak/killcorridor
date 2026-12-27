@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"math"
 	"time"
 
@@ -55,12 +56,15 @@ type device struct {
 	pad   ebiten.GamepadID
 	mouse bool // WASD player aims with the mouse
 	bot   bool
+	far   int // the couch it is on, if it is another one: 1 is the host
 	lost  bool
 	held  bool // fire was down on the previous poll, for joining
 }
 
 func (d *device) name() string {
 	switch {
+	case d.far > 0:
+		return fmt.Sprint("COUCH ", d.far)
 	case d.bot:
 		return "BOT"
 	case d.lost:
@@ -81,7 +85,7 @@ func dead(v float64) float64 {
 }
 
 func (d *device) read() (in sim.Input) {
-	if d.bot || d.lost {
+	if d.bot || d.lost || d.far > 0 {
 		return
 	}
 	b := func(v bool) float64 {
@@ -159,7 +163,7 @@ func (d *device) read() (in sim.Input) {
 
 // rumble shakes the pad in the player's hands.
 func (d *device) rumble(ms int, strong, weak float64) {
-	if d.bot || d.lost || d.keys >= 0 {
+	if d.bot || d.lost || d.keys >= 0 || d.far > 0 {
 		return
 	}
 	ebiten.VibrateGamepad(d.pad, &ebiten.VibrateGamepadOptions{
@@ -173,6 +177,10 @@ func (g *game) pollDevices() (joining []*device) {
 			g.spareKeys[i] = &device{keys: i}
 		}
 	}
+	mine := g.devs
+	if g.on != nil {
+		mine = g.on.mine
+	}
 	try := func(d *device) {
 		in := d.read()
 		f := in.Fire || in.Dash && d.keys < 0 // the big button joins too
@@ -183,7 +191,7 @@ func (g *game) pollDevices() (joining []*device) {
 	}
 	for i, d := range g.spareKeys {
 		used := false
-		for _, o := range g.devs {
+		for _, o := range mine {
 			used = used || !o.bot && o.keys == i
 		}
 		if !used {
@@ -192,7 +200,7 @@ func (g *game) pollDevices() (joining []*device) {
 	}
 	for _, id := range ebiten.AppendGamepadIDs(nil) {
 		used := false
-		for _, o := range g.devs {
+		for _, o := range mine {
 			used = used || !o.bot && o.keys < 0 && !o.lost && o.pad == id
 		}
 		if used {
@@ -210,7 +218,7 @@ func (g *game) pollDevices() (joining []*device) {
 			delete(g.sparePads, id)
 		}
 	}
-	for _, o := range g.devs {
+	for _, o := range mine {
 		if !o.bot && o.keys < 0 && !o.lost && inpututil.IsGamepadJustDisconnected(o.pad) {
 			o.lost = true
 		}

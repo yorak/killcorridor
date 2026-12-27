@@ -1,4 +1,4 @@
-// Tappojoulu PC: one-screen co-op for 1-6 Santas.
+// Tappojoulu PC: co-op for 1-6 Santas on one screen, or on several over the network.
 package main
 
 import (
@@ -16,6 +16,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/audio"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
+	"tappojoulu/link"
 	"tappojoulu/sim"
 )
 
@@ -53,6 +54,11 @@ type game struct {
 	demo   int
 
 	skipping bool // fast-forwarding with -skip
+
+	on     *online // nil when nobody else plays along
+	relays []string
+	entry  *string // the room code being typed
+	notice string  // why the room is closed
 }
 
 // shoot draws instead of Draw when development builds film a trailer.
@@ -76,7 +82,7 @@ func (g *game) newSeed() uint64 {
 }
 
 func (g *game) toLobby() {
-	g.lobby, g.paused, g.setup = true, false, false
+	g.lobby, g.paused, g.setup, g.held = true, false, false, nil
 	g.w = sim.New(g.newSeed())
 	g.v.reset(g.w)
 	g.v.lobby, g.v.night = true, 1
@@ -126,13 +132,28 @@ func (g *game) Update() error {
 		ebiten.SetFullscreen(!ebiten.IsFullscreen())
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyF10) {
-		if g.lobby {
+		if g.on != nil {
+			if g.lobby || g.on.host == nil {
+				g.leave("")
+				return nil
+			}
+			g.on.host.Lobby()
+		} else if g.lobby {
 			return ebiten.Termination
 		}
 		g.toLobby()
 		return nil
 	}
 	joining := g.pollDevices()
+	if g.on != nil {
+		g.updateOnline(joining)
+		return nil
+	}
+	if g.entry != nil {
+		g.updateEntry()
+		g.v.step(g.w)
+		return nil
+	}
 	if g.setup {
 		g.setup = g.updateMenu()
 		g.v.step(g.w)
@@ -140,6 +161,14 @@ func (g *game) Update() error {
 	}
 	if g.lobby && (inpututil.IsKeyJustPressed(ebiten.KeyF1) || padPause()) {
 		g.setup, g.menu.row = true, 0
+		return nil
+	}
+	if g.lobby && inpututil.IsKeyJustPressed(ebiten.KeyF2) {
+		g.openRoom()
+		return nil
+	}
+	if g.lobby && inpututil.IsKeyJustPressed(ebiten.KeyF3) {
+		g.askCode()
 		return nil
 	}
 	if g.lobby {
@@ -189,18 +218,7 @@ func (g *game) Update() error {
 			t.busy++
 		}
 	}
-	for _, e := range g.w.Events {
-		switch {
-		case e.Kind == sim.EvHurt && e.N > 2:
-			g.devs[e.Who].rumble(140, math.Min(1, 0.3+float64(e.N)/25), 0.5)
-		case e.Kind == sim.EvBoom:
-			for i, p := range g.w.Players {
-				if d := math.Hypot(p.X-e.X, p.Y-e.Y); d < 70 && !p.Dead {
-					g.devs[i].rumble(260, 1-d/80, 0.4)
-				}
-			}
-		}
-	}
+	g.feel(g.w.Events)
 	if g.w.Phase == sim.Over {
 		if g.overT++; g.overT == 1 {
 			g.saveBest()
@@ -219,6 +237,22 @@ func (g *game) Update() error {
 	return nil
 }
 
+// feel shakes the pads.
+func (g *game) feel(events []sim.Event) {
+	for _, e := range events {
+		switch {
+		case e.Kind == sim.EvHurt && e.N > 2:
+			g.devs[e.Who].rumble(140, math.Min(1, 0.3+float64(e.N)/25), 0.5)
+		case e.Kind == sim.EvBoom:
+			for i, p := range g.w.Players {
+				if d := math.Hypot(p.X-e.X, p.Y-e.Y); d < 70 && !p.Dead {
+					g.devs[i].rumble(260, 1-d/80, 0.4)
+				}
+			}
+		}
+	}
+}
+
 func (g *game) lostPad() bool {
 	for _, d := range g.devs {
 		if d.lost {
@@ -233,6 +267,7 @@ func (g *game) updateLobby(joining []*device) error {
 		return ebiten.Termination
 	}
 	for _, d := range joining {
+		g.notice = ""
 		g.join(d)
 	}
 	for len(g.held) < len(g.devs) {
@@ -270,15 +305,30 @@ func main() {
 	demo, skip := demoFlags()
 	seed := flag.Uint64("seed", 0, "world seed, 0 = random")
 	quality := flag.Int("quality", 0, "picture detail 2-4, 0 = lower it by itself if the game does not keep up")
+	host := flag.Bool("host", false, "open a room for other couches at once")
+	join := flag.String("join", "", "join the room with this `code`, or code@address[:port] to go straight to an address")
+	relays := flag.String("relays", strings.Join(link.Relays, ","), "MQTT `brokers` that connect the couches, the same on every couch")
 	flag.Parse()
 
 	g := &game{snd: newSynth(), sparePads: map[ebiten.GamepadID]*device{}, seed: *seed, set: factory}
+	if *relays != "" {
+		g.relays = strings.Split(*relays, ",")
+	}
 	load("best.json", &g.best)
 	load("settings.json", &g.set)
 	g.snd.volumes(g.set)
 	g.v.init(*quality)
 	g.toLobby()
-	if *demo > 0 {
+	if *host {
+		g.openRoom()
+	} else if *join != "" {
+		g.joinRoom(*join)
+	}
+	if g.on != nil {
+		for range min(*demo, sim.MaxPlayers) {
+			g.on.mine = append(g.on.mine, &device{keys: -1, bot: true})
+		}
+	} else if *demo > 0 {
 		g.demo = min(*demo, sim.MaxPlayers)
 		for range g.demo {
 			g.devs = append(g.devs, &device{keys: -1, bot: true})
@@ -306,6 +356,10 @@ func main() {
 	ebiten.SetFullscreen(!*window)
 	ebiten.SetTPS(sim.TPS)
 	err := ebiten.RunGame(g)
+	if g.on != nil {
+		g.on.link.Close()
+		time.Sleep(200 * time.Millisecond) // for the goodbyes to go out
+	}
 	if err != nil && !*mute && isAudioError(err) {
 		// No sound card: play on silently rather than not at all.
 		fmt.Fprintln(os.Stderr, "no sound:", err)
