@@ -1,12 +1,13 @@
 #!/bin/bash
-# Films the shots with the development build and cuts the trailer: make.sh WORKDIR
-# Needs ffmpeg, Xvfb and python3 with opencv-python-headless, numpy and pillow. Takes some 10 min
-# without a graphics card. Shots already in WORKDIR/film are kept.
-# Optional 16:9 pictures WORKDIR/stills/{peace,eyes,face,last}.png replace the box art close-ups.
+# Films the shots with the development build and cuts the trailer: make.sh WORKDIR PAINTINGS
+# PAINTINGS is the folder of layers (tappojoulu_teaser_layers.zip); it is not in the repository.
+# Needs ffmpeg, Xvfb and python3 with opencv-python-headless, numpy, scipy, pillow and ncnn.
+# Takes some 40 min without a graphics card. Shots and pictures already in WORKDIR are kept.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
-mkdir -p "$1"/{film,sound,stills,config/tappojoulu}
+mkdir -p "$1"/{film,sound,art,config/tappojoulu}
 work=$(cd "$1" && pwd)
+paint=$(cd "$2" && pwd)
 cd "$here/../.."
 go build -tags demo -o "$work/game" .
 WAV="$work/sound" go test -count=1 -tags demo -run TestTrailerSound .
@@ -22,4 +23,10 @@ while read -r name bots seed skip len cam flags; do
 	touch "$work/film/$name.done"
 done < "$here/shots.txt"
 
-python3 "$here/edit.py" "$work/film" "$work/sound" "$work/teaser.mp4"
+if [ ! -f "$work/art/santa_hood.png" ]; then
+	pip download -q --no-deps --only-binary=:all: --python-version 3.10 -d "$work/model" realesrgan_ncnn_py
+	(cd "$work/model" && unzip -qo ./*.whl)
+	python3 "$here/layers/enlarge.py" "$work/model" "$work/art" "$paint"/*.{png,jpeg} ../boxart/tappojoulu.jpeg
+	python3 "$here/layers/santas.py" "$paint" "$work/art"
+fi
+python3 "$here/edit.py" "$work/film" "$work/sound" "$work/art" "$work/teaser.mp4"

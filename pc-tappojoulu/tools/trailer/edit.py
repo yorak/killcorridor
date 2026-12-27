@@ -1,347 +1,544 @@
 #!/usr/bin/env python3
-"""Cuts the trailer: edit.py FILMDIR SOUNDDIR OUT.mp4 [from to]
+"""Cuts the trailer: edit.py FILMDIR SOUNDDIR ARTDIR OUT.mp4 [from to | stills T T T...]
 
 FILMDIR has name.mp4 and name.pcm of every shot in shots.txt (see trailer.go), SOUNDDIR the songs and
-effects as wav. Everything else is painted here: snow, titles and the box art, which gets a depth map
-so that its layers move apart. Pictures in SOUNDDIR/../stills replace box art close-ups by name.
+effects of the game as wav, ARTDIR the enlarged layers of the paintings (see layers/).
 """
-import math, multiprocessing, pathlib, subprocess, sys, wave
+import json, math, multiprocessing, multiprocessing.connection, pathlib, subprocess, sys
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+from plan import *
+from scenes import *
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-FILM, SOUND, OUT = map(pathlib.Path, sys.argv[1:4])
-W, H, FPS, SR = 1920, 1080, 60, 48000
-BAR, CAROL = 1.28, 240 / 190
-rng = np.random.default_rng(24)
+FILM, SOUND, ART, OUT = map(pathlib.Path, sys.argv[1:5])
+FPS = 60
+B = BAR
 
 
 def font(name, size):
     return ImageFont.truetype(str(HERE.parents[1] / "assets/fonts" / f"{name}.ttf"), size)
 
 
-# --- pictures -------------------------------------------------------------------------------------
+# --- type -----------------------------------------------------------------------------------------
 
-class Clip:
-    """A filmed shot from second at; speed < 1 is slow motion."""
-    def __init__(s, name, at=0, speed=1.0, dark=0.0):
-        s.name, s.at, s.speed, s.dark, s.cap, s.i, s.img = name, at, speed, dark, None, -1, None
-
-    def frame(s, t, dur):
-        if s.cap is None:
-            s.cap = cv2.VideoCapture(str(FILM / f"{s.name}.mp4"))
-            s.i = int(s.at * FPS) - 1
-            s.cap.set(cv2.CAP_PROP_POS_FRAMES, s.i + 1)
-        want = int((s.at + t * s.speed) * FPS)
-        while s.i < want or s.img is None:
-            ok, img = s.cap.read()
-            if not ok:
-                break
-            s.img, s.i = img, s.i + 1
-        return (s.img * (1 - s.dark)).astype(np.uint8) if s.dark else s.img
+STEEL, GOLD, BLOOD = ((255, 255, 255), (150, 165, 190)), ((255, 240, 170), (214, 140, 30)), ((255, 70, 50), (120, 0, 6))
+WHITE_ = ((255, 255, 255), (255, 255, 255))
+made = {}
 
 
-class Art:
-    """A camera move over a still, x, y, width of the view in its pixels; near things slide more."""
-    def __init__(s, name, a, b, blobs=(), slide=(26, 8), still=None):
-        s.a, s.b, s.slide = a, b, slide
-        for ext in ("png", "jpg", "jpeg"):
-            f = SOUND.parent / "stills" / f"{still}.{ext}"
-            if still and f.exists():
-                name, blobs = f, ()
-                w = cv2.imread(str(f)).shape
-                s.a, s.b = (w[1] / 2, w[0] / 2, w[1] * .97), (w[1] / 2, w[0] / 2, w[1] * .8)
-        s.img = cv2.imread(str(name))
-        h, w = s.img.shape[:2]
-        y, x = np.mgrid[0:h, 0:w].astype(np.float32)
-        d = np.clip((y / h - .45) * 1.3, 0, 1)
-        for cx, cy, rx, ry, near in blobs:
-            r = np.sqrt(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2)
-            k = np.clip((1.25 - r) / .5, 0, 1)
-            d = d * (1 - k) + near * k
-        s.depth = cv2.GaussianBlur(d, (0, 0), w / 90)
-
-    def frame(s, t, dur):
-        k = t / dur
-        k = k * k * (3 - 2 * k)
-        cx, cy, vw = (s.a[i] + (s.b[i] - s.a[i]) * k for i in range(3))
-        z = vw / W
-        x, y = np.meshgrid((np.arange(W, dtype=np.float32) - W / 2) * z + cx, (np.arange(H, dtype=np.float32) - H / 2) * z + cy)
-        d = cv2.remap(s.depth, x, y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
-        x += d * s.slide[0] * (k - .5) * -1
-        y += d * s.slide[1] * (k - .5)
-        x, y = x * (1 - d * .05 * k) + cx * d * .05 * k, y * (1 - d * .05 * k) + cy * d * .05 * k
-        return cv2.remap(s.img, x, y, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT)
-
-
-class Black:
-    def frame(s, t, dur):
-        return np.zeros((H, W, 3), np.uint8)
-
-
-def sticker(path, height):
-    img = cv2.imread(str(path))
-    return cv2.resize(img, (int(img.shape[1] * height / img.shape[0]), height), interpolation=cv2.INTER_AREA)
-
-
-class EndCard:
-    def __init__(s):
-        s.cover = sticker(ROOT / "boxart/tappojoulu-pc-stickers.jpg", 940)
-        bg = cv2.imread(str(ROOT / "boxart/tappojoulu.jpeg"))[420:906]
-        bg = cv2.GaussianBlur(cv2.resize(bg, (W + 160, H + 90)), (0, 0), 24)
-        s.bg = (bg * .33).astype(np.uint8)
-        s.lines = [(.9, "TAPPOJOULU", "logo", 190, (205, 20, 24), 150), (1.5, "1–6 PLAYERS. ONE SCREEN.", "hud", 92, (255, 255, 255), 400),
-                   (2.0, "NO SURVIVORS.", "hud", 92, (255, 255, 255), 500), (2.8, "FREE FOR LINUX AND WINDOWS", "hud", 66, (255, 205, 60), 690),
-                   (2.8, "github.com/yorak/killcorridor", "hud", 66, (150, 215, 255), 780)]
-        s.lines = [(t, title(tx, f, z, c), y) for t, tx, f, z, c, y in s.lines]
-
-    def frame(s, t, dur):
-        o = int(t / dur * 120)
-        img = s.bg[40:40 + H, o:o + W].copy()
-        k = min(1, t / .22)
-        z = 1 + 1.6 * (1 - k) ** 2
-        a = math.radians(-4 - 14 * (1 - k))
-        h, w = s.cover.shape[:2]
-        c, si = math.cos(a) * z, math.sin(a) * z
-        m = np.float32([[c, -si, 480 - c * w / 2 + si * h / 2], [si, c, 540 - si * w / 2 - c * h / 2]])
-        mask = cv2.warpAffine(np.full((h, w), 255, np.uint8), m, (W, H), flags=cv2.INTER_AREA)
-        sh = cv2.GaussianBlur(np.roll(mask, (22, 16), (0, 1)), (0, 0), 16)
-        img = (img * (1 - sh[..., None] / 255 * .7)).astype(np.uint8)
-        cv2.copyTo(cv2.warpAffine(s.cover, m, (W, H), flags=cv2.INTER_LINEAR), mask, img)
-        for at, tx, y in s.lines:
-            if t > at:
-                stamp(img, tx, 1370, y + tx.shape[0] / 2, 1 + .5 * max(0, 1 - (t - at) / .13) ** 2, min(1, (t - at) / .08))
-        return img
-
-
-# --- titles ---------------------------------------------------------------------------------------
-
-def title(s, f="hud", size=130, col=(255, 255, 255)):
-    ft, pad = font(f, size), 40
+def title(s, f="hud", size=130, col=STEEL, track=0.0, wide=W - 90):
+    """Text with a gradient and a glow, as BGRA."""
+    key = (s, f, size, col, track, wide)
+    if key in made:
+        return made[key]
+    ft, pad = font(f, size), 50
+    w = [ft.getlength(c) + track * size for c in s]
     b = ft.getbbox(s)
-    im = Image.new("RGBA", (b[2] - b[0] + 2 * pad, b[3] - b[1] + 2 * pad))
-    d = ImageDraw.Draw(im)
-    p = (pad - b[0], pad - b[1])
-    d.text((p[0] + 5, p[1] + 7), s, font=ft, fill=(0, 0, 0, 255), stroke_width=6, stroke_fill=(0, 0, 0, 255))
-    d.text(p, s, font=ft, fill=col + (255,), stroke_width=2, stroke_fill=(0, 0, 0, 255))
-    a = np.array(im)
-    glow = cv2.GaussianBlur(a[..., 3], (0, 0), 14)
-    a[..., 3] = np.maximum(a[..., 3], (glow * .7).astype(np.uint8))
-    a[..., :3] = a[..., 2::-1]
-    return a
+    im = Image.new("L", (int(sum(w)) + 2 * pad, b[3] - b[1] + 2 * pad))
+    d, x = ImageDraw.Draw(im), float(pad)
+    for c, cw in zip(s, w):
+        d.text((x, pad - b[1]), c, font=ft, fill=255)
+        x += cw
+    a = np.array(im).astype(np.float32) / 255
+    k = np.clip((np.arange(a.shape[0]) - pad) / max(1, b[3] - b[1]), 0, 1)[:, None, None]
+    rgb = np.array(col[0], np.float32) * (1 - k) + np.array(col[1], np.float32) * k
+    sh = np.roll(cv2.GaussianBlur(a, (0, 0), 3), (6, 4), (0, 1))
+    glow = cv2.GaussianBlur(a, (0, 0), 16)
+    under = np.clip(np.maximum(sh * .95, glow * .85), 0, 1)
+    al = a + under * (1 - a)
+    out = np.zeros((*a.shape, 4), np.float32)
+    out[..., :3] = (rgb * a[..., None] / np.maximum(al, 1e-3)[..., None])[..., ::-1]
+    out[..., 3] = al * 255
+    out = out.clip(0, 255).astype(np.uint8)
+    if out.shape[1] > wide:
+        out = cv2.resize(out, None, fx=wide / out.shape[1], fy=wide / out.shape[1], interpolation=cv2.INTER_AREA)
+    made[key] = out
+    return out
 
 
-def stamp(img, t, cx, cy, z=1.0, alpha=1.0):
-    if z != 1:
-        t = cv2.resize(t, None, fx=z, fy=z, interpolation=cv2.INTER_LINEAR)
-    x, y = int(cx - t.shape[1] / 2), int(cy - t.shape[0] / 2)
-    x0, y0, x1, y1 = max(0, x), max(0, y), min(W, x + t.shape[1]), min(H, y + t.shape[0])
+def stamp(img, t, cx, cy, z=1.0, alpha=1.0, rot=0.0):
+    if alpha <= 0:
+        return
+    h, w = t.shape[:2]
+    c, n = math.cos(rot) * z, math.sin(rot) * z
+    bw, bh = (abs(c) * w + abs(n) * h) / 2 + 2, (abs(n) * w + abs(c) * h) / 2 + 2
+    x0, y0, x1, y1 = max(0, int(cx - bw)), max(0, int(cy - bh)), min(W, int(cx + bw) + 1), min(H, int(cy + bh) + 1)
     if x1 <= x0 or y1 <= y0:
         return
-    p = t[y0 - y:y1 - y, x0 - x:x1 - x].astype(np.float32)
-    a = p[..., 3:] / 255 * alpha
+    m = np.float32([[c, -n, cx - x0 - c * w / 2 + n * h / 2], [n, c, cy - y0 - n * w / 2 - c * h / 2]])
+    p = cv2.warpAffine(t, m, (x1 - x0, y1 - y0), flags=cv2.INTER_LINEAR).astype(np.float32)
+    a = p[..., 3:] / 255 * min(1, alpha)
     img[y0:y1, x0:x1] = (img[y0:y1, x0:x1] * (1 - a) + p[..., :3] * a).astype(np.uint8)
 
 
-class Snow:
-    def __init__(s, n=260):
-        s.p = rng.random((n, 4)).astype(np.float32)
-
-    def draw(s, img, t, k, ember=False):
-        layer = np.zeros((H // 2, W // 2, 3), np.uint8)
-        for px, py, z, w in s.p[: int(len(s.p) * min(1, k))]:
-            v = .06 + .22 * z * z
-            x = (px + (.05 + .1 * z) * t * (1 if ember else .5) + .01 * math.sin(t * 2 + w * 9)) % 1
-            y = (py + (-1 if ember else 1) * v * t) % 1
-            cv2.circle(layer, (int(x * W / 2), int(y * H / 2)), 1 + int(z * z * (2 if ember else 3)), (40, 130, 255) if ember else (255, 245, 235), -1, cv2.LINE_AA)
-        layer = cv2.resize(cv2.GaussianBlur(layer, (0, 0), 1.0), (W, H))
-        return cv2.add(img, layer)
+def calm(img, s, t, n, y=.76, size=112, col=STEEL, f="hud"):
+    """A line that drifts towards you and fades."""
+    if 0 < t < n:
+        stamp(img, title(s, f, size, col, .14), W / 2, H * y, .94 + .05 * t, ease(t / .5) * ease((n - t) / .4))
 
 
-# --- the cut --------------------------------------------------------------------------------------
-
-TJ, KC = ROOT / "boxart/tappojoulu.jpeg", ROOT / "boxart/killcorridor.jpeg"
-SANTAS = [(290, 740, 90, 170, .7), (380, 690, 60, 110, .5), (540, 690, 60, 110, .5), (640, 790, 80, 170, .7), (450, 900, 130, 200, 1),
-          (120, 560, 80, 260, .45), (735, 560, 70, 240, .45), (580, 430, 90, 190, .25), (440, 540, 70, 90, .3)]
-ALT = ROOT / "boxart/tappojoulu-alt.jpeg"
-ALTS = [(270, 850, 110, 190, .9), (440, 890, 100, 200, 1), (610, 860, 90, 160, .85), (330, 650, 90, 110, .6), (490, 660, 60, 110, .5), (630, 690, 70, 120, .6)]
-
-cuts, t = [], 0.0  # start, length, picture, title, snow, options
+def slam(img, s, t, n, y=.83, size=165, col=STEEL, f="hud", x=.5, rot=0.0, track=.02):
+    """A line that hits the screen."""
+    if 0 < t < n:
+        stamp(img, title(s, f, size, col, track), W * x, H * y, 1 + 1.4 * max(0, 1 - t / .11) ** 2 + .025 * t, min(1, t / .05) * min(1, (n - t) / .07), rot)
 
 
-def cut(length, pic, text=None, snow=0.0, **o):
-    global t
-    cuts.append((t, length, pic, text, snow, o))
-    t += length
+# --- shots ----------------------------------------------------------------------------------------
+
+class Clip:
+    def __init__(s, name):
+        s.name, s.cap, s.i, s.img = name, None, -1, None
+
+    def at(s, sec):
+        want = int(sec * FPS)
+        if s.cap is None or want < s.i:
+            s.cap = cv2.VideoCapture(str(FILM / f"{s.name}.mp4"))
+            s.i = want - 1
+            s.cap.set(cv2.CAP_PROP_POS_FRAMES, want)
+        while s.i < want:
+            ok, im = s.cap.read()
+            if not ok:
+                break
+            s.img, s.i = im, s.i + 1
+        return s.img.copy()
 
 
-T = CAROL
-cut(3 * T, Art(TJ, (620, 520, 180), (580, 352, 225), SANTAS, still="peace"), ("CHRISTMAS.", 1.0), 1, fade_in=1.6, embers=False)
-cut(2 * T, Clip("peace", .3), ("A TIME OF PEACE.", .2), .5)
-cut(1 * T, Clip("dig", 1.0), ("OF DIGGING.", .1), .3)
-cut(1 * T, Clip("walls", .8), ("OF SHARP STICKS.", .1), .3)
-cut(1 * T + .35, Clip("gifts", 1.4), ("AND OF GIVING.", .1), .3)
-HEY = t
-cut(.95, Black())
-cut(3.7, Clip("gate", .3), ("THEN THE SUN GOES DOWN.", 1.1), .7, fade_in=.8)
-cut(1.5, Art(TJ, (485, 540, 330), (487, 500, 150), SANTAS, (10, 4), still="eyes"), None, .8, shake=5)
-cut(.55, Black())
-DROP = t
-B = BAR
-cut(2 * B, Clip("crowd", 1.2), ("THE HORDE IS COMING TO TOWN", .15), flash=1)
-cut(2 * B, Clip("build", .8), ("BY DAY, BUILD THE CORRIDOR.", .1))
-cut(1 * B, Clip("impale", .8), ("BY NIGHT, FILL IT.", .05), flash=.5)
-cut(1 * B, Clip("minigun", 1.0), flash=.5)
-cut(1 * B, Clip("zap", 1.0), flash=.5)
-cut(1 * B, Clip("flame", 1.0), flash=.5)
-cut(2 * B, Clip("hudfight", 1.0), ("1–6 SANTAS. ONE SCREEN.", .1), flash=.5)
-cut(1 * B, Clip("hook", .8), ("CANDY CANES OF WAR", .05), flash=.5)
-cut(1 * B, Art(TJ, (450, 800, 420), (450, 770, 270), SANTAS, still="face"), None, .8, flash=.5, embers=True, shake=3)
-cut(2 * B, Clip("friend", .5), ("FRIENDLY FIRE: ALWAYS ON", .1), flash=.5)
-cut(2 * B, Clip("ghost", 1.0), ("DEAD? LEAD THE HORDE.", .1), flash=.5)
-cut(2 * B, Clip("boss", .8), ("MEET THE GRAND KRAMPUS", .1), flash=.5)
-for p in (Art(ALT, (600, 690, 380), (585, 690, 330), ALTS), Clip("minigun", 2.5), Art(ALT, (260, 760, 440), (300, 770, 380), ALTS), Clip("flame", 2.4),
-          Art(TJ, (270, 800, 400), (290, 800, 330), SANTAS), Clip("zap", 2.4), Art(ALT, (440, 830, 480), (440, 830, 360), ALTS, still="last"), Clip("crowd", 4.2)):
-    cut(B / 2, p, None, .5, flash=.45, embers=True, shake=3)
-cut(2 * B, Clip("boom", .9, 1.0), flash=.5, whiteout=.5)
-END = t
-cut(.7, Black(), white_in=.5)
-CARD = t
-cut(7.2, EndCard(), None, .5, shake_in=1, embers=True, fade_out=.6)
-STING = t
-cut(1.9, Black(), ("NO ELVES WERE HARMED.", .3, 100))
-cut(1.9, Black(), ("(TWO SURVIVED.)", .1, 100), fade_out=.4)
-TOTAL = t
+store = {}
 
 
-# --- sound ----------------------------------------------------------------------------------------
-
-def wav(n):
-    with wave.open(str(SOUND / f"{n}.wav")) as w:
-        a = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
-        return a.reshape(-1, w.getnchannels()).repeat(2 // w.getnchannels(), 1), w.getframerate()
+def once(key, make):
+    if key not in store:
+        store[key] = make()
+    return store[key]
 
 
-def sound():
-    mix, music = (np.zeros((int((TOTAL + 1) * SR), 2), np.float32) for _ in range(2))
+peace = lambda: once("peace", lambda: Peace(Art(ART)))
+forest = lambda: once("forest", lambda: Forest(Art(ART), EYES))
+face = lambda: once("face", lambda: Face(Art(ART)))
+battle = lambda: once("battle", lambda: Battle(Art(ART)))
+sounds = []  # what the score needs to know about the clips
 
-    def put(dst, a, at, gain=1.0, fin=.004, fout=.03):
-        a = a.copy()
-        for n, back in ((int(fin * SR), 0), (int(fout * SR), 1)):
-            n = min(n, len(a))
-            r = np.linspace(0, 1, n, dtype=np.float32)[:, None]
-            if back:
-                a[len(a) - n:] *= r[::-1]
-            else:
-                a[:n] *= r
-        i = int(at * SR)
-        n = min(len(a), len(dst) - i)
-        dst[i:i + n] += a[:n] * gain
 
-    def slow(a, k):  # resampled: lower and longer
-        x = np.arange(0, len(a) - 1, k)
-        return np.stack([np.interp(x, np.arange(len(a)), a[:, c]) for c in (0, 1)], 1).astype(np.float32)
+def black():
+    return np.zeros((H, W, 3), np.uint8)
 
-    choir = wav("choir")[0]
-    h = int(HEY * SR)
-    put(music, choir[:h], 0, 1.3, .3, .002)
-    tape = choir[h:h + SR]  # somebody pulls the plug
-    pos = np.cumsum(np.linspace(1, 0, int(.7 * SR)))
-    put(music, np.stack([np.interp(pos, np.arange(len(tape)), tape[:, c]) for c in (0, 1)], 1).astype(np.float32), HEY, 1.3)
-    put(mix, slow(wav("e_night")[0], .5), HEY + 1.0, .9)
-    put(mix, slow(wav("e_roar")[0], .7), HEY + 4.6, 1.6)
-    put(mix, slow(wav("e_boom")[0], .6), HEY + 4.6, .8)
-    night = wav("m_night")[0]
-    put(music, night[: int((END - DROP) * SR)], DROP, 1.25, .001, .02)
-    for at, n, pic, tx, sn, o in cuts:
-        if isinstance(pic, Clip):
-            a = np.fromfile(FILM / f"{pic.name}.pcm", np.int16).astype(np.float32).reshape(-1, 2) / 32768
-            a = a[int(pic.at * SR):int((pic.at + n * pic.speed) * SR)]
-            put(mix, a, at, .85 if at > DROP else .55, .01, .05)
-        if o.get("flash"):
-            put(mix, wav("e_thud")[0][: SR // 3], at, .5)
-    put(mix, slow(wav("e_boom")[0], .55), DROP, 1.0)
-    put(mix, slow(wav("e_boom")[0], .4), END - .1, 1.3, fout=.5)
-    put(mix, wav("e_thud")[0], CARD + .18, 1.4)
-    put(mix, wav("e_clang")[0], CARD + .18, .5)
-    for d in (.9, 1.5, 2.0, 2.8):
-        put(mix, wav("e_thud")[0][: SR // 3], CARD + d, .8)
-    c = int(56 * 60 / 190 * SR)  # "one horse open sleigh"
-    put(music, choir[c:c + int(8 * 60 / 190 * SR)], CARD + 3.2, 1.3, .02, .25)
-    put(mix, wav("e_ho")[0], CARD + 6.0, .8)
-    put(mix, wav("e_splat")[0], STING + 1.9 + .1, 1.0)
-    env = np.abs(mix).max(1)
-    k = int(.02 * SR)
-    env = np.convolve(env, np.ones(k) / k, "same")[:, None]
-    mix = np.tanh((music * (1 - .45 * np.clip(env * 3, 0, 1)) + mix) * 1.15) * .93
-    with wave.open(str(OUT.with_suffix(".wav")), "wb") as w:
-        w.setnchannels(2), w.setsampwidth(2), w.setframerate(SR)
-        w.writeframes((mix[: int(TOTAL * SR)] * 32767).astype(np.int16).tobytes())
+
+def quake(t, k, dur=.35):
+    a = k * max(0, 1 - t / dur) ** 2 if t >= 0 else 0
+    return (a * noise(t * 13, 1), a * noise(t * 15, 2))
+
+
+def rating(t, n):
+    img = np.full((H, W, 3), (52, 112, 24), np.uint8)
+    for y, s, z in ((165, "THE FOLLOWING PREVIEW HAS BEEN APPROVED FOR", 62), (272, "ALL NAUGHTY AUDIENCES", 142), (385, "BY THE NORTH POLE RATING BOARD, WHICH IS MOSTLY ELVES", 50)):
+        stamp(img, title(s, "hud", z, WHITE_, .05), W / 2, y)
+    cv2.rectangle(img, (460, 500), (1460, 860), (255, 255, 255), 6)
+    cv2.line(img, (800, 500), (800, 860), (255, 255, 255), 6)
+    stamp(img, title("R", "hud", 330, WHITE_), 630, 650)
+    stamp(img, title("REINDEER", "hud", 64, WHITE_, .06), 630, 818)
+    for i, s in enumerate(("CONTAINS GORE, TINSEL", "AND STRONG HO HO HO.", "SOME ANTLERS MAY OFFEND.")):
+        stamp(img, title(s, "hud", 66, WHITE_, .03), 1130, 590 + i * 92)
+    stamp(img, title("GITHUB.COM/YORAK/KILLCORRIDOR", "hud", 40, WHITE_, .1), W / 2, 960)
+    return cv2.convertScaleAbs(img, alpha=ease(t / .3) * ease((n - t) / .25))
+
+
+def studio(t, n):
+    img = black()
+    once("studio snow", lambda: Parts(200, 40)).draw(img, t + 4, .9)
+    stamp(img, title("KILLCORRIDOR PICTURES", "hud", 120, GOLD, .16), W / 2, H * .46, .95 + .03 * t, ease(t / .6) * ease((n - t) / .4))
+    stamp(img, title("IN ASSOCIATION WITH NOBODY", "hud", 46, STEEL, .3), W / 2, H * .58, 1, ease((t - .5) / .5) * ease((n - t) / .4))
+    return img
+
+
+def whole(k):
+    """From the star down to the whole tree, which must fit between the black bars."""
+    return Cam(672, 222 + 120 * k, 1.9 * (1.02 / 1.9) ** k)
+
+
+def act_peace(t, n):
+    img = peace().draw(whole(ease(t / 7.5)), t)
+    calm(img, "IN A WORLD OF PEACE…", t - 1.6, 3.2)
+    calm(img, "ONE TREE STANDS ALONE.", t - 5.4, 3.2)
+    return cv2.convertScaleAbs(img, alpha=ease(t / 2.0))
+
+
+def outage(t, n):
+    seq = [(.0, 1), (.55, .25), (.62, .9), (.75, .1), (.95, .7), (1.05, 0)]
+    p = [v for a, v in seq if t >= a][-1]
+    img = peace().draw(whole(1), t + 9.8, p, snow=1.0, dark=.5 * ease((t - 1.8) / 1.2))
+    return cv2.convertScaleAbs(img, alpha=ease((n - t) / .7))
+
+
+def act_forest(t, n):
+    now = FOREST + t
+    left = ROAR - now
+    if left > 0:
+        shape = .75 * ease((now - EYES[-1] - .1) / 1.2)
+        img = forest().draw(Cam(672, 378 - 40 * ease((t - 4) / 4), 1.05, .10 * ease(t / 8)), t, now, shape, ease((now - EYES[-1] + .35) / .3))
+        calm(img, "BUT THIS YEAR…", t - 1.2, 2.2, .77)
+        calm(img, "EVERYONE…", now - EVERYONE, NAUGHTY - EVERYONE, .5, 150)
+        u = now - NAUGHTY
+        if u > 0:
+            sx, sy = quake(u, 40, .5)
+            img = cv2.warpAffine(img, np.float32([[1.04, 0, sx - .02 * W], [0, 1.04, sy - .02 * H]]), (W, H))
+            slam(img, "IS ON THE NAUGHTY LIST.", u, 1.7, .5, 235, BLOOD)
+        return cv2.convertScaleAbs(img, alpha=ease(t / .6))
+    u = -left
+    z = .10 + .36 * (1 - (1 - min(1, u / .9)) ** 3)
+    img = forest().draw(Cam(672, 338 - 30 * ease(u / .4), 1.05, z, .012 * noise(u * 14), quake(u, 60, 1.6)), t, now, 1, 1, 1)
+    return img if u < 1.95 else black()
+
+
+NAMES = ["KRAMPUS", "TROLLS", "SNOWMAN", "ALL ELVES", "THE NEIGHBOURS"]
+
+
+def paper(ticks=0):
+    im = Image.new("RGBA", (1000, 1000), (232, 220, 190, 255))
+    a = np.array(im).astype(np.float32)
+    g = np.random.default_rng(8)
+    a[..., :3] += cv2.resize(g.normal(0, 14, (60, 60, 1)).astype(np.float32), (1000, 1000), interpolation=cv2.INTER_CUBIC)[..., None]
+    a[..., :3] += g.normal(0, 4, (1000, 1000, 1))
+    im = Image.fromarray(a.clip(0, 255).astype(np.uint8))
+    d = ImageDraw.Draw(im)
+    d.text((500, 90), "NAUGHTY", font=font("logo", 150), fill=(150, 14, 16, 255), anchor="mm")
+    d.line((170, 180, 830, 172), fill=(150, 14, 16, 255), width=7)
+    for i, s in enumerate(NAMES):
+        y = 270 + i * 138
+        d.text((110, y), s, font=font("logo", 100), fill=(36, 28, 30, 255), anchor="lm")
+        for j in range(2):
+            if ticks > i + j * 5:
+                x = 790 + 75 * j
+                d.line((x, y + 5, x + 26, y + 40, x + 84, y - 52), fill=(180, 12, 14, 255), width=15, joint="curve")
+    return np.array(im)[..., [2, 1, 0, 3]]
+
+
+def act_list(t, n):
+    """He made a list. He checked it twice. He reloaded."""
+    if t < .4:
+        return black()
+    if t < 2.2:
+        u = t - .4
+        img = face().draw(Cam(672, 268 + 4 * u, 2.25 + .10 * u, home=(672, 268), roll=-.01), t, 0)
+        slam(img, "HE MADE A LIST.", u - .1, 1.7, .78, 150)
+        return cv2.convertScaleAbs(img, alpha=min(1, u / .08))
+    if t < 4.1:
+        u = t - 2.2
+        img = np.full((H, W, 3), (20, 14, 12), np.uint8)
+        k = min(10, max(0, int((u - .15) / .13)))
+        stamp(img, once(("paper", k), lambda: paper(k)), W / 2, 470 - 40 * u, .70 + .05 * u, 1, -.045 + .01 * u)
+        img = cv2.multiply(img, vig(), scale=1 / 255)
+        slam(img, "HE CHECKED IT TWICE.", u - .1, 1.8, .815, 130)
+        return img
+    if t < SHOUT - FACE:
+        u = t - 4.1
+        k = 1 if u > .65 else 0
+        img = battle().draw(Cam(700, 535 - 12 * u, 2.9 + .16 * u + .25 * k, shake=quake(u - .65, 26), home=(700, 535)), 3 + u * .3, {}, horde=0, booms=0, only=("hood",), dark=.35)
+        if 0 < u - .65 < .1:
+            img = cv2.add(img, (30, 60, 90, 0))
+        slam(img, "HE RELOADED.", u - .65, 1.0, .80, 190, GOLD)
+        return img
+    u = t - (SHOUT - FACE)
+    img = face().draw(Cam(672, 378 - 18 * ease(u / 1.5), 1.02, .05 + .20 * ease(u / 1.6), .01 * noise(u * 9), (9 * noise(u * 17), 9 * noise(u * 19, 3))), 5 + u, 1)
+    return img if t < n - .42 else black()
+
+
+def vignette():
+    y, x = np.mgrid[-1:1:H * 1j, -1:1:W * 1j]
+    v = np.clip(1.25 - .55 * (x * x + y * y), 0, 1) * 255
+    return np.repeat(v[..., None], 3, 2).astype(np.uint8)
+
+
+vig = lambda: once("vig", vignette)
+
+
+def game(name, frm, text=None, col=STEEL, gain=.8, size=165):
+    def f(t, n):
+        z = 1.0 + .05 * t / n + .10 * max(0, 1 - t / .16) ** 2
+        img = once(("clip", name, frm), lambda: Clip(name)).at(frm + t)
+        sx, sy = quake(t, 22)
+        img = cv2.warpAffine(img, np.float32([[z, 0, W / 2 * (1 - z) + sx], [0, z, H / 2 * (1 - z) + sy]]), (W, H), borderMode=cv2.BORDER_REPLICATE)
+        flash(img, t, .35)
+        if text:
+            floor(img)
+            slam(img, text, t - .1, n - .1, size=size, col=col)
+        return img
+    f.clip = (name, frm, gain)
+    return f
+
+
+def floor(img):
+    """Darkens the bottom a little, so that light type can be read on snow."""
+    g = once("floor", lambda: np.repeat(np.repeat((255 * (1 - .62 * np.clip((np.arange(H) / H - .55) / .28, 0, 1)))[:, None, None], W, 1), 3, 2).astype(np.uint8))
+    img[:] = cv2.multiply(img, g, scale=1 / 255)
+
+
+def flash(img, t, k=.7):
+    a = k * max(0, 1 - t / .15) ** 1.5
+    if a > .01:
+        img[:] = cv2.convertScaleAbs(img, alpha=1, beta=255 * a)
+
+
+HEROES = [("minigun", (505, 470), 2.05, "SILENT NIGHT", "HAS NEVER BEEN SILENT", .70), ("saw", (650, 345), 3.0, "JACK FROSTBITE", "TRIMS TREES. AND TROLLS.", .70), ("flamer", (830, 370), 2.9, "CHESTNUT", "ROASTS ON AN OPEN FIRE", .30),
+          ("cane", (900, 480), 2.1, "CANDY KLAUS", "SWEET. THEN SHARP.", .28), ("rifle", (385, 400), 2.7, "RUDOLF", "RED NOSE. REDDER SNOW.", .68), ("hood", (692, 480), 2.0, "SAINT NICK", "IS NOT ASKING", .5)]
+
+
+def hero(i):
+    n_, (x, y), z, name, line, tx = HEROES[i]
+
+    def f(t, n):
+        k = 1 - (1 - min(1, t / .30)) ** 3
+        frozen = t > .42
+        tt = 7.13 + i + min(t, .42)
+        cam = Cam(672 + (x - 672) * k, 378 + (y - 378) * k, 1.1 + (z - 1.1) * k + .05 * t, home=(x, y), roll=.03 * (1 if i % 2 else -1) * k, shake=quake(t - .42, 24))
+        fire = {n_: 1.0}
+        if frozen:
+            base = black()
+            battle().behind(base, cam, tt, 1, 1, 0, 1)
+            g = cv2.cvtColor(cv2.GaussianBlur(base, (0, 0), 5), cv2.COLOR_BGR2GRAY)
+            g = cv2.convertScaleAbs(g, alpha=.62)
+            img = battle().draw(cam, tt, fire, only=(n_,), base=cv2.merge([cv2.convertScaleAbs(g, alpha=.28), cv2.convertScaleAbs(g, alpha=.22), g]))
+            u = t - .42
+            side = 1 if tx < .5 else -1
+            yb = 805
+            cv2.fillPoly(img, [np.array([(0, yb - 16), (W, yb - 60), (W, yb + 160), (0, yb + 190)])], (14, 10, 12))
+            cv2.line(img, (0, yb - 16), (W, yb - 60), (40, 40, 220), 9, cv2.LINE_AA)
+            slide = 500 * max(0, 1 - u / .12) ** 2 * side
+            stamp(img, title(name, "logo", 170, BLOOD, .02), W / 2 - slide, yb + 28, 1 + .03 * u, min(1, u / .05), -.022)
+            stamp(img, title(line, "hud", 64, STEEL, .12), W / 2 + slide, yb + 140, 1, min(1, u / .08), -.004)
+            flash(img, u, .9)
+        else:
+            img = battle().draw(cam, tt, fire)
+        return img
+    return f
+
+
+def hush(t, n):
+    k = t / n
+    img = battle().draw(Cam(672, 392 + 20 * k, 1.04, .02 + .13 * ease(k), shake=(3 * noise(t * 5) * k, 0)), 40 + t * .55, {}, rush=.55 * k * k, booms=0, dark=.38 - .1 * k)
+    calm(img, "THIS CHRISTMAS…", t - .4, 1.5, .20)
+    calm(img, "NOT A CREATURE WILL BE STIRRING.", t - 1.9, 2.8, .20, 100)
+    return img
+
+
+def ho(t, n):
+    i = min(2, int(t / .4))
+    u = t - .4 * i
+    who, x, y, z = (("minigun", 480, 520, 2.1), ("cane", 900, 450, 2.0), ("hood", 692, 470, 2.2))[i]
+    img = battle().draw(Cam(x, y, z + .3 * u, home=(x, y), shake=quake(u, 45)), 60 + t, {who: 1.0, "all": .8}, rush=.4)
+    flash(img, u, .9)
+    slam(img, "HO.", u, .4, .5, 560, BLOOD, "logo")
+    return img
+
+
+def fight(x=672, y=385, z0=1.05, z1=1.12, c0=.0, c1=.1, t0=0, roll=0.0, near=False):
+    def f(t, n):
+        k = t / n
+        cam = Cam(x, y, z0 + (z1 - z0) * k, c0 + (c1 - c0) * k, roll + .006 * noise(t * 8), tuple(a + b for a, b in zip(quake(t, 30), (6 * noise(t * 21), 6 * noise(t * 23, 5)))), (x, y) if near else (W / FIT / 2, PH / 2))
+        img = battle().draw(cam, 70 + t0 + t, {"all": 1.0}, rush=.5 + .5 * k)
+        flash(img, t, .5)
+        return img
+    return f
+
+
+def last_stand(t, n):
+    k = t / n
+    img = battle().draw(Cam(672, 392, 1.04, .30 - .30 * ease(k), .008 * noise(t * 8), (8 * noise(t * 21), 8 * noise(t * 23, 5))), 90 + t, {"all": 1.0}, rush=1)
+    flash(img, t, .5)
+    w = ease((t - n + .7) / .7)
+    return cv2.addWeighted(img, 1 - w, np.full_like(img, 255), w, 0)
+
+
+def logo():
+    im = cv2.imread(str(ART / "tappojoulu.png"))
+    k = im.shape[1] / 864
+    sky = cv2.GaussianBlur(cv2.resize(im[int(60 * k):int(380 * k), int(70 * k):int(790 * k)], (480, 270)), (0, 0), 26)
+    store["sky"] = cv2.resize(sky, (W, H), interpolation=cv2.INTER_CUBIC)
+    im = im[int(72 * k):int(292 * k), int(66 * k):int(798 * k)]
+    im = cv2.resize(im, (1780, int(1780 * im.shape[0] / im.shape[1])), interpolation=cv2.INTER_AREA if k > 2.5 else cv2.INTER_CUBIC)
+    h, w = im.shape[:2]
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    a = np.clip(np.minimum(np.minimum(x, w - x) / 150, np.minimum(y, h - y) / 90), 0, 1)
+    f = im.astype(np.float32)
+    return np.dstack([im, (a * a * (3 - 2 * a) * 255).astype(np.uint8)]), np.clip((f.min(2) - 70) / 110, 0, 1)
+
+
+def name(t, n):
+    if t < TITLE - WHITE:
+        return cv2.convertScaleAbs(np.full((H, W, 3), 255, np.uint8), alpha=max(0, 1 - t / .5) ** 1.5)
+    u = t - (TITLE - WHITE)
+    img = black()
+    lg, shine = once("logo", logo)
+    img = cv2.multiply(store["sky"], vig(), scale=1 / 255 * .62 * ease((n - t) / .35))
+    embers = once("title embers", lambda: Parts(220, 50))
+    light(img, np.array([[1., 0, 0], [0, 1., 0]]), W / 2, H * .47, 900, (60, 20, 190), .9 * min(1, u / .4) + .4 * max(0, 1 - u / .5))
+    p = lg.copy()
+    h, w = lg.shape[:2]
+    d = np.exp(-((np.arange(w)[None] + np.arange(h)[:, None] * .5 - (u - .5) / 1.5 * (w + 400)) / 70) ** 2) * shine
+    p[..., :3] = np.clip(p[..., :3] + d[..., None] * 170, 0, 255).astype(np.uint8)
+    z = .90 + .045 * u + 1.2 * max(0, 1 - u / .13) ** 2
+    sx, sy = quake(u - .1, 40, .6)
+    stamp(img, p, W / 2 + sx, H * .46 + sy, z, min(1, u / .06) * ease((n - t) / .35))
+    embers.draw(img, u + 3, 1, True)
+    stamp(img, title("THE KILLER XMAS", "hud", 74, STEEL, .55), W / 2, H * .74, 1 + .02 * u, ease((u - .8) / .5) * ease((n - t) / .35))
+    flash(img, u, .9)
+    return img
+
+
+QUOTE = [("“MY BEARD IS ON FIRE!”", "SANTA NO. 4", 5), ("“TWO OF US SURVIVED.”", "ELF TESTING DEPARTMENT", 5), ("“HE SHOT MY SNOWMAN.”", "A NEIGHBOUR", 1)]
+
+
+def quotes(t, n):
+    i = min(2, int(t / 1.4))
+    u = t - 1.4 * i
+    img = battle().draw(Cam((490, 850, 672)[i] + 15 * u, 400, 1.55), 120 + t, {"all": .8})
+    img = cv2.convertScaleAbs(cv2.GaussianBlur(img, (0, 0), 11), alpha=.36)
+    q, who, stars = QUOTE[i]
+    a = min(1, u / .06) * min(1, (1.4 - u) / .06)
+    z = 1 + .4 * max(0, 1 - u / .1) ** 2 + .03 * u
+    for j in range(5):
+        c = np.array([(math.cos(-math.pi / 2 + math.pi * k / 5) * (38 if k % 2 == 0 else 16) + W / 2 + (j - 2) * 96, math.sin(-math.pi / 2 + math.pi * k / 5) * (38 if k % 2 == 0 else 16) + 330) for k in range(10)])
+        cv2.fillPoly(img, [c.astype(np.int32)], (60, 200, 255) if j < stars else (70, 70, 76), cv2.LINE_AA)
+    stamp(img, title(q, "hud", 190, STEEL, .02), W / 2, H * .5, z, a)
+    stamp(img, title("— " + who, "hud", 72, GOLD, .15), W / 2, H * .66, 1, a)
+    return img
+
+
+BILLING = ["KILLCORRIDOR PICTURES PRESENTS  A COUCH CO-OP DISASTER  “TAPPOJOULU”  STARRING SANTA  SANTA  SANTA  SANTA  SANTA  AND SANTA",
+           "WITH GRAND KRAMPUS AS HIMSELF  CATERING BY ELVES  ELVES BY CATERING  STUNTS BY ACCIDENT  TREE BY NATURE  NO SNOWMAN WAS CONSULTED"]
+
+
+def card(t, n):
+    cover = once("cover", lambda: cv2.resize(cv2.imread(str(ROOT / "boxart/tappojoulu-pc-stickers.jpg")), (683, 910), interpolation=cv2.INTER_AREA))
+    img = cv2.convertScaleAbs(cv2.GaussianBlur(peace().draw(Cam(672 + 8 * t, 378, 1.25), t + 30), (0, 0), 13), alpha=.42)
+    k = min(1, t / .22)
+    z, a = 1 + 1.6 * (1 - k) ** 2, -.07 - .25 * (1 - k)
+    box = once("cover rgba", lambda: np.dstack([cover, np.full(cover.shape[:2], 255, np.uint8)]))
+    shade = once("cover shade", lambda: cv2.GaussianBlur(cv2.copyMakeBorder(np.dstack([cover * 0, np.full(cover.shape[:2], 200, np.uint8)]), 60, 60, 60, 60, cv2.BORDER_CONSTANT, value=(0, 0, 0, 0)), (0, 0), 20))
+    sx, sy = quake(t - .2, 30)
+    stamp(img, shade, 470 + sx, 505 + sy, z, 1, a)
+    stamp(img, box, 450 + sx, 478 + sy, z, 1, a)
+    once("card embers", lambda: Parts(140, 60)).draw(img, t, 1, True)
+    for at, s, f, size, col, y in ((.9, "TAPPOJOULU", "logo", 200, BLOOD, 185), (1.4, "1–6 PLAYERS. ONE COUCH.", "hud", 100, STEEL, 360), (1.9, "NO SURVIVORS.", "hud", 100, STEEL, 470),
+                                   (2.6, "FREE FOR LINUX AND WINDOWS", "hud", 74, GOLD, 640), (2.6, "GITHUB.COM/YORAK/KILLCORRIDOR", "hud", 66, ((190, 228, 255), (110, 180, 235)), 735)):
+        slam(img, s, t - at, 99, y / H, size, col, f, 1370 / W)
+    for i, s in enumerate(BILLING):
+        stamp(img, title(s, "hud", 34, ((190, 190, 196), (190, 190, 196)), .07, 1700), W / 2, 1000 + i * 40, 1, ease((t - 3) / .6))
+    return cv2.convertScaleAbs(img, alpha=ease((n - t) / .7))
+
+
+def sting(t, n):
+    img = peace().draw(whole(1), t + 50, 1)
+    return cv2.convertScaleAbs(img, alpha=ease(t / .8))
+
+
+def scare(t, n):
+    img = peace().draw(whole(1), 53 + t, 0)
+    bars(img, 1)
+    z = 2.0 + 2.6 * (1 - (1 - min(1, t / .22)) ** 3) + .5 * t
+    m = np.array([[z * FIT, 0, W / 2 - 672 * z * FIT + 18 * noise(t * 22)], [0, z * FIT, H * .52 - 250 * z * FIT + 18 * noise(t * 25, 3)]])
+    draw(img, forest().he, m, gain=1.5)
+    draw(img, forest().his, m, 1, gain=1.4, add=True)
+    for x in (656, 684):
+        light(img, m, x, 240, 15, (30, 30, 255), 1.2)
+    flash(img, t, .6)
+    return img
+
+
+def last(t, n):
+    img = black()
+    calm(img, "NO ELVES WERE HARMED.", t - .3, 1.5, .5, 100)
+    calm(img, "(TWO SURVIVED.)", t - 1.9, 1.4, .5, 100)
+    return img
+
+
+CUTS = [(RATING, rating), (STUDIO, studio), (PEACE, act_peace),
+        (OUTAGE, outage), (FOREST, act_forest), (FACE, act_list),
+        (DROP, game("crowd", 1.0, "THE HORDE IS COMING TO TOWN")), (DROP + 2 * B, game("build", .8, "BY DAY, BUILD THE CORRIDOR.")), (DROP + 4 * B, game("impale", .8, "BY NIGHT, FILL IT.")), (DROP + 5 * B, game("minigun", 1.0)),
+        (DROP + 6 * B, game("hudfight", 1.0, "1–6 SANTAS. ONE COUCH."))] + [(CARDS + i * B, hero(i)) for i in range(6)] + [
+        (RULES, game("friend", .5, "FRIENDLY FIRE: ALWAYS ON")), (RULES + 2 * B, game("ghost", 1.0, "DEAD? LEAD THE HORDE.")), (RULES + 4 * B, game("boss", .8, "MEET THE GRAND KRAMPUS", BLOOD)),
+        (HUSH, hush), (BATTLE, ho), (BATTLE + B, fight(c1=.08)), (BATTLE + 2 * B, fight(480, 540, 1.9, 2.1, near=True, t0=2)), (BATTLE + 2.5 * B, game("flame", 1.2)),
+        (BATTLE + 3 * B, fight(655, 350, 2.6, 2.9, near=True, t0=3, roll=-.03)), (BATTLE + 3.5 * B, fight(960, 350, 2.0, 2.2, near=True, t0=4)), (BATTLE + 4 * B, game("boom", .9)), (BATTLE + 4.5 * B, fight(430, 535, 1.75, 1.85, near=True, t0=5)),
+        (BATTLE + 5 * B, fight(690, 470, 2.0, 2.4, near=True, t0=6)), (BATTLE + 5.5 * B, last_stand), (WHITE, name), (QUOTES, quotes), (CARD, card), (STING, sting), (SCARE, scare), (LAST, last)]
+
+
+def bars(img, k):
+    h = int(132 * k)
+    if h > 0:
+        img[:h] = 0
+        img[H - h:] = 0
+
+
+def frame(now):
+    i = max(j for j, c in enumerate(CUTS) if c[0] <= now + 1e-6)
+    at, f = CUTS[i]
+    n = (CUTS[i + 1][0] if i + 1 < len(CUTS) else END) - at
+    img = f(max(0, now - at), n)
+    if STUDIO <= now < DROP or STING <= now < SCARE:
+        bars(img, 1)
+    elif DROP <= now < DROP + .25:
+        bars(img, 1 - (now - DROP) / .25)
+    elif HUSH <= now < BATTLE:
+        bars(img, ease((now - HUSH) / .8))
+    return img
+
+
+def cues():
+    out = []
+    for i, (at, f) in enumerate(CUTS):
+        if hasattr(f, "clip"):
+            nm, frm, g = f.clip
+            out.append((nm, at, CUTS[i + 1][0] - at, frm, g))
+    out += [("minigun", BATTLE + 1.2, 1.2, .5, .7), ("flame", BATTLE + 2.4, .6, .5, .7), ("boom", WHITE - 1.8, 1.8, .9, .8), ("minigun", BATTLE + 6, 1.8, 1.0, .7)]
+    return out
+
+
+def render(first, last_, out):
+    ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "medium", "-threads", "1",
+                           "-crf", "24", "-maxrate", "5500k", "-bufsize", "11M", "-pix_fmt", "yuv420p", str(out)], stdin=subprocess.PIPE)
+    for i in range(first, last_):
+        ff.stdin.write(np.ascontiguousarray(frame(i / FPS)).tobytes())
+    ff.stdin.close()
+    sys.exit(ff.wait())
 
 
 def main():
-    lo, hi = (float(sys.argv[4]), float(sys.argv[5])) if len(sys.argv) > 5 else (0, TOTAL)
-    print(f"{TOTAL:.1f} s, drop at {DROP:.2f}, end card at {CARD:.2f}")
-    sound()
-    n = 4
+    cv2.setNumThreads(1)
+    if "stills" in sys.argv:
+        ts = [float(eval(a)) for a in sys.argv[6:]]
+        ims = [cv2.resize(frame(t), (640, 360), interpolation=cv2.INTER_AREA) for t in ts]
+        while len(ims) % 3:
+            ims.append(ims[0] * 0)
+        cv2.imwrite(str(OUT), np.vstack([np.hstack(ims[i:i + 3]) for i in range(0, len(ims), 3)]))
+        return
+    lo, hi = (float(sys.argv[5]), float(sys.argv[6])) if len(sys.argv) > 6 else (0, END)
+    js, wav = OUT.with_suffix(".json"), OUT.with_suffix(".wav")
+    js.write_text(json.dumps(cues()))
+    score = subprocess.Popen([sys.executable, str(HERE / "score.py"), str(FILM), str(SOUND), str(wav), str(js)])
+    n = 12  # short pieces, so that the four workers finish together
     ends = [round((lo + (hi - lo) * i / n) * FPS) for i in range(n + 1)]
     parts = [OUT.with_suffix(f".{i}.mp4") for i in range(n)]
-    cv2.setNumThreads(1)
-    jobs = [multiprocessing.Process(target=render, args=(*ends[i:i + 2], parts[i])) for i in range(n)]
-    [j.start() for j in jobs]
-    [j.join() for j in jobs]
-    if any(j.exitcode for j in jobs):
-        sys.exit("rendering failed")
+    todo, busy = list(range(n)), []
+    while todo or busy:
+        while todo and len(busy) < 4:
+            i = todo.pop(0)
+            p = multiprocessing.Process(target=render, args=(*ends[i:i + 2], parts[i]))
+            p.start()
+            busy.append(p)
+        multiprocessing.connection.wait([p.sentinel for p in busy])
+        for p in [p for p in busy if p.exitcode is not None]:
+            if p.exitcode:
+                sys.exit("rendering failed")
+            busy.remove(p)
+    if score.wait():
+        sys.exit("no sound")
     names = OUT.with_suffix(".txt")
     names.write_text("".join(f"file '{p}'\n" for p in parts))
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(names), "-ss", str(lo), "-t", str(hi - lo), "-i", str(OUT.with_suffix(".wav")),
-                    "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(OUT)], check=True)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(names), "-ss", str(lo), "-t", str(hi - lo), "-i", str(wav),
+                    "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart", str(OUT)], check=True)
     [p.unlink() for p in [*parts, names]]
-
-
-def render(first, last, out):
-    ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "medium", "-threads", "1", "-crf", "25", "-maxrate", "5M", "-bufsize", "10M",
-                           "-pix_fmt", "yuv420p", str(out)], stdin=subprocess.PIPE)
-    snow, titles = Snow(), {}
-    for f in range(first, last):
-        now = f / FPS
-        at, n, pic, tx, sn, o = next(c for c in reversed(cuts) if c[0] <= now + 1e-6)
-        t = now - at
-        img = pic.frame(t, n)
-        if sn:
-            img = snow.draw(img, now, sn, o.get("embers", False))
-        sh = o.get("shake", 0) + (26 * max(0, 1 - (t - .2) / .35) if o.get("shake_in") and t > .2 else 0) + (9 * max(0, 1 - t / .2) if o.get("flash") else 0)
-        if sh:
-            m = np.float32([[1.02, 0, -W * .01 + rng.normal() * sh * .5], [0, 1.02, -H * .01 + rng.normal() * sh * .5]])
-            img = cv2.warpAffine(img, m, (W, H), borderMode=cv2.BORDER_REPLICATE)
-        if o.get("flash"):
-            k = o["flash"] * max(0, 1 - t / .16)
-            img = cv2.addWeighted(img, 1, np.full_like(img, 255), k * .8, 0) if k else img
-        if tx:
-            if tx not in titles:
-                a = title(tx[0], "hud", tx[2] if len(tx) > 2 else 150)
-                titles[tx] = a if a.shape[1] < W - 60 else cv2.resize(a, None, fx=(W - 60) / a.shape[1], fy=(W - 60) / a.shape[1], interpolation=cv2.INTER_AREA)
-            u = t - tx[1]
-            if u > 0:
-                calm = at < DROP or at >= STING
-                z = 1 + .03 * u if calm else 1 + .7 * max(0, 1 - u / .12) ** 2 + .02 * u
-                img = img.copy()
-                stamp(img, titles[tx], W / 2, H / 2 if isinstance(pic, Black) else H * .84, z, min(1, u / (.35 if calm else .06)) * min(1, (n - t) / .08))
-        k = 1.0
-        if o.get("fade_in"):
-            k = min(1, t / o["fade_in"])
-        if o.get("fade_out"):
-            k = min(k, (n - t) / o["fade_out"])
-        if k < 1:
-            img = (img * max(0, k)).astype(np.uint8)
-        w = max(0, (t - (n - o["whiteout"])) / o["whiteout"]) if o.get("whiteout") else max(0, 1 - t / o["white_in"]) if o.get("white_in") else 0
-        if w:
-            img = cv2.addWeighted(img, 1 - w, np.full_like(img, 255), w, 0)
-        ff.stdin.write(np.ascontiguousarray(img).tobytes())
-    ff.stdin.close()
-    sys.exit(ff.wait())
 
 
 main()
