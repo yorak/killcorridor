@@ -55,6 +55,9 @@ type game struct {
 	skipping bool // fast-forwarding with -skip
 }
 
+// shoot draws instead of Draw when development builds film a trailer.
+var shoot func(g *game, screen *ebiten.Image) bool
+
 func (g *game) saveBest() {
 	b := best{g.w.Survived, g.w.Kills}
 	g.record = b.Nights > g.best.Nights || b.Nights == g.best.Nights && b.Kills > g.best.Kills

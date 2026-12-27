@@ -27,6 +27,9 @@ func (g *gfx) icon(dst *ebiten.Image, n string, i int, x, y, k float64, l look) 
 }
 
 func (g *game) Draw(screen *ebiten.Image) {
+	if shoot != nil && shoot(g, screen) {
+		return
+	}
 	v, w := &g.v, g.w
 	v.adapt()
 	v.drawWorld(w, g.frame)
