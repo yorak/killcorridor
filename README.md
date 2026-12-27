@@ -6,6 +6,10 @@
   <a href="c64-tappojoulu/"><img src="boxart/tappojoulu-c64-stickers.jpg" width="32%" alt="The same Tappojoulu box for the Commodore 64, with a crooked 1–2 PLAYERS sticker over the printed 1–6 CO-OP"></a>
 </p>
 
+<p align="center">
+  <a href="pc-tappojoulu/teaser/tappojoulu-teaser.mp4"><img src="pc-tappojoulu/teaser/poster.jpg" width="80%" alt="Watch the Tappojoulu teaser, 1:38: six Santas defend a Christmas tree against the horde"></a>
+</p>
+
 Games whipped up with Claude: a mashup of tower defense, 2D Minecraft and run-and-gun.
 By day you dig and build. By night the horde takes the cheapest route to you, so you shape the
 terrain to funnel it into kill corridors and mow it down.
