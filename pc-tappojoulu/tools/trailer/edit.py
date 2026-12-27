@@ -153,28 +153,22 @@ def studio(t, n):
     return img
 
 
+def whole(k):
+    """From the star down to the whole tree, which must fit between the black bars."""
+    return Cam(672, 222 + 120 * k, 1.9 * (1.02 / 1.9) ** k)
+
+
 def act_peace(t, n):
-    img = peace().draw(Cam(672, 395 - 14 * ease(t / n), 1.05, .16 * ease(t / n * .95)), t)
+    img = peace().draw(whole(ease(t / 7.5)), t)
     calm(img, "IN A WORLD OF PEACE…", t - 1.6, 3.2)
     calm(img, "ONE TREE STANDS ALONE.", t - 5.6, 3.2)
     return cv2.convertScaleAbs(img, alpha=ease(t / 2.0))
 
 
-def day(name, frm, text):
-    def f(t, n):
-        img = once(("clip", name, frm), lambda: Clip(name)).at(frm + t)
-        once("day snow", lambda: Parts(120, 41)).draw(img, t, .5)
-        floor(img)
-        calm(img, text, t - .1, n - .1, .8, 120)
-        return img
-    f.clip = (name, frm, .5)
-    return f
-
-
 def outage(t, n):
     seq = [(.0, 1), (.55, .25), (.62, .9), (.75, .1), (.95, .7), (1.05, 0)]
     p = [v for a, v in seq if t >= a][-1]
-    img = peace().draw(Cam(672, 381, 1.05, .16 + .02 * t), t + 9, p, snow=1.0, dark=.5 * ease((t - 1.8) / 1.2))
+    img = peace().draw(whole(1), t + 9.8, p, snow=1.0, dark=.5 * ease((t - 1.8) / 1.2))
     return cv2.convertScaleAbs(img, alpha=ease((n - t) / .7))
 
 
@@ -185,7 +179,12 @@ def act_forest(t, n):
         shape = .75 * ease((now - EYES[-1] - .1) / 1.2)
         img = forest().draw(Cam(672, 378 - 40 * ease((t - 4) / 4), 1.05, .10 * ease(t / 8)), t, now, shape, ease((now - EYES[-1] + .35) / .3))
         calm(img, "BUT THIS YEAR…", t - 1.2, 2.2, .77)
-        calm(img, "EVERYONE IS ON THE NAUGHTY LIST.", t - 4.0, 3.3, .77, 100, BLOOD)
+        calm(img, "EVERYONE…", now - EVERYONE, NAUGHTY - EVERYONE, .5, 150)
+        u = now - NAUGHTY
+        if u > 0:
+            sx, sy = quake(u, 40, .5)
+            img = cv2.warpAffine(img, np.float32([[1.04, 0, sx - .02 * W], [0, 1.04, sy - .02 * H]]), (W, H))
+            slam(img, "IS ON THE NAUGHTY LIST.", u, 2.1, .5, 235, BLOOD)
         return cv2.convertScaleAbs(img, alpha=ease(t / .6))
     u = -left
     z = .10 + .36 * (1 - (1 - min(1, u / .9)) ** 3)
@@ -431,12 +430,12 @@ def card(t, n):
 
 
 def sting(t, n):
-    img = peace().draw(Cam(672, 381, 1.05, .10 + .015 * t), t + 50, 1)
+    img = peace().draw(whole(1), t + 50, 1)
     return cv2.convertScaleAbs(img, alpha=ease(t / .8))
 
 
 def scare(t, n):
-    img = peace().draw(Cam(672, 381, 1.05, .15, shake=quake(t, 50, 1)), 53 + t, 0)
+    img = peace().draw(whole(1), 53 + t, 0)
     bars(img, 1)
     z = 2.0 + 2.6 * (1 - (1 - min(1, t / .22)) ** 3) + .5 * t
     m = np.array([[z * FIT, 0, W / 2 - 672 * z * FIT + 18 * noise(t * 22)], [0, z * FIT, H * .52 - 250 * z * FIT + 18 * noise(t * 25, 3)]])
@@ -455,7 +454,7 @@ def last(t, n):
     return img
 
 
-CUTS = [(RATING, rating), (STUDIO, studio), (PEACE, act_peace), (DAYS, day("dig", .6, "A TIME FOR DIGGING.")), (DAYS + 1.45, day("walls", .6, "FOR SHARP STICKS.")), (DAYS + 2.9, day("gifts", 1.4, "AND FOR GIVING.")),
+CUTS = [(RATING, rating), (STUDIO, studio), (PEACE, act_peace),
         (OUTAGE, outage), (FOREST, act_forest), (FACE, act_list),
         (DROP, game("crowd", 1.0, "THE HORDE IS COMING TO TOWN")), (DROP + 2 * B, game("build", .8, "BY DAY, BUILD THE CORRIDOR.")), (DROP + 4 * B, game("impale", .8, "BY NIGHT, FILL IT.")), (DROP + 5 * B, game("minigun", 1.0)),
         (DROP + 6 * B, game("hudfight", 1.0, "1–6 SANTAS. ONE COUCH."))] + [(CARDS + i * B, hero(i)) for i in range(6)] + [
@@ -491,7 +490,7 @@ def cues():
     for i, (at, f) in enumerate(CUTS):
         if hasattr(f, "clip"):
             nm, frm, g = f.clip
-            out.append((nm, at, CUTS[i + 1][0] - at, frm, g * (.55 if at < DROP else 1)))
+            out.append((nm, at, CUTS[i + 1][0] - at, frm, g))
     out += [("minigun", BATTLE + 1.2, 1.2, .5, .7), ("flame", BATTLE + 2.4, .6, .5, .7), ("boom", WHITE - 1.8, 1.8, .9, .8), ("minigun", BATTLE + 6, 1.8, 1.0, .7)]
     return out
 

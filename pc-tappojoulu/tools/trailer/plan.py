@@ -1,11 +1,12 @@
 """When everything happens, in seconds. The score, the pictures and the voice all read it from here."""
 BAR = 1.2  # three beats of the carol
-RATING, STUDIO, PEACE, DAYS, OUTAGE = 0.0, 3.0, 5.6, 14.8, 19.2
-FOREST = 22.4
-ROAR = 30.4
-FACE = 33.0
-SHOUT = 38.6
-DROP = 40.6
+RATING, STUDIO, PEACE, OUTAGE = 0.0, 3.0, 5.6, 15.4
+FOREST = OUTAGE + 3.2
+EVERYONE, NAUGHTY = FOREST + 3.6, FOREST + 5.5
+ROAR = FOREST + 8.4
+FACE = ROAR + 2.6
+SHOUT = FACE + 5.6
+DROP = SHOUT + 2.0
 CARDS = DROP + 8 * BAR
 RULES = CARDS + 6 * BAR
 HUSH = RULES + 6 * BAR

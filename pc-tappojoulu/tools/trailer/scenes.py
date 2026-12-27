@@ -234,7 +234,9 @@ class Peace:
             draw(img, b, m, power * (.35 + .5 * (.5 + .5 * math.sin(t * 3.1 + i * 2.1))), add=True)
         light(img, m, 672, 108, 150 + 12 * noise(t), (110, 210, 255), 1.0 * power * beat)
         s.fall(img, s.small, t * snow, 26, 80, 1.0, .55)
-        draw(img, s.fg, cam.matrix(.34), gain=tuple(c * (.8 + .2 * power) for c in cold))
+        near = cam.matrix(.34)
+        near[1, 2] = min(near[1, 2], 120)  # its upper edge stays behind the black bar
+        draw(img, s.fg, near, gain=tuple(c * (.8 + .2 * power) for c in cold))
         s.fall(img, s.big, t * snow, 60, 190, 1.5, .9)
         s.snow.draw(img, t, .8, fall=snow, cam=cam)
         return img
