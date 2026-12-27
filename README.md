@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="pc-tappojoulu/teaser/tappojoulu-teaser.mp4"><img src="pc-tappojoulu/teaser/poster.jpg" width="80%" alt="Watch the Tappojoulu teaser, 1:38: six Santas defend a Christmas tree against the horde"></a>
+  <a href="https://youtu.be/cbr_QmVvksQ"><img src="pc-tappojoulu/teaser/poster.jpg" width="80%" alt="Watch the Tappojoulu teaser, 1:38: six Santas defend a Christmas tree against the horde"></a>
 </p>
 
 Games whipped up with Claude: a mashup of tower defense, 2D Minecraft and run-and-gun.
