@@ -51,7 +51,7 @@ def boot(port, joy=(16, 0), extra=()):
 
 
 def clear(v):
-    """Tyhjä kenttä ilman esteitä, reki pois 630 ruuduksi (seuraava tulee vasta kun day_t = 2170)."""
+    """Tyhjä kenttä ilman esteitä, reki pois 780 ruuduksi (seuraava tulee vasta kun day_t = 2020)."""
     nosleigh(v)
     for y in range(1, 22):
         v.poke(MAP + y * 40 + 1, *([0] * 38))
@@ -62,8 +62,8 @@ def nosleigh(v):
     v.poke('sl_st', 0); v.poke('day_t', 2800 & 255, 2800 >> 8)
 
 
-def give(v, p, item, cnt):
-    v.setpl(p, 'item', item, cnt, 50)
+def give(v, p, item):
+    v.setpl(p, 'item', item)
 
 
 def cell(v, p=0):
@@ -105,67 +105,105 @@ def ports(port):
     check('näppäimet eivät tee mitään', d == c and v.peek('phase')[0] == 1 and v.pl(0, 'item') == it)
     nosleigh(v); v.wait_frames(3)
     for p in (0, 1):
-        give(v, p, 0, 0)  # tyhjät kädet: lapio kädessä tuli kaivaisi
+        give(v, p, 0)
+    P.set(1, 16); P.set(2, 16); v.wait_frames(15)
+    check('päivällä ei ammuta', v.pl(0, 'heat') == 0 and v.pl(1, 'heat') == 0, (v.pl(0, 'heat'), v.pl(1, 'heat')))
+    v.poke('day_t', 30, 0); P.set(1, 0); P.set(2, 0); time.sleep(0.5)
+    check('yö', v.peek('phase')[0] == 2); v.poke('spawn_t', 250)
     P.set(1, 16); P.set(2, 16); v.wait_frames(15)
     check('molemmat ampuvat yhtä aikaa', v.pl(0, 'heat') > 0 and v.pl(1, 'heat') > 0, (v.pl(0, 'heat'), v.pl(1, 'heat')))
     v.quit()
 
 
 def cargo(port):
-    """Reki tuo lapion, piikit, kuutiot ja valot tässä järjestyksessä; paikalla seisova saa jokaisen."""
-    v = boot(port)
-    seen, held, tops = [], [], []
-    for _ in range(190):
-        v.wait_frames(16)
-        if v.peek('phase')[0] != 1:
-            break
-        st, it = v.peek('sl_st')[0], v.peek('sl_item')[0]
-        if st == 1 and it not in seen:
-            seen.append(it); tops.append(v.peek('sl_y')[0])
-        h = v.pl(0, 'item')
-        if h and h not in held:
-            held.append(h)
+    """Reki tuo lapion, piikit, puuseinät ja valot järjestyksessä. Kaksi esillä, yksi käteen, uusi tilalle."""
+    v = boot(port, (16, 16)); v.setpl(1, 'px', 300 & 255, 1)  # pelaaja 2 kauas reestä
+    seen, tops, n0 = [], [], None
+    for k in range(1, 5):
+        while not (v.peek('sl_st')[0] == 2 and v.peek('sl_item')[0] == k):
+            if v.peek('sl_st')[0] == 1 and v.peek('sl_item')[0] not in seen:
+                seen.append(v.peek('sl_item')[0]); tops.append(v.peek('sl_y')[0])
+            if k == 2 and v.pl(0, 'item') == 1:
+                n0 = True  # lapio kestää seuraavaan rekeen
+            v.wait_frames(10)
+            assert v.peek('phase')[0] == 1
+        # laskeutuminen pysäytetään 10 ruudun tarkkuudella: odota varasto täyteen
+        v.wait_frames(60)
+        check('tavara %d käteen kävelemättä pois' % k, v.pl(0, 'item') == k and v.pl(1, 'item') == 0, (v.pl(0, 'item'), v.pl(1, 'item')))
+        check('kaksi esillä', v.peek('sl_n')[0] == 2 and v.peek(0xC3FF)[0] == 151 + k, (v.peek('sl_n'), v.peek(0xC3FF)))
+        if k == 2:
+            v.shot(SC + 'p_reki.png')
+            give(v, 0, 0); v.wait_frames(2)
+            check('yksi kerrallaan, toinen jää', v.pl(0, 'item') == 2 and v.peek('sl_n')[0] == 1 and v.peek(0xC3FF)[0] == 146, v.peek('sl_n'))
+            give(v, 0, 0); v.wait_frames(2)
+            check('molemmat noudettu: reki tyhjä', v.pl(0, 'item') == 2 and v.peek('sl_n')[0] == 0 and not v.peek(0xD015)[0] & 128)
+            give(v, 0, 0); v.wait_frames(5); e = v.pl(0, 'item')
+            v.wait_frames(45)
+            check('uusi ilmestyy pian', e == 0 and v.pl(0, 'item') == 2)
+            v.wait_frames(100); check('varasto täyttyy kahteen', v.peek('sl_n')[0] == 2)
+        if k == 3:  # kumpikin kärkkyy tyhjää rekeä: tavarat jakautuvat
+            v.setpl(1, 'px', 164, 0); got = [0, 0]
+            for _ in range(120):
+                for p in (0, 1):
+                    if v.pl(p, 'item'):
+                        got[p] += 1; give(v, p, 0)
+                v.wait_frames(2)
+            check('kaksi noutajaa saa saman verran', min(got) >= 4 and abs(got[0] - got[1]) <= 1, got)
+            v.setpl(1, 'item', 0, 0); v.setpl(1, 'px', 300 & 255, 1)
     check('lastien järjestys', seen == [1, 2, 3, 4], seen)
     check('reki tulee ylhäältä', max(tops) < 80, tops)
-    check('pelaaja sai kaikki', held == [1, 2, 3, 4], held)
-    v.wait_frames(300)
-    check('yö alkaa itsestään, reki poissa', v.peek('phase')[0] == 2 and v.peek('sl_st')[0] == 0)
+    check('lapio kädessä kunnes seuraava reki laskeutuu', n0 is True)
+    d = v.peekw('day_t'); v.wait_frames(d + 5)
+    check('yö alkaa itsestään, reki poissa, kädessä pyssy', v.peek('phase')[0] == 2 and v.peek('sl_st')[0] == 0 and v.pl(0, 'item') == 0)
     v.quit()
 
 
+def hud(v, p):
+    x = 26 if p else 0
+    return v.peek(0xC000 + x + 1, 2), v.peek(0xD800 + x + 1)[0] & 15
+
+
 def tools(port):
-    """Tavaroiden käyttö tulella."""
+    """Tavaroiden käyttö tulella, tilan kuva, eikä laukaustakaan päivällä."""
     v = boot(port); clear(v)
-    c = stand(v, R)
-    give(v, 0, 1, 2); v.joy(F); v.wait_frames(6); v.joy(0); v.wait_frames(3)
-    check('lapio kaivaa kuopan', v.peek(MAP + c + 1)[0] == PIT, v.peek(MAP + c + 1))
+    c = stand(v, R); give(v, 0, 0); v.poke('hud_dirty', 255); v.wait_frames(3)
+    check('tilarivi: pyssy himmeänä päivällä', hud(v, 0) == ([236, 237], 6), hud(v, 0))
+    v.joy(F); v.wait_frames(20); v.joy(0); v.wait_frames(3)
+    check('tyhjin käsin tuli ei tee mitään', v.pl(0, 'heat') == 0 and not any(v.peek(MAP + c + 1, 5)))
+    for i in range(1, 5):
+        give(v, 0, i); v.poke('hud_dirty', 4); v.wait_frames(3)
+        check('tilarivi: tavara %d' % i, hud(v, 0) == ([242 + 2 * i, 243 + 2 * i], 7), hud(v, 0))
+    give(v, 0, 1); v.joy(F); v.wait_frames(6); v.joy(0); v.wait_frames(3)
+    check('lapio kaivaa kuopan ja pysyy kädessä', v.peek(MAP + c + 1)[0] == PIT and v.pl(0, 'item') == 1, v.peek(MAP + c + 1))
     miss = []
     for x in range(100, 108):  # jokainen pikselikohta ruudussa: tuli tekee aina jotain
         for y in range(3):
             v.poke(MAP + 40 * (10 + y) + 5, *([0] * 20))
-        v.setpl(0, 'px', x, 0); v.wait_frames(3); give(v, 0, 1, 9)
+        v.setpl(0, 'px', x, 0); v.wait_frames(3); give(v, 0, 1)
         v.joy(F); v.wait_frames(4); v.joy(0); v.wait_frames(12)
         if PIT not in v.peek(MAP + 40 * 11 + 5, 20):
             miss.append(x)
     check('kaivuu onnistuu joka pikselikohdassa', not miss, miss)
-    v.poke(MAP + 40 * 11 + 5, *([0] * 20)); c = stand(v, R)
-    v.joy(F); v.wait_frames(4); v.joy(0); give(v, 0, 1, 2)
-    v.wait_frames(110)
-    check('lapio loppuu ajallaan', v.pl(0, 'item') == 0)
-    give(v, 0, 2, 4); v.joy(F); v.wait_frames(4); v.joy(0); v.wait_frames(3)
-    check('piikit kuoppaan', v.peek(MAP + c + 1)[0] == SPIKE and v.pl(0, 'cnt') == 3, v.peek(MAP + c + 1, 2))
-    nosleigh(v); c = stand(v, U); give(v, 0, 3, 8)
-    v.joy(F | L); v.wait_frames(45); v.joy(0); v.wait_frames(3)
+    nosleigh(v); v.poke(MAP + 40 * 11 + 5, *([0] * 20)); c = stand(v, U)
+    v.joy(F); v.wait_frames(2); v.joy(F | L); v.wait_frames(45); v.joy(0); v.wait_frames(3)
     row = v.peek(MAP + c - 40 - 7, 8)
-    check('tuli pohjassa kävellen syntyy aukoton rivi', row[2:] == [BLOCK] * 6, row)
-    h0 = v.pl(0, 'heat')
-    n = v.pl(0, 'cnt'); check('kuutiot vähenevät, ei ammuta', n < 4 and h0 == 0, (n, h0))
+    check('lapio pohjassa kävellen syntyy aukoton rivi', row[2:] == [PIT] * 6, row)
+    clear(v); c = stand(v, R); v.poke(MAP + c + 1, PIT)
+    give(v, 0, 2); v.joy(F); v.wait_frames(20); v.joy(0); v.wait_frames(3)
+    check('piikit kuoppaan, kädet tyhjät, ei laukausta', v.peek(MAP + c + 1, 2) == [SPIKE, 0] and v.pl(0, 'item') == 0 and v.pl(0, 'heat') == 0, v.peek(MAP + c + 1, 2))
+    clear(v); c = stand(v, U); give(v, 0, 3)
+    v.joy(F); v.wait_frames(2); v.joy(F | L); v.wait_frames(45); v.joy(0); v.wait_frames(3)
+    row = v.peek(MAP + c - 40 - 7, 8)
+    check('yksi puuseinä, ei enempää', row.count(BLOCK) == 1 and v.pl(0, 'item') == 0, row)
     clear(v); c = stand(v, D); v.poke(MAP + c + 40, TREE); v.poke(HP + c + 40, 60)
-    give(v, 0, 4, 1); v.joy(F); v.wait_frames(4); v.joy(0); v.wait_frames(3)
+    give(v, 0, 4); v.joy(F); v.wait_frames(4); v.joy(0); v.wait_frames(3)
     check('valot kuuseen', v.peek(MAP + c + 40)[0] == LIT and v.pl(0, 'item') == 0, v.peek(MAP + c + 40))
+    face(v, L); give(v, 0, 4); v.joy(F); v.wait_frames(10); v.joy(0); v.wait_frames(2)
+    check('valot kädessä, ei kuusta: ei mitään', v.pl(0, 'heat') == 0 and v.pl(0, 'item') == 4)
     v.wait_frames(150)
     check('ei räjähdä ilman hirviöitä', v.peek(MAP + c + 40)[0] == LIT)
-    v.setpl(0, 'php', 100); nosleigh(v)
+    v.setpl(0, 'php', 100); v.poke('day_t', 2, 0); v.wait_frames(5); v.poke('spawn_t', 250)
+    check('yöksi tavara katoaa ja pyssy on esillä', v.peek('phase')[0] == 2 and v.pl(0, 'item') == 0 and hud(v, 0) == ([236, 237], 1), hud(v, 0))
     # hirviö viereen: synty portista kopioituna
     v.sync(); z = c + 41
     v.poke('zt', 0); v.poke('zh', 5); v.poke('ztm', 250); v.poke('zc', z & 255, z >> 8)
@@ -175,8 +213,7 @@ def tools(port):
     v.wait_frames(90)
     check('räjähdys tappaa, kuusi on käytetty', v.peek(MAP + c + 40)[0] == RUBBLE and v.peekw('kills') == 1, (v.peek(MAP + c + 40), v.peekw('kills')))
     check('valot eivät satuta pelaajaa', v.pl(0, 'php') == 100)
-    face(v, L); give(v, 0, 4, 2); v.joy(F); v.wait_frames(10); v.joy(0)
-    check('valot kädessä, ei kuusta: ammutaan', v.pl(0, 'heat') > 0 and v.pl(0, 'cnt') == 2)
+    v.joy(F); v.wait_frames(10); v.joy(0); check('yöllä ammutaan', v.pl(0, 'heat') > 0)
     v.quit()
 
 
@@ -188,6 +225,7 @@ def coop(port):
     v.setpl(1, 'php', 0); v.wait_frames(5)
     check('toinen jatkaa', v.peek('phase')[0] == 2 and v.pl(1, 'on') == 2 and v.pl(0, 'on') == 1)
     v.joy(0, 16); v.wait_frames(5); v.joy(0, 0)
+    check('kaatuneen rivillä ei ole haamumerkkejä', bytes(v.peek(0xC000 + 26, 14)) == b'2 \x0b\x01\x01\x14\x15\x09' + b' ' * 6, v.peek(0xC000 + 26, 14))
     check('kaatunut ei palaa kesken yön', v.pl(1, 'on') == 2)
     v.poke('to_spawn', 0); v.wait_frames(10)
     check('aamulla takaisin 50 hp:lla', v.peek('phase')[0] == 1 and v.pl(1, 'on') == 1 and v.pl(1, 'php') == 50, (v.peek('phase'), v.pl(1, 'php')))
@@ -223,11 +261,11 @@ def guns(port):
         fl = v.peek(FL, 920); g = [i for i, f in enumerate(fl) if f & 128]
         check('lahja aukesi, pyssy vieressä, kävely jatkui ohi', not fl[c + 2] & 2 and len(g) == 1 and g[0] in (c + 42, c - 38) and v.pl(0, 'gun') == 0, (c, g))
         t = v.peek(HP + g[0])[0]
-        give(v, 0, 1, 9)
+        give(v, 0, 1)
         v.setpl(0, 'px', (g[0] % 40 - 2) * 8 + 4, 0, g[0] // 40 * 8 + 4); v.wait_frames(3)
         v.joy(R); v.wait_frames(4); v.joy(F); v.wait_frames(4); v.joy(0); v.wait_frames(12)
         check('lapio ei tuhoa pyssyä', v.peek(MAP + g[0])[0] == 0 and v.peek(FL + g[0])[0] & 128)
-        give(v, 0, 0, 0); v.joy(R); v.wait_frames(20); v.joy(0); v.wait_frames(2)
+        give(v, 0, 0); v.joy(R); v.wait_frames(20); v.joy(0); v.wait_frames(2)
         check('pyssyn päälle: vaihtuu', v.pl(0, 'gun') == t and not v.peek(FL + g[0])[0] & 128, t)
         v.setpl(0, 'gun', 0)
     v.setpl(1, 'px', 100, 0); v.poke(HP + 505, 2); v.poke(FL + 505, 128); v.poke(FL + 510, 2)

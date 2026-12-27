@@ -134,17 +134,19 @@ class Vice:
 
     def start(self, joy=(16, 0), seed=None):
         """Otsikosta peliin painamalla tulta annetuilla ohjaimilla."""
-        self.poke('dbg_mode', 1)
-        self.joy(0, 0)
-        self.go(); time.sleep(0.4)
-        if seed is not None:
-            self.poke('dbg_seed', seed & 255, seed >> 8)
-        self.joy(*joy)
-        for _ in range(60):
-            self.go(); time.sleep(0.05)
-            if self.peek('phase')[0] == 1:
-                break
-        self.joy(0, 0)
+        for _ in range(40):
+            # kuormitetulla koneella lataus voi olla kesken: kirjoitetaan ja painetaan uudelleen
+            self.poke('dbg_mode', 1)
+            if seed is not None:
+                self.poke('dbg_seed', seed & 255, seed >> 8)
+            self.joy(0, 0); self.go(); time.sleep(0.4)
+            self.joy(*joy); self.go(); time.sleep(0.05)
+            for _ in range(8):
+                if self.peek('phase')[0] == 1:
+                    self.joy(0, 0)
+                    return
+                self.go(); time.sleep(0.05)
+        raise SystemExit('peli ei alkanut')
 
     def shot(self, path):
         self.cmd('screenshot "%s" 2' % path)
@@ -163,7 +165,7 @@ class Vice:
 U, D, L, R, F = 1, 2, 4, 8, 16
 # Player-rakenteen kentät (main.c)
 PL = dict(px=0, py=2, pc=4, pbox=6, opx=14, opy=16, pdir=18, panim=19, pinv=20, php=21, heat=22, overheat=23,
-          fire_cd=24, act_cd=25, item=26, cnt=27, ctick=28, placing=29, joy=30, ojoy=31, on=32, gun=33)
+          fire_cd=24, act_cd=25, item=26, placing=27, joy=28, ojoy=29, on=30, gun=31)
 SC = os.path.dirname(HERE) + '/'  # pelin hakemisto: käännökset ja testien tulosteet
 MAP, HP, FL, OCC = 0x9800, 0x9C00, 0xA000, 0xA400
 

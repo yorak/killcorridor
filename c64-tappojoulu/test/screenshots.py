@@ -1,12 +1,17 @@
 """Ruutukaappaukset README:tä varten: otsikko, reki, linnake, valot, yö, lahja. Botti pelaa kaksinpeliä."""
 from vh import *
-v = Vice(SC + 'tkbot.prg', port=6541)
+v = Vice(SC + 'tk.prg', port=6542)  # bottikäännöksessä ei ole logoa
 v.go(); time.sleep(2.5)
 while True:  # "PAINA TULTA" vilkkuu
+    seen = v.peek(0xC000 + 23 * 40 + 13)[0] == 16
+    v.go(); time.sleep(0.02)
     v.shot(SC + 'x_title.png')
-    if v.peek(0xC000 + 23 * 40 + 13)[0] == 16:
+    if seen and v.peek(0xC000 + 23 * 40 + 13)[0] == 16:
         break
     v.go(); time.sleep(0.02)
+v.quit()
+v = Vice(SC + 'tkbot.prg', port=6541)
+v.go(); time.sleep(2.5)
 v.start((16, 16), seed=1); v.wait_frames(112)
 for x, g in ((16, 1), (18, 2), (22, 3)):  # näytteeksi kaikki pyssyt lahjan viereen
     v.poke(MAP + 13 * 40 + x, 0); v.poke(HP + 13 * 40 + x, g); v.poke(FL + 13 * 40 + x, 128)

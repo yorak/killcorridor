@@ -1,7 +1,7 @@
 /* Pelitestibotti (vain -DBOT, dbg_mode = 2). Ohjaa kumpaakin tonttua pelkillä ohjainbiteillä
    (pl.joy), eli pelaa samoilla säännöillä kuin ihminen.
    bot_lvl 0: rakentaa ja ampuu, 1: ampuu vain, 2: ei tee mitään
-   Suunnitelma: kuutiokehä kentän keskelle, aukko itään, aukon eteen piikit ja kuopat,
+   Suunnitelma: puuseinäkehä kentän keskelle, aukko itään, aukon eteen piikit ja kuopat,
    valot reitin lähimpiin kuusiin. Yöllä seistään aukon linjalla. */
 #pragma codesize(push, 100) /* tila loppuu kesken, nopeus riittää */
 u8 bot_lvl;
@@ -161,7 +161,7 @@ static u16 bplan(void) { /* 0 = ei kohdetta */
         break;
     case I_BLOCK:
         for (k = 0; k < NWALL; ++k) {
-            c = BWALL[k];
+            c = BWALL[pi ? NWALL - 1 - k : k]; /* toinen aloittaa toisesta päästä */
             if (map[c] < 16 && c != bskip[pi]) return c;
         }
         break;
@@ -244,9 +244,6 @@ static void bot_night(void) {
     if (nd > 6 && pl.php < 70) { /* karkkikeppi läheltä */
         for (ay = 9; ay < 14; ++ay) for (ax = 17; ax < 30; ++ax)
             if (fl[ROW[ay] + ax] & FL_MED) { bnav(ROW[ay] + ax); return; }
-    }
-    if (pl.item == I_BLOCK && nd > 6) { /* paikkaa kehää */
-        if (bwork()) return;
     }
     bnav(PSTART - 2 + pi);
 }
