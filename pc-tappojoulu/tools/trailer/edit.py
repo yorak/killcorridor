@@ -189,8 +189,8 @@ def act_forest(t, n):
         return cv2.convertScaleAbs(img, alpha=ease(t / .6))
     u = -left
     z = .10 + .36 * (1 - (1 - min(1, u / .9)) ** 3)
-    img = forest().draw(Cam(672, 338 - 95 * ease(u / .4), 1.05, z, .012 * noise(u * 14), quake(u, 60, 1.6)), t, now, 1, 1, 1)
-    return img if u < 1.35 else black()
+    img = forest().draw(Cam(672, 338 - 30 * ease(u / .4), 1.05, z, .012 * noise(u * 14), quake(u, 60, 1.6)), t, now, 1, 1, 1)
+    return img if u < 1.95 else black()
 
 
 NAMES = ["KRAMPUS", "TROLLS", "SNOWMAN", "ALL ELVES", "THE NEIGHBOURS"]
@@ -261,7 +261,7 @@ def game(name, frm, text=None, col=STEEL, gain=.8, size=165):
         img = once(("clip", name, frm), lambda: Clip(name)).at(frm + t)
         sx, sy = quake(t, 22)
         img = cv2.warpAffine(img, np.float32([[z, 0, W / 2 * (1 - z) + sx], [0, z, H / 2 * (1 - z) + sy]]), (W, H), borderMode=cv2.BORDER_REPLICATE)
-        flash(img, t)
+        flash(img, t, .35)
         if text:
             floor(img)
             slam(img, text, t - .1, n - .1, size=size, col=col)
@@ -311,7 +311,7 @@ def hero(i):
             stamp(img, title(line, "hud", 64, STEEL, .12), W / 2 + slide, yb + 140, 1, min(1, u / .08), -.004)
             flash(img, u, .9)
         else:
-            img = battle().draw(cam, tt, fire, only=(n_,) if k > .6 else None)
+            img = battle().draw(cam, tt, fire)
         return img
     return f
 
@@ -498,7 +498,7 @@ def cues():
 
 def render(first, last_, out):
     ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "medium", "-threads", "1",
-                           "-crf", "23", "-maxrate", "8M", "-bufsize", "14M", "-pix_fmt", "yuv420p", str(out)], stdin=subprocess.PIPE)
+                           "-crf", "24", "-maxrate", "5500k", "-bufsize", "11M", "-pix_fmt", "yuv420p", str(out)], stdin=subprocess.PIPE)
     for i in range(first, last_):
         ff.stdin.write(np.ascontiguousarray(frame(i / FPS)).tobytes())
     ff.stdin.close()
@@ -538,7 +538,7 @@ def main():
     names = OUT.with_suffix(".txt")
     names.write_text("".join(f"file '{p}'\n" for p in parts))
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(names), "-ss", str(lo), "-t", str(hi - lo), "-i", str(wav),
-                    "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "224k", "-movflags", "+faststart", str(OUT)], check=True)
+                    "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart", str(OUT)], check=True)
     [p.unlink() for p in [*parts, names]]
 
 

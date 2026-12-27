@@ -273,6 +273,15 @@ def carol(b, start, bars, level):
     b += reverb(strings, 1.8, .35) + reverb(brass, 2.2, .4) + reverb(voices, 3, .6) + reverb(drums, 1.6, .3, 3500) + reverb(bells, 3, .5)
 
 
+def limit(x, top):
+    """Turns loud moments down smoothly, looking 5 ms ahead."""
+    from scipy.ndimage import minimum_filter1d, uniform_filter1d
+    g = np.minimum(1, top / np.maximum(np.abs(x).max(1), 1e-6))
+    g = uniform_filter1d(minimum_filter1d(g, 481), 481)
+    slow = uniform_filter1d(minimum_filter1d(g, 4801), 4801)
+    return x * np.minimum(g, .5 * g + .5 * slow)[:, None]
+
+
 def main():
     from plan import VOICE
     music, fx, voice = bus(), bus(), bus()
@@ -343,9 +352,12 @@ def main():
     music *= 1 - .3 * np.clip(level(fx) * 2.5, 0, 1)
     fx *= 1 - .5 * np.clip(level(voice, .2) * 4, 0, 1)
     mix = music * .8 + fx * .6 + voice
+    at, db = zip((0, -3), (PEACE, -8), (OUTAGE, -8), (FOREST, -7), (ROAR - .3, -4), (ROAR, 0), (FACE, -4), (DROP - .1, -3), (DROP, 0), (HUSH, 0), (HUSH + .8, -5), (BATTLE - .1, -3), (BATTLE, 0),
+                 (CARD, 0), (STING - .3, -2), (STING, -8), (SCARE - .02, -8), (SCARE, 1))
+    mix *= 10 ** (np.interp(np.arange(N) / SR, at, db) / 20)[:, None]  # quiet, so that loud is loud
     for a, z in ((DROP - .42, DROP), (WHITE + .55, TITLE)):  # silence just before it lands
         mix[int(a * SR):int(z * SR)] *= np.linspace(.25, 0, int(z * SR) - int(a * SR))[:, None] ** 2
-    mix = np.tanh(mix * 1.15) * .8
+    mix = limit(filt(mix * 1.1, "low", 17000), .62)
     mix[int(END * SR) - 4800:int(END * SR)] *= np.linspace(1, 0, 4800)[:, None]
     with wave.open(str(OUT), "wb") as w:
         w.setnchannels(2), w.setsampwidth(2), w.setframerate(SR)
