@@ -21,7 +21,7 @@ theme, monsters and songs, on a larger map, with lit and very bloody graphics.
 | `-seed N` | Fixed world |
 | `-host` | Open a room for other couches at once |
 | `-join CODE` | Join a room at once |
-| `-relays LIST` | Other MQTT brokers than the public ones, comma-separated, as `tls://host:port` or `tcp://host:port`. The same list on every couch |
+| `-relays LIST` | Other MQTT brokers than the built-in ones, comma-separated, as `tls://host:port` or `tcp://host:port`. The same list on every couch |
 
 ## Several couches
 
@@ -41,7 +41,7 @@ Any couch can pause. All need the same version of the game. If the host quits, t
 |---|---|
 | Local network | Both are in the same one, also without internet |
 | Direct, UDP hole punching | Most home routers. A STUN server of Google or Cloudflare tells each couch its public address |
-| Relay | Always, as long as one of three free public MQTT brokers (HiveMQ, EMQX, Mosquitto) is up. Slower |
+| Relay | Always, as long as our own MQTT broker or one of three free public ones (HiveMQ, EMQX, Mosquitto) is up. Slower |
 
 The title and pause screens tell which it is, and the round trip time. If all brokers are down, the host can forward UDP port 24120 and
 the others join with `CODE@ADDRESS`. Windows may ask about the firewall: allow it for a direct route, though the
@@ -331,7 +331,7 @@ seconds; `go test ./sim -run Bots -v` prints how far the bots got.
 
 Shared games are played by bots over a simulated bad network (`session/`), where every guest must have the same truth as the host,
 and rooms are opened over real sockets with a small broker of our own (`link/`). Hole punching was tried by hand between two
-simulated home routers. The public brokers and STUN servers themselves have not been tried from the development machine, which cannot reach them.
+simulated home routers. The brokers and STUN servers on the internet have not been tried from the development machine, which cannot reach them.
 
 Not tested on hardware: gamepads, real sound output, the Windows build, and frame rate on a real
 graphics card.

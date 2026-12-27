@@ -11,9 +11,10 @@ import (
 	"time"
 )
 
-// Relays are free public MQTT brokers. They introduce the couches to each other, and carry the game
+// Relays are MQTT brokers: one of our own and free public ones. They introduce the couches to each other, and carry the game
 // where the routers let nothing else through. All are used at once, so one that works is enough.
 var Relays = []string{
+	"tcp://16.171.125.40:1883", // ours, for this game only; the packets are sealed, so no TLS
 	"tls://broker.hivemq.com:8883", "tls://broker.emqx.io:8883", "tls://test.mosquitto.org:8886",
 	"tcp://broker.hivemq.com:1883", "tcp://broker.emqx.io:1883", "tcp://test.mosquitto.org:1883",
 }
