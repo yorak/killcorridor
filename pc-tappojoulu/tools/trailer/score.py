@@ -2,14 +2,15 @@
 """Synthesizes the trailer's music and mixes it with the game's own sounds: score.py FILMDIR SOUNDDIR OUT.wav [CUTS.json]
 
 The songs are Jingle Bells (1857), in minor on a music box, and the ostinato of Carol of the Bells
-(Leontovych, 1916). The voice is flite's "rms", an octave too confident.
+(Leontovych, 1916). The narrator's lines are in voice/, see voice.py.
 """
-import json, pathlib, subprocess, sys, tempfile, wave
+import json, pathlib, sys, wave
 import numpy as np
-from scipy.signal import butter, fftconvolve, sosfilt
+from scipy.signal import butter, fftconvolve, resample_poly, sosfilt
 from plan import *
 
 SR = 48000
+HERE = pathlib.Path(__file__).resolve().parent
 FILM, SOUND, OUT = map(pathlib.Path, sys.argv[1:4])
 rng = np.random.default_rng(1224)
 N = int((END + 2) * SR)
@@ -159,19 +160,16 @@ def speed(a, k):
     return np.stack([np.interp(x, np.arange(len(a)), a[:, c]) for c in range(a.shape[1])], 1).astype(np.float32)
 
 
-def say(s, slow):
-    with tempfile.NamedTemporaryFile(suffix=".wav") as f:
-        subprocess.run(["flite", "-voice", "rms", "--setf", f"duration_stretch={slow * .84}", "-t", s, "-o", f.name], check=True)
-        with wave.open(f.name) as w:
-            a = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
-            k = w.getframerate() / SR
-    a = speed(a[:, None], k * .8)[:, 0]  # a fifth of the pitch lower
+def say(name):
+    """A line of the narrator: levelled gently, some warmth and air, nothing that bends the voice itself."""
+    with wave.open(str(HERE / "voice" / f"{name}.wav")) as w:
+        a = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
+        a = resample_poly(a, SR // w.getframerate(), 1)
     a = filt(a, "high", 55)
-    a = a + 1.1 * filt(a, "band", (70, 190)) + .5 * filt(a, "high", 2600)
-    a = a / (np.abs(a).max() + 1e-6)
-    env = np.sqrt(filt(a * a, "low", 12).clip(1e-5))
-    a = np.tanh(a / (env + .12) * .42)
-    return fade(a, .01, .08)
+    a = a + .45 * filt(a, "band", (75, 180)) + .2 * filt(a, "high", 4500)
+    env = np.sqrt(filt(np.concatenate([a, a[:2400] * 0]) ** 2, "low", 6, 1)[1200:1200 + len(a)].clip(1e-6))
+    a = a * (env / env.max() + .15) ** -.35
+    return fade(a / np.sqrt(np.sort(a * a)[len(a) // 2:].mean()) * .16, .008, .06)
 
 
 # --- the music ------------------------------------------------------------------------------------
@@ -212,7 +210,8 @@ def act_two(b):
         put(x, taiko(.6, 40), at + .2, .5)
     for i, at in enumerate(EYES):
         put(x, box(67 + (0, 1, 6, 7, 11, 13)[i % 6], 1.4), at, .13, (-1) ** i * .6)
-    put(x, riser(3.4), ROAR - 3.4, .5)
+    put(x, riser(1.5), NAUGHTY - 2.3, .22)
+    put(x, riser(2.0), ROAR - 2.0, .45)
     put(x, hit(1.4), ROAR, 1.0)
     put(x, braam(29, 2.6), ROAR, .55)
     b += reverb(x, 3.2, .45)
@@ -283,7 +282,6 @@ def limit(x, top):
 
 
 def main():
-    from plan import VOICE
     music, fx, voice = bus(), bus(), bus()
     put(fx, fade(np.sin(6.283 * 60 * T(3)) * .02, .3, .3), 0)
     put(fx, bell(79, 2.5), .25, .12)
@@ -341,9 +339,18 @@ def main():
         for name, at, n, frm, g in json.load(open(sys.argv[4])):
             a = np.fromfile(FILM / f"{name}.pcm", np.int16).astype(np.float32).reshape(-1, 2) / 32768
             put(fx, fade(a[int(frm * SR):int((frm + n) * SR)], .01, .05), at, g)
-    for at, s, k in VOICE:
-        put(voice, say(s, k), at, .62)
-    voice = reverb(voice, 1.5, .16)
+    for at, name, g in VOICE:
+        put(voice, say(name), at, g)
+    dry = voice
+    voice = reverb(dry, 1.6, .13, 6500)
+    big = dry.copy()
+    big[:int((NAUGHTY - .6) * SR)] = 0
+    big[int((ROAR - .1) * SR):] = 0
+    voice += reverb(big, 3.0, .5, 4000) - big  # this one is spoken from a mountain
+    slam = bus()
+    put(slam, hit(1.6), NAUGHTY - .04, 1.2)
+    put(slam, braam(31, 2.8), NAUGHTY + .95, .9)  # after the word, not over it
+    put(slam, choir((43, 55, 58, 61), 2.6, .02), NAUGHTY + .95, .3)
 
     def level(x, win=.05):
         n = int(win * SR)
@@ -351,8 +358,14 @@ def main():
     music *= 1 - .6 * np.clip(level(voice, .2) * 4, 0, 1)
     music *= 1 - .3 * np.clip(level(fx) * 2.5, 0, 1)
     fx *= 1 - .5 * np.clip(level(voice, .2) * 4, 0, 1)
-    mix = music * .8 + fx * .6 + voice
-    at, db = zip((0, -3), (PEACE, -8), (OUTAGE, -8), (FOREST, -7), (ROAR - .3, -4), (ROAR, 0), (FACE, -4), (DROP - .1, -3), (DROP, 0), (HUSH, 0), (HUSH + .8, -5), (BATTLE - .1, -3), (BATTLE, 0),
+    slam *= 1 - .55 * np.clip(level(voice, .1) * 4, 0, 1)
+    for at, n in ((TITLE + .75, 1.0),):  # the name must be heard
+        i, j = int(at * SR), int((at + n) * SR)
+        music[i:j] *= (1 - .6 * np.sin(np.linspace(0, np.pi, j - i)) ** .5)[:, None]
+    i, j = int((NAUGHTY - .8) * SR), int(NAUGHTY * SR)
+    music[i:j] *= np.linspace(1, .12, j - i)[:, None]  # all that is left before the word is his voice
+    mix = music * .8 + fx * .6 + voice + reverb(slam, 2.8, .4) * .7
+    at, db = zip((0, -3), (PEACE, -8), (OUTAGE, -8), (FOREST, -7), (EVERYONE, -5), (NAUGHTY - .7, -5), (NAUGHTY - .06, -5), (NAUGHTY, 1), (NAUGHTY + 1.6, -2), (ROAR - .3, -5), (ROAR, 0), (FACE, -4), (DROP - .1, -3), (DROP, 0), (HUSH, 0), (HUSH + .8, -5), (BATTLE - .1, -3), (BATTLE, 0),
                  (CARD, 0), (STING - .3, -2), (STING, -8), (SCARE - .02, -8), (SCARE, 1))
     mix *= 10 ** (np.interp(np.arange(N) / SR, at, db) / 20)[:, None]  # quiet, so that loud is loud
     for a, z in ((DROP - .42, DROP), (WHITE + .55, TITLE)):  # silence just before it lands

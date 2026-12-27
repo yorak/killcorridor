@@ -161,7 +161,7 @@ def whole(k):
 def act_peace(t, n):
     img = peace().draw(whole(ease(t / 7.5)), t)
     calm(img, "IN A WORLD OF PEACE…", t - 1.6, 3.2)
-    calm(img, "ONE TREE STANDS ALONE.", t - 5.6, 3.2)
+    calm(img, "ONE TREE STANDS ALONE.", t - 5.4, 3.2)
     return cv2.convertScaleAbs(img, alpha=ease(t / 2.0))
 
 
@@ -184,7 +184,7 @@ def act_forest(t, n):
         if u > 0:
             sx, sy = quake(u, 40, .5)
             img = cv2.warpAffine(img, np.float32([[1.04, 0, sx - .02 * W], [0, 1.04, sy - .02 * H]]), (W, H))
-            slam(img, "IS ON THE NAUGHTY LIST.", u, 2.1, .5, 235, BLOOD)
+            slam(img, "IS ON THE NAUGHTY LIST.", u, 1.7, .5, 235, BLOOD)
         return cv2.convertScaleAbs(img, alpha=ease(t / .6))
     u = -left
     z = .10 + .36 * (1 - (1 - min(1, u / .9)) ** 3)
@@ -318,8 +318,8 @@ def hero(i):
 def hush(t, n):
     k = t / n
     img = battle().draw(Cam(672, 392 + 20 * k, 1.04, .02 + .13 * ease(k), shake=(3 * noise(t * 5) * k, 0)), 40 + t * .55, {}, rush=.55 * k * k, booms=0, dark=.38 - .1 * k)
-    calm(img, "THIS CHRISTMAS…", t - .5, 1.6, .20)
-    calm(img, "NOT A CREATURE WILL BE STIRRING.", t - 2.3, 2.4, .20, 100)
+    calm(img, "THIS CHRISTMAS…", t - .4, 1.5, .20)
+    calm(img, "NOT A CREATURE WILL BE STIRRING.", t - 1.9, 2.8, .20, 100)
     return img
 
 

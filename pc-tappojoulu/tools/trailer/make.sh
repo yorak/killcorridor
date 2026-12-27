@@ -1,7 +1,7 @@
 #!/bin/bash
 # Films the shots with the development build and cuts the trailer: make.sh WORKDIR PAINTINGS
 # PAINTINGS is the folder of layers (tappojoulu_teaser_layers.zip); it is not in the repository.
-# Needs ffmpeg, flite, Xvfb and python3 with opencv-python-headless, numpy, scipy, pillow and ncnn.
+# Needs ffmpeg, Xvfb and python3 with opencv-python-headless, numpy, scipy, pillow and ncnn.
 # Takes some 40 min without a graphics card. Shots and pictures already in WORKDIR are kept.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
