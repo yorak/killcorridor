@@ -7,21 +7,75 @@ Christmas melodies.
 
 | | |
 |---|---|
-| ![Title screen with falling snow](screenshots/title.png) | ![Day: the sleigh has landed with a load of blocks](screenshots/day.png) |
-| Title screen | Day: the sleigh has landed with a load of blocks |
+| ![Title screen with falling snow](screenshots/title.png) | ![Day: the sleigh has landed with wooden walls](screenshots/day.png) |
+| Title screen | Day: the sleigh has landed with wooden walls |
 | ![Night: Christmas lights blow up a spruce](screenshots/night.png) | ![A present and the guns that come out of them](screenshots/present.png) |
 | Night: Christmas lights blow up a spruce | A yellow present, and guns lying in the snow (purple) |
 | ![Red text JOULUDUO! over the field](screenshots/combo.png) | |
 | A combo by both players, in bullet time | |
 
-`release/aaninayte.mp3` is a 44-second recording of the music: title → day → night while shooting.
+`release/aaninayte.mp3` is a 46-second recording of the music: title → day → night while shooting.
 
 ## Run
 
-- **VICE:** open `release/tappojoulu.d64` in `x64sc`.
+- **VICE:** open `release/tappojoulu.d64` in `x64sc`. See [Linux setup](#linux-setup).
 - **Real C64:** `LOAD"*",8` then `RUN`. It has not been tested on real hardware.
 - **Joysticks:** port 2 is the green elf, port 1 the blue one. Fire starts the game. The other
   player can join at any time by pressing fire. The game never reads the keyboard.
+
+### Linux setup
+
+Tested on Ubuntu 24.04 with VICE 3.7.1.
+
+1. Install VICE. It is in `multiverse` on Ubuntu and `contrib` on Debian.
+
+   ```sh
+   sudo apt install vice
+   ```
+
+2. The package has no C64 ROMs. Copy them from VICE's own source archive:
+
+   ```sh
+   wget https://downloads.sourceforge.net/project/vice-emu/releases/vice-3.7.1.tar.gz
+   sudo tar xzf vice-3.7.1.tar.gz -C /usr/share/vice --strip-components=2 --no-same-owner \
+     --wildcards 'vice-3.7.1/data/C64/*.bin' 'vice-3.7.1/data/DRIVES/*.bin'
+   ```
+
+3. Start the game from this folder. With two gamepads:
+
+   ```sh
+   x64sc -joydev2 4 -joydev1 5 release/tappojoulu.d64
+   ```
+
+**No gamepads?** Two can play on one keyboard. Save this as `~/.config/vice/vicerc` (it replaces any
+VICE settings you already have there) and run `x64sc release/tappojoulu.d64`:
+
+```ini
+[Version]
+ConfigVersion=3.7.1
+
+[C64SC]
+KeySetEnable=1
+KeySet1North=119
+KeySet1South=115
+KeySet1West=97
+KeySet1East=100
+KeySet1Fire=32
+KeySet2North=65362
+KeySet2South=65364
+KeySet2West=65361
+KeySet2East=65363
+KeySet2Fire=65508
+JoyDevice1=3
+JoyDevice2=2
+```
+
+| Elf | Move | Fire |
+|---|---|---|
+| Green (port 2) | W A S D | Space |
+| Blue (port 1) | Arrow keys | Right Ctrl |
+
+Set `ConfigVersion` to your VICE version if it differs. You can change the keys in VICE's joystick settings.
 
 ## How to play
 
@@ -30,22 +84,26 @@ Survive as many nights as you can. Your score is your kill count.
 | Input | Action |
 |---|---|
 | Stick | Move |
-| Fire, empty hands | Shoot. Holding fire keeps your facing, so you can back off while shooting |
-| Fire, carrying something | Use it on the cell in front (green icon). If it can't be used there (red icon), you shoot |
-| Walk to the sleigh | Pick up its load. It replaces whatever you were carrying |
+| Fire by day | Use the item you carry on the cell in front: green icon if it works there, red if not. Holding fire keeps your facing. Guns don't fire by day |
+| Fire at night | Shoot. Holding fire keeps your facing, so you can back off while shooting |
+| Walk to the sleigh | Pick up one item. It replaces a different one you were carrying |
 
-By day the sleigh flies in from the top four times, always in this order, and waits 10 seconds each
-time. You can go back for more while it waits.
+The icon beside your health bar shows what fire does right now: shovel, spikes, wooden wall or lights
+in yellow, or your gun. The gun is blue while holstered by day and white at night.
 
-| Load | Amount | Use |
-|---|---|---|
-| Shovel (lapio) | 10 seconds | Digs pits, which slow monsters down. Also removes rocks, blocks and spikes |
-| Spikes (piikit) | 6 | On snow or in a pit. Hurts everything that steps on them, 16 times |
-| Blocks (kuutiot) | 12 | Walls. Hold fire and walk sideways to lay a row |
-| Christmas lights (valot) | 3 | Only on a spruce. When a monster comes next to it, the fuse burns for about a second and the tree explodes. The tree is then spent |
+By day the sleigh flies in from the top four times, always in this order, and waits 8–18 seconds. It
+shows two items at a time. Take one, place it and come back: a new one appears about a second later,
+or twice as fast with two players.
+
+| Load | Use |
+|---|---|
+| Shovel (lapio) | Digs pits, which slow monsters down. Also removes rocks, walls and spikes. You keep it until the next sleigh lands |
+| Spikes (piikit) | On snow or in a pit. Hurts everything that steps on them, 16 times |
+| Wooden wall (puuseinä) | Blocks the way until monsters break it |
+| Christmas lights (valot) | Only on a spruce. When a monster comes next to it, the fuse burns for about a second and the tree explodes. The tree is then spent |
 
 - **Day:** red dots show the monsters' route, and a red X marks a wall they would rather break than
-  walk around. Wall off the other sides and leave one long straight opening. Night falls by itself.
+  walk around. Wall off the other sides and leave one long straight opening. Night falls after 68 seconds, and anything still in your hands is lost.
 - **Night:** guns overheat, so fire in bursts. Shooting a tree with lights sets it off at once. The lights never hurt the elves.
 - **Enemies:**
   - Krampus: purple, horned.
@@ -74,13 +132,13 @@ lying in the snow melt away at nightfall, but unopened presents stay. The gun's 
 | Pyssy | The starting gun. Long range, each bullet goes through 3 monsters |
 | Haulikko (shotgun) | Three rays with double damage, but short range |
 | Sarjatuli (machine gun) | Fires nearly twice as fast, each bullet goes through 2 |
-| Singko (rocket launcher) | Explodes on impact and overheats on every shot. Breaks your own blocks, but doesn't hurt elves. Weak against trolls and snowmen |
+| Singko (rocket launcher) | Explodes on impact and overheats on every shot. Breaks your own walls, but doesn't hurt elves. Weak against trolls and snowmen |
 
 A new game starts with the pyssy.
 
 ## What differs from the base game
 
-- **Controls:** no keyboard, no modes and no resource counters. Tools come from the sleigh.
+- **Controls:** no keyboard, no build menu and no resource counters. Tools come from the sleigh one at a time.
   Grenades, rage, stone walls, gift bombs and pause are gone.
 - **Two players:** `Player` structs `pl` and `p2` in `main.c`. All player code works on `pl`, and
   `swap_pl` in `sys.s` swaps the two for player 2's turn. The path search starts from both elves.
@@ -95,20 +153,21 @@ A new game starts with the pyssy.
 - **Gore:** wounded enemies leave blood trails in the snow, and big kills also splatter
   diagonally.
 - **Music:** `music.s` is a small SID player called from the line-250 raster IRQ. `music.py`
-  compiles the songs into `musicdata.s`. The format has instruments with per-frame wavetables
-  (drums, arpeggios, octave "power" lead), pulse-width modulation, patterns with transposition,
-  and song chaining.
+  compiles the songs into `musicdata.s`. The player does a hard restart before notes (gate off and
+  ADSR `$0F00` two frames ahead, then a test-bit frame), delayed vibrato, a pulse-width sweep
+  between limits, a low-pass filter with an envelope on the bass voice, and a groove that alternates
+  step lengths. Kick drums start inside bass notes, so they don't cost a voice.
 
   | Song | Content |
   |---|---|
-  | Title | Jingle Bells in C minor, heavy drums |
-  | Day | Jingle Bells in C major with sleigh bells, a power-lead chorus and an arpeggio bridge |
-  | Night | Carol of the Bells ostinato in G minor with a descending bass, kick on every beat and bell harmonies. Faster from night 5 |
+  | Title | Jingle Bells in C minor, heavy drums and arpeggios |
+  | Day | Jingle Bells in C major: verse, chorus, and the chorus again two semitones up. Swung, with off-beat chords |
+  | Night | Carol of the Bells ostinato in G minor over a descending bass, with an original lead theme, a breakdown and a build-up. Faster from night 5 |
   | Dawn | Fanfare, then the day song |
   | Death | Short dirge |
 
   The melodies are public domain: Jingle Bells (James Lord Pierpont, 1857) and the Shchedryk
-  ostinato (Mykola Leontovych, 1914). The arrangements are original.
+  ostinato (Mykola Leontovych, 1914). The arrangements and the night's lead theme are original.
 - **Sound effects** share SID voice 0 with the music. While an effect plays, the music's voice 0
   (mostly drums) drops out; melody and bass keep playing.
 
@@ -131,17 +190,18 @@ VICE requirements are the same as in the [base game](../c64-tappokaytava/README.
 
 | Command | What it checks |
 |---|---|
-| `python3 test/functest.py` | Real joystick ports, joining, sleigh order, every tool, reviving, restart, presents, guns, combos and bullet time |
+| `python3 test/functest.py` | Real joystick ports, joining, no shooting by day, sleigh stock, every tool, reviving, restart, presents, guns, combos and bullet time |
 | `python3 test/songs.py` | Song switching: title → day → night (speed by night) → dawn → day → death |
+| `python3 test/music.py <title\|day\|night> [length in 0.25 s]` | SID register dump: notes, hard restarts, player CPU time |
 | `python3 test/stress.py <1\|2> [gun 0–3]` | Night 8 with fast spawning, one or two players: monster count, path delay, fps |
 | `python3 test/profile.py <1\|2>` | Sampling profiler under the same load |
 | `python3 test/screenshots.py` | Title, sleigh, day, lights, night and present screenshots |
 | `python3 test/sound.py night 3 12` then `python3 test/pitch.py snd_night.wav 3.4 12 0.16 300 1000` | Records a WAV in real time and prints the dominant pitches (needs numpy) |
-| `python3 test/demo.py` | Records the 44-second demo to `demo.wav`. Convert it with `ffmpeg -ss 2.3 -i demo.wav -af loudnorm -ac 1 -b:a 128k demo.mp3` |
+| `python3 test/demo.py` | Records the demo to `demo.wav`. Convert it with `ffmpeg -ss 2.3 -i demo.wav -af loudnorm -ac 1 -b:a 128k demo.mp3` |
 | `python3 test/bal.py <1p\|2p> <build\|shoot\|idle> <seeds> <port> [last night] [first night] [gun 0–3]` | Bot plays until it dies. With a gun number it keeps that gun and ignores presents |
 
-The bot (`bot.h`, only in `tkbot.prg`) plays through the joystick bits alone. By day it fetches each
-load and builds a ring of blocks with one opening to the east, spikes and pits in front of it, and
+The bot (`bot.h`, only in `tkbot.prg`) plays through the joystick bits alone. By day it fetches
+items one by one and builds a ring of wooden walls with one opening to the east, spikes and pits in front of it, and
 lights in the nearest spruces. It opens presents and swaps the pyssy for the first gun it finds. At night it lines up shots, backs off while firing, and flees when the
 gun is hot. `shoot` skips the building and `idle` does nothing.
 
@@ -150,9 +210,9 @@ started from night 3 and were stopped after night 12:
 
 | Bot | Seeds 1, 2, 3 |
 |---|---|
-| 1 player, builds | 10, 12 (seeds 1 and 2) |
-| 2 players, build | 7, 8, 8 |
-| 2 players, only shoot | 4 (seed 1) |
+| 1 player, builds | 8, 12, 9 |
+| 2 players, build | 7, 7, 9 |
+| 2 players, only shoot | 7 (seed 1) |
 
 One player who only shoots, with the gun fixed, from night 4 (measured before bullet time was
 added):
@@ -165,4 +225,4 @@ added):
 | Singko | 11, 12+, 6 |
 
 Under the heaviest load (night 8, fast spawning) one player gets about 50 fps with 36 monsters. Two
-players get 42–50 fps with 28, which is the cap in two-player games. Path updates lag up to about 2.4 s.
+players get 41–46 fps with 28, which is the cap in two-player games. Path updates lag up to about 2.4 s.

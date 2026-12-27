@@ -121,7 +121,7 @@ typedef struct {
     u16 opx, opy;
     u8 pdir, panim, pinv, php;
     u8 heat, overheat, fire_cd, act_cd;
-    u8 item, cnt, ctick, placing;
+    u8 item, placing;
     u8 joy, ojoy, on;
     u8 gun;
 } Player;
@@ -143,7 +143,6 @@ u8 bot_got[2][5], bot_put[2][5]; /* noudot ja käytöt tavaroittain */
 #define I_SPIKE 2
 #define I_BLOCK 3
 #define I_LIGHT 4
-static const u8 IGIVE[5] = {0, 10, 6, 12, 3}; /* lapio: sekunteja */
 
 /* pyssyt: kullakin pelaajalla yksi. Uudet tulevat lahjoista. */
 #define NGUN 4
@@ -167,11 +166,14 @@ static const char *const GUNN[NGUN] = {"pyssy     ", "haulikko  ", "sarjatuli ",
 #define SL_LANDX 152
 #define SL_LANDY 145
 #define SL_FLY 60
-#define SL_PARKT 500
-#define SL_GAP 30
-#define SL_CYCLE (SL_GAP + SL_FLY + SL_PARKT + SL_FLY)
-#define DAY_T (4 * SL_CYCLE + 250)
-u8 sl_st, sl_item, sl_y;
+/* lapio, piikit, puuseinät, valot: reen odotusaika ja hetki (päivän alusta), jolloin se lähtee tulemaan */
+static const u16 SLPARK[5] = {0, 400, 650, 900, 600};
+static const u16 SLCALL[5] = {0, 30, 580, 1380, 2430};
+#define DAY_T 3400
+#define SL_STOCK 2   /* tavaroita näkyvissä */
+#define SL_RESP (pl.on == ALIVE && p2.on == ALIVE ? 22 : 45) /* noudetun tilalle uusi */
+u8 sl_st, sl_item, sl_y, sl_n, sl_rt;
+u8 sl_last, sl_age; /* viimeksi noutanut väistää hetken uutta tavaraa: pelaaja 1 ei vie kaikkea vuoroetunsa takia */
 u16 sl_x, sl_t;
 
 /* valokuuset */
@@ -249,7 +251,7 @@ u16 pop_c;
 #ifdef BOT
 #define pathc ((u16 *)0xBA00) /* tilaa botille: C-pinon käyttämätön pohja */
 #else
-u16 pathc[NPATH];
+#define pathc ((u16 *)0xC400) /* vapaa kilo ruudun ja merkistön välissä */
 #endif
 u16 npath;
 
@@ -347,7 +349,7 @@ static void bar(u8 x, u8 y, u8 val, u8 len, u8 col) {
 
 /* ---------------- piirto ---------------- */
 static const u8 TCH[21] = {64, 70, 73, 75, 77, 94, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 80, 83, 86, 89, 78};
-static const u8 TCL[21] = {9, 8, 9, 11, 8, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 13, 9, 15, 8};
+static const u8 TCL[21] = {9, 8, 9, 11, 8, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 13, 15, 15, 8};
 u16 dc;
 static void drawc(void) {
     static u8 t, f, o, ch, cl;
@@ -457,7 +459,8 @@ static void gib_update(void) {
 #define H_PHASE 64
 #define H_KILLS 128
 #define HB(b) (pi ? (b) << 3 : (b)) /* pelaajan 2 bitit 8, 16, 32 */
-static const char *const ITEMN[5] = {"", "lapio  ", "piikit ", "kuutiot", "valot  "};
+static const char *const ITEMN[5] = {"", "lapio     ", "piikit    ", "puusein[  ", "valot     "};
+#define ICO 236 /* kahden merkin kuvat: pyssyt 0-3, tavarat 4-7 */
 static const u8 PCOL[2] = {5, 14};
 
 static void hud_static(void) {
@@ -465,7 +468,9 @@ static void hud_static(void) {
     clr_row(1, 1);
     hud_dirty = 255;
 }
+/* rivi 0: numero, käytössä oleva tila kuvana, hp, kuumuus. Rivi 1: tilan nimi (viestit peittävät) */
 static void hud_player(Player *p, u8 f, u8 x, u8 num) {
+    static u8 k, c;
     if (p->on == OFF) {
         if (f & H_HP) puts_at(x, 0, "tuli = mukaan ", 6);
         return;
@@ -473,16 +478,22 @@ static void hud_player(Player *p, u8 f, u8 x, u8 num) {
     if (f & H_HP) {
         SCR[x] = num;
         COLR[x] = num == '1' ? 5 : 6; /* merkkivärit 8-15 olisivat monivärisiä */
-        if (p->on == FALLEN) puts_at(x + 2, 0, "kaatui  ", 2);
-        else bar(x + 2, 0, (u8)((p->php * 8) / 25), 8, p->php > 30 ? 5 : 2);
+        if (p->on == FALLEN) puts_at(x + 1, 0, " kaatui      ", 2);
+        else bar(x + 3, 0, (u8)((p->php * 8) / 25), 8, p->php > 30 ? 5 : 2);
+    }
+    if (p->on == FALLEN) {
+        if (!msg_t) puts_at(x, 1, "          ", 1);
+        return;
     }
     if (f & H_HEAT) bar(x + 11, 0, (u8)(p->heat / 7), 3, p->overheat ? 2 : 7);
-    if ((f & H_ITEM) && !msg_t) {
-        if (p->item) {
-            puts_at(x, 1, ITEMN[p->item], 7);
-            puts_at(x + 7, 1, " ", 7);
-            pnum(x + 8, 1, p->cnt, 2, 7);
-        } else puts_at(x, 1, GUNN[p->gun], 1);
+    if (f & H_ITEM) {
+        /* päivällä pyssy on kotelossa: himmeä */
+        k = p->item ? 3 + p->item : p->gun;
+        c = p->item ? 7 : phase == 1 ? 6 : 1;
+        SCR[x + 1] = ICO + (k << 1);
+        SCR[x + 2] = ICO + 1 + (k << 1);
+        COLR[x + 1] = COLR[x + 2] = c;
+        if (!msg_t) puts_at(x, 1, p->item ? ITEMN[p->item] : GUNN[p->gun], c);
     }
 }
 static void hud_update(void) {
@@ -966,7 +977,7 @@ static void zombies_update(void) {
 #ifdef BOT
 #define newc ((u16 *)gfx_sprites) /* tilaa botille: spritet on jo kopioitu */
 #else
-u16 newc[NPATH];
+#define newc ((u16 *)0xC600)
 #endif
 static void preview_clear(void) {
     static u16 k, c;
@@ -1088,7 +1099,6 @@ static u8 can_use(u16 c) {
 }
 static void drop_item(void) {
     pl.item = I_NONE;
-    pl.cnt = 0;
     pl.placing = 0;
     hud_dirty |= HB(H_ITEM);
 }
@@ -1123,7 +1133,7 @@ static void use_item(u16 c) {
 #ifdef BOT
         ++bot_put[pi][pl.item];
 #endif
-        if (--pl.cnt == 0) pl.item = I_NONE; /* placing jää: sama painallus ei ala ampua */
+        pl.item = I_NONE; /* yksi kerrallaan: seuraava reestä */
     }
     fl[c] &= FL_KEEP;
     flow_dirty = 1;
@@ -1210,7 +1220,8 @@ static void player_update(void) {
     fpress = fire && !(pl.ojoy & 16);
     d = JDIR[pl.joy & 15];
     pmoving = d != 255;
-    if (pmoving && !fire) pl.pdir = d;
+    /* yöllä tuli pohjassa katse pysyy, päivällä vain tavaraa käyttäessä */
+    if (pmoving && (!fire || (phase == 1 && !pl.placing))) pl.pdir = d;
     if (pmoving) {
         dx = DX[d];
         dy = DY[d];
@@ -1247,14 +1258,7 @@ static void player_update(void) {
             S_PICK();
         }
     }
-    /* lapio kuluu ajalla */
-    if (pl.item == I_SHOVEL && --pl.ctick == 0) {
-        pl.ctick = 50;
-        hud_dirty |= HB(H_ITEM);
-        if (--pl.cnt == 0) drop_item();
-    }
-    /* tuli: käytä tavaraa jos kohde kelpaa, muuten ammu. Painallus pysyy samana loppuun asti,
-       joten tuli pohjassa kävellen syntyy yhtenäinen rivi. */
+    /* päivällä tuli käyttää kädessä olevaa tavaraa, yöllä se ampuu */
     if (pl.fire_cd) --pl.fire_cd;
     if (pl.act_cd) --pl.act_cd;
     if (pl.item) {
@@ -1268,7 +1272,9 @@ static void player_update(void) {
     if (fpress) pl.placing = tcell_ok;
     if (!fire) pl.placing = 0;
     if (pl.placing) {
-        if (tcell_ok && !pl.act_cd) { use_item(tcell); pl.act_cd = pl.item == I_SHOVEL ? 10 : 5; }
+        if (tcell_ok && !pl.act_cd) { use_item(tcell); pl.act_cd = 5; }
+    } else if (phase == 1) {
+        if (fpress) S_DENY();
     } else if (fire && !pl.fire_cd && !pl.overheat) fire_gun();
     if (pl.fire_cd < 5) SPCOL(pi) = pl.pinv & 2 ? 2 : PCOL[pi];
     /* jäähdytys */
@@ -1338,9 +1344,9 @@ static void fall_player(void) {
 /* ---------------- reki: tuo tavarat ylhäältä ---------------- */
 static const char *const SLMSG[5] = {
     "", "lapio! tuli kaivaa",
-    "piikit! tuli asettaa",
-    "kuutiot! tuli asettaa",
-    "valot! ripusta kuuseen"};
+    "piikit! hae yksi, aseta",
+    "sein[t! hae yksi, aseta",
+    "valot! hae, vie kuuseen"};
 /* päivän lahja: reen vierelle riville 9 tai 13, täyden sattuessa vähän kauemmas */
 static void drop_gift(void) {
     static u8 k, x, y;
@@ -1374,20 +1380,19 @@ static void sleigh_off(void) {
     POKE(0xD015, PEEK(0xD015) & ~0x1C);
     if (!ex_t) spr_off(7);
 }
-/* pelaaja pl reen vieressä: kädet täyteen reen lastia, vanha tavara vaihtuu */
+/* pelaaja pl reen vieressä: yksi tavara käteen, vanha erilainen vaihtuu */
 static void sleigh_take(void) {
     static u16 dx;
     static u8 dy;
-    if (pl.on != ALIVE || sl_st != SL_PARK) return;
+    if (pl.on != ALIVE || sl_st != SL_PARK || !sl_n || pl.item == sl_item || pl.placing) return;
+    if (sl_n == 1 && sl_last == pi && sl_age) return;
     dx = pl.px > 164 ? pl.px - 164 : 164 - pl.px;
     dy = (u8)pl.py > 92 ? (u8)pl.py - 92 : 92 - (u8)pl.py;
     if (dx > 40 || dy > 14) return;
-    if (pl.item == sl_item) {
-        if (pl.placing || pl.cnt == IGIVE[sl_item]) return;
-    } else if (pl.joy & 16) return;
     pl.item = sl_item;
-    pl.cnt = IGIVE[sl_item];
-    pl.ctick = 50;
+    if (sl_n == SL_STOCK) sl_rt = SL_RESP;
+    --sl_n;
+    sl_last = pi;
     hud_dirty |= HB(H_ITEM);
     S_PICK();
 }
@@ -1396,11 +1401,13 @@ static void sleigh_update(void) {
     if (!sl_st) return;
     a = 149;
     if (sl_st == SL_PARK) {
+        if (sl_age) --sl_age;
+        if (sl_n < SL_STOCK && --sl_rt == 0) { ++sl_n; sl_age = 3; sl_rt = SL_RESP; }
         if (!ex_t) {
-            SPTR[7] = 144 + sl_item;
+            SPTR[7] = (sl_n == SL_STOCK ? 151 : 144) + sl_item; /* kaksi tai yksi */
             SPCOL(7) = (frame & 8) ? 2 : 7;
-            spos(7, SL_LANDX + 50, SL_LANDY - 14 - ((frame >> 3) & 1));
-            spr_on(7);
+            spos(7, SL_LANDX + 47, SL_LANDY - 14 - ((frame >> 3) & 1));
+            if (sl_n) spr_on(7); else spr_off(7);
         }
     } else {
         sl_x -= 2;
@@ -1415,12 +1422,18 @@ static void sleigh_update(void) {
     if (--sl_t == 0) {
         if (sl_st == SL_IN) {
             sl_st = SL_PARK;
-            sl_t = SL_PARKT;
+            sl_t = SLPARK[sl_item];
+            sl_n = SL_STOCK;
             S_THUD();
             msg(SLMSG[sl_item], 7, 100);
             if (sl_item == I_SHOVEL) { /* päivän ensimmäinen reki: lahja kullekin */
                 if (pl.on == ALIVE) drop_gift();
                 if (p2.on == ALIVE) drop_gift();
+            } else { /* lapio oli lainassa seuraavaan rekeen asti */
+                if (pl.item == I_SHOVEL) drop_item();
+                SWAP();
+                if (pl.item == I_SHOVEL) drop_item();
+                SWAP();
             }
         } else if (sl_st == SL_PARK) {
             sl_st = SL_OUT;
@@ -1459,6 +1472,8 @@ static void start_night(void) {
     sleigh_off();
     preview_clear();
     guns_melt();
+    pl.item = p2.item = I_NONE; /* yöllä käsissä on pyssy */
+    pl.placing = p2.placing = 0;
     set_spawners(spawners_for(night));
     to_spawn = 8 + night * 6;
     if (to_spawn > 90) to_spawn = 90;
@@ -1474,12 +1489,11 @@ static void start_night(void) {
     if (night >= 5) music_speed = 3;
     msg("y]! krampukset tulevat!", 2, 90);
 }
-/* aamulla: +40 hp, kaatunut herää, valot eivät säily yön yli */
+/* aamulla: +40 hp, kaatunut herää */
 static void dawn_player(u16 c) {
     if (pl.on == FALLEN) place_player(c, 50);
     else if (pl.on == ALIVE) {
         pl.php = pl.php > 60 ? 100 : pl.php + 40;
-        if (pl.item == I_LIGHT) drop_item();
         hud_dirty |= HB(H_HP);
     }
 }
@@ -1589,7 +1603,7 @@ static void game_init(void) {
     flow_dirty = 1;
     preview_dirty = 1;
     music_start(M_DAY);
-    msg("pukki tuo tavaraa: nouda reest[", 1, 50);
+    msg("pukki tuo tavaraa: hae reest[", 1, 50);
 }
 
 #ifdef BOT
@@ -1659,13 +1673,10 @@ static void game_update(void) {
     if ((frame & 15) == 7) memcpy(CHR + 89 * 8, (frame & 16) ? litA : CHR + 90 * 8, 8);
     if (phase == 2 ? !(frame & 1) : !(frame & 3)) snow_step(phase == 2 || (frame & 4));
     if (phase == 1) {
-        /* päivän lastit järjestyksessä: lapio, piikit, kuutiot, valot */
+        /* päivän lastit järjestyksessä: lapio, piikit, puuseinät, valot */
         static u16 el;
         el = DAY_T - day_t;
-        for (k = 1; k < 5; ++k) {
-            if (el == SL_GAP) sleigh_call(k);
-            el -= SL_CYCLE;
-        }
+        for (k = 1; k < 5; ++k) if (el == SLCALL[k]) sleigh_call(k);
         --day_t;
         if ((day_t % 50) == 0) hud_dirty |= H_PHASE;
         if (day_t == 0) start_night();
@@ -1706,6 +1717,7 @@ static void game_update(void) {
 }
 
 /* ---------------- otsikko ---------------- */
+#ifndef BOT /* tilaa botille: ei logoa eikä ohjetekstejä */
 /* isossa logossa Ä:n pisteet irti kirjaimesta */
 static const u8 BIGAE[8] = {0x66, 0x00, 0x3C, 0x66, 0x7E, 0x66, 0x66, 0x00};
 static void big_text(u8 x0, u8 y0, const char *s, u8 c1, u8 c2) {
@@ -1726,6 +1738,7 @@ static void big_text(u8 x0, u8 y0, const char *s, u8 c1, u8 c2) {
         x0 += 4;
     }
 }
+#endif
 static void title(void) {
     static u8 i, t;
     POKE(0xD015, 0);
@@ -1735,15 +1748,14 @@ static void title(void) {
     bordcol = 0;
     fscroll = 0x18;
     for (i = 0; i < 25; ++i) clr_row(i, 1);
+#ifndef BOT
     big_text(10, 1, "tappo", 1, 2);
     big_text(10, 6, "joulu", 5, 2);
-#ifndef BOT /* tilaa botille */
-    puts_at(3, 11, "pukki tuo reell[ lapion, piikit,", 1);
-    puts_at(3, 12, "kuutiot ja valot. nouda, kanna,", 1);
-    puts_at(3, 13, "aseta tulella. valot kuuseen: pum!", 1);
-    puts_at(3, 15, "y]ll[ krampukset tulevat halvinta", 1);
-#endif
-    puts_at(3, 16, "reitti[. tyhjin k[sin tuli ampuu.", 1);
+    puts_at(3, 11, "p[iv[ll[ rakenna: hae pukin reest[", 1);
+    puts_at(3, 12, "yksi tavara kerrallaan. tuli asettaa", 1);
+    puts_at(3, 13, "sen eteesi. valot kuuseen: pum!", 1);
+    puts_at(3, 15, "y]ll[ ammu: krampukset tulevat", 1);
+    puts_at(3, 16, "halvinta reitti[. tuli ampuu.", 1);
     puts_at(3, 17, "lahjasta saa uuden pyssyn.", 1);
     puts_at(3, 18, "ohjain 2: vihre[ tonttu", 5);
     puts_at(3, 19, "ohjain 1: sininen tonttu", 6);
@@ -1751,6 +1763,7 @@ static void title(void) {
         puts_at(12, 21, "enn[tys", 5);
         pnum(20, 21, hiscore, 5, 5);
     }
+#endif
     /* lumisade otsikon taustalle */
     {
         static u16 c;
