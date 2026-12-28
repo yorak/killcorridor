@@ -2,7 +2,8 @@
 BAR = .7184  # the night song: 12 steps of 3 frames
 RATING, SERVER = 0.0, 3.0
 STICK = SERVER + 6.2
-STUCK = STICK + 4.6
+PRICES, TOOK, SOLD = (.95, 1.85, 2.75), (3.3, 4.72), 5.75  # after STICK; the hand pulls at 4.72
+STUCK = STICK + 7.0
 GOOD = STUCK + 5.2
 BOOT = GOOD + 1.5
 LOADING = BOOT + 1.9
@@ -23,7 +24,8 @@ END = STING + 5.6
 
 VOICE = [  # when, which line (voice/NAME.wav), how loud
     (SERVER + .5, "car", 1),
-    (STICK + .3, "took", 1),
+    (STICK + TOOK[0], "the_machines", 1),
+    (STICK + TOOK[1], "took", 1),
     (STUCK + .3, "stuck", 1),
     (GOOD + .06, "good", 1.3),
     (PAIRS + .1, "forests", 1.1),

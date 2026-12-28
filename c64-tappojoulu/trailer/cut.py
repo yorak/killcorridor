@@ -174,71 +174,22 @@ def rating(t, n):
     return (img * min(1, t / .15, (n - t) / .3)).astype(np.uint8)
 
 
-def racks():
-    """One wall of a data centre, 4 m high."""
-    r = np.random.default_rng(64)
-    a = np.zeros((800, 2400, 3), np.float32)
-    for x in range(0, 2400, 200):
-        a[:, x + 6:x + 194] = (26, 21, 18)
-        a[:, x + 6:x + 12] = a[:, x + 188:x + 194] = (62, 50, 44)
-        for y in range(40, 780, 44):
-            a[y:y + 34, x + 20:x + 180] = np.array((40, 32, 27)) * (.6 + .6 * r.random())
-            a[y + 8:y + 26:4, x + 30:x + 110] = 12
-    lamps = [(x + 120 + 12 * k, y + 17, r.integers(0, 10)) for x in range(0, 2400, 200) for y in range(40, 780, 44) for k in range(5) if r.random() < .8]
-    return a.astype(np.uint8), lamps
+def video(name, i):
+    """A picture of a generated clip, see make.sh."""
+    n = once("len" + name, lambda: len(list((FILM / "video" / name).glob("*.jpg"))))
+    img = cv2.imread(str(FILM / "video" / name / f"{min(n, max(1, i)):04d}.jpg"))
+    assert img is not None, (name, i)
+    return img
 
 
 def server(t, n):
-    img = black()
-    tex, lamps = once("racks", racks)
-    f, go = 900, .55 * t
-    P = lambda x, y, z: (W / 2 + f * x / z, H * .5 + f * y / z)
-    near, far = .9, 12.9  # metres; the texture is 12 m long and slides by
-    s = (go % 2) * 200
-    wall = np.roll(tex, -int(s), 1)
-    fr = (go % 2) * 200 - int(s)
-    for side in (-1, 1):
-        dst = np.float32([P(side * 1.35, -1.7, near), P(side * 1.35, -1.7, far), P(side * 1.35, 1.7, far), P(side * 1.35, 1.7, near)])
-        m = cv2.getPerspectiveTransform(np.float32([(fr, 0), (2400 + fr, 0), (2400 + fr, 800), (fr, 800)]), dst)
-        img = np.maximum(img, cv2.warpPerspective(wall, m, (W, H), flags=cv2.INTER_AREA))
-    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
-    deep = np.maximum(np.abs(xx - W / 2) / (f * 1.35), np.abs(yy - H / 2) / (f * 1.7))
-    img = (img * np.clip(deep * 2.6, 0, 1)[..., None] + np.array((36, 14, 6)) * np.exp(-deep * 5)[..., None]).astype(np.uint8)
-    for side in (-1, 1):
-        for i, (x, y, c) in enumerate(lamps):
-            z = near + ((x - s) % 2400) / 200
-            if z > 9 or (t * (2 + c % 4) + i * .37) % 1 < .35:
-                continue
-            u, v = P(side * 1.35, (y - 400) / 400 * 1.7, z)
-            if 0 <= u < W and 0 <= v < H:
-                q = max(1, int(9 / z))
-                col = (60, 60, 255) if c < 5 else (255, 150, 60) if c < 9 else (90, 255, 120)
-                cv2.circle(img, (int(u), int(v)), q, tuple(int(a * min(1, 2.4 / z)) for a in col), -1, cv2.LINE_AA)
-    if t > n - 2.2:  # something at the far end looks back
-        k = min(1, (t - n + 2.2) / .5) * (0 if .75 < t - n + 2.2 < .85 else 1)
-        for x in (-1, 1):
-            light(img, np.eye(3)[:2], (W / 2 + x * 26) , H / 2 - 20, 26, (30, 30, 255), 1.6 * k)
-            cv2.ellipse(img, (W // 2 + x * 26, H // 2 - 20), (11, 5), -16 * x, 0, 360, (int(150 * k), int(170 * k), int(255 * k)), -1, cv2.LINE_AA)
-    img = cv2.add(img, cv2.convertScaleAbs(cv2.GaussianBlur(cv2.resize(img, (480, 270)), (0, 0), 6), alpha=.7).repeat(4, 0).repeat(4, 1))
-    img[:110] = img[-110:] = 0
+    img, v = black(), video("server", 1 + round(t * 50))
+    y = (H - v.shape[0]) // 2
+    img[y:y + v.shape[0]] = v
+    img[y + v.shape[0] - 260:y + v.shape[0]] = (img[y + v.shape[0] - 260:y + v.shape[0]] * np.linspace(1, .3, 260)[:, None, None]).astype(np.uint8)
+    img = (img * ease(min(1, t / 1.2)) * ease(min(1, max(0, n - t) / .5))).astype(np.uint8)
     write(img, "IN A WORLD…", t - .4, 1.3, .81, 96, track=.14) if .4 < t < 1.7 else None
-    write(img, "WHERE MEMORY COSTS MORE THAN A CAR…", t - 1.75, n - 1.85, .81, 96, track=.08) if t > 1.75 else None
-    return (img * min(1, t / .8)).astype(np.uint8)
-
-
-def dimm():
-    im = Image.new("RGBA", (1100, 300))
-    d = ImageDraw.Draw(im)
-    d.rounded_rectangle((0, 0, 1099, 262), 10, (18, 92, 52, 255), (60, 170, 110, 255), 4)
-    for i in range(8):
-        x = 34 + i * 131 + (12 if i > 3 else 0)
-        d.rectangle((x, 46, x + 104, 190), (22, 22, 26, 255), (70, 70, 78, 255), 3)
-        d.text((x + 14, 100), "RAM", font=font("hud", 44), fill=(120, 120, 130, 255))
-    for i in range(88):
-        x = 16 + i * 12.2
-        if not 520 < x < 548:
-            d.rectangle((x, 222, x + 8, 268), (236, 186, 70, 255))
-    return np.array(im)[..., [2, 1, 0, 3]]
+    return write(img, "WHERE MEMORY COSTS MORE THAN A CAR…", t - 1.75, n - 1.85, .81, 96, track=.08) if t > 1.75 else img
 
 
 def tag(lines, col=(30, 125, 255), ink=(20, 20, 20)):
@@ -264,20 +215,33 @@ def spot(k=1.0, x=.5):
 
 
 def stick(t, n):
-    img = once("spot", spot).copy()
-    gone = max(0, t - 2.3)
-    y = H * .47 + 9 * math.sin(t * 1.6) - 4200 * gone ** 2
-    if y > -300:
-        stamp(img, once("dimm", dimm), W / 2, y, 1.0 + .02 * t, 1, .02 * math.sin(t * 1.1))
-        glint = (t * .8 % 1.6) * 1500 - 200
-        light(img, np.eye(3)[:2], W / 2 - 550 + glint, y - 60, 130, (255, 255, 255), .35)
+    """The price climbs, the hand comes, and the tag goes with the goods."""
+    k = 1 + int(t * 24)
+    img = video("ram", k).copy()
+    if k > 122:  # the clip ends, the dust does not
+        img = cv2.convertScaleAbs(img, alpha=1 + .02 * noise(t * 2))
+    up = np.interp(t * 24 + 1, (113, 114, 115, 116, 117, 118, 119, 120), (0, 4, 40, 112, 232, 420, 660, 950))
     prices = [[("WAS", 26, 60, 0), ("99,-", 105, 130, 0)], [("99,-", 20, 80, 1), ("999,-", 110, 130, 0)], [("999,-", 20, 80, 1), ("1 KIDNEY", 118, 110, 0)]]
-    i = min(2, int(t / .62))
-    if t < 2.5:
-        stamp(img, tag(prices[i]), 1430, H * .47 + 210, pop(t - i * .62, .35), 1, -.12)
-    else:
-        stamp(img, tag([("SOLD", 20, 130, 0), ("TO AN AI", 165, 80, 0)], (60, 60, 230), (255, 255, 255)), W / 2, H * .55, pop(t - 2.5, 1.2, .18), 1, -.09)
-    return write(img, "THE MACHINES TOOK IT ALL.", t - .5, n - .6, .9, 92, track=.08) if t > .5 else img
+    i = sum(t > p for p in PRICES) - 1
+    if i >= 0 and up < 940:
+        at = lambda im, j: stamp(im, tag(prices[i]), 1470, 770 - up - j, pop(t - PRICES[i], .35), 1, -.12 - up / 2500)
+        if up < 5:
+            at(img, 0)
+        else:  # it smears as the picture does
+            many = np.zeros(img.shape, np.float32)
+            for j in range(12):
+                im = img.copy()
+                at(im, j * 9)
+                many += im
+            img = (many / 12).astype(np.uint8)
+    if t > SOLD:
+        stamp(img, tag([("SOLD", 20, 130, 0), ("TO AN AI", 165, 80, 0)], (60, 60, 230), (255, 255, 255)), W / 2, H * .53, pop(t - SOLD, 1.35, .18), 1, -.09)
+    if t > TOOK[0]:
+        img[-260:] = (img[-260:] * np.linspace(1, 1 - .7 * min(1, (t - TOOK[0]) / .4), 260)[:, None, None]).astype(np.uint8)
+        write(img, "THE MACHINES", t - TOOK[0], TOOK[1] - TOOK[0], .92, 92, track=.08)
+    if t > TOOK[1]:
+        write(img, "TOOK IT ALL.", t - TOOK[1], n - TOOK[1] - .1, .92, 92, track=.08, slam=True)
+    return (img * min(1, max(0, n - t) / .25)).astype(np.uint8)
 
 
 def cursor(img, t):
@@ -423,22 +387,15 @@ def pair(i):
 
 
 def crowd(t, n):
-    img, a = night(CAST + t), ease(min(1, t / .5))
-    cam = Cam(672, 330, 1.45 - .2 * t / n)
-    light(img, cam.matrix(1), 672, 300, 900, (40, 90, 200), .6 * a)
-    full = img.copy()
-    b = battle()
-    if not hasattr(b, "soft"):  # the horde was cut out with some of its wall: no hard edges here
-        d = cv2.distanceTransform(cv2.copyMakeBorder((b.horde[..., 3] > 8).astype(np.uint8), 1, 1, 1, 1, cv2.BORDER_CONSTANT), cv2.DIST_L2, 5)[1:-1, 1:-1]
-        b.soft, b.hard = (b.horde * np.clip(d / (55 * b.q), 0, 1)[..., None] ** 1.5).astype(np.uint8), b.horde
-    b.horde = b.soft
-    b.monsters(full, cam.matrix(.93), t + 5, .4)
-    b.horde = b.hard
-    full = battle().draw(cam, t + 5, {"all": .8 if t > .5 else 0}, base=full)
-    img = tube(cv2.addWeighted(full, a, img, 1 - a, 0))
+    """The one full painting of this act, everything firing."""
+    k = t / n
+    img = battle().draw(Cam(672, 330 + 60 * k, 1.5 - .32 * k, shake=(9 * noise(t * 13), 9 * noise(t * 15, 2))), t + 5, {"all": 1.0}, rush=.4)
+    img[-330:] = (img[-330:] * np.linspace(1, .25, 330)[:, None, None]).astype(np.uint8)
+    if t < .16:
+        img = cv2.addWeighted(img, 1, np.full_like(img, 255), .5 * (1 - t / .16), 0)
     if t > n - .3:  # into characters
         blocks(img, (10, 20, 40)[min(2, int((t - n + .3) / .1))])
-    return write(img, "A CAST OF 1,000 CHARACTERS", t - .2, n - .4, .88, 150, GOLD, track=.05) if t > .2 else img
+    return write(img, "A CAST OF 1,000 CHARACTERS", t - .1, n - .3, .87, 150, GOLD, track=.05, slam=True) if t > .1 else img
 
 
 def cast(t, n):

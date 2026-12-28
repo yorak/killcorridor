@@ -86,16 +86,18 @@ def main():
     put(x, pad((26, 33, 38), STUCK - SERVER + .5, 330, 1.5), SERVER, .5)
     put(x, pad((57, 58), STUCK - SERVER, 1500, 4), SERVER, .05)
     for k in range(5):
-        put(x, taiko(1, 44), SERVER + .6 + k * 1.15, .5)
+        put(x, taiko(1, 44), SERVER + 1.0 + k * 1.15, .5)
     r = np.random.default_rng(6)
     for k in range(60):  # machines that think
         put(x, click(r.choice((1900, 2500, 3100, 4000)), .03), SERVER + r.uniform(.2, 6.1), .05, r.uniform(-.8, .8))
     put(x, hit(1), STICK, .6)
-    for k in range(1, 3):
-        put(x, click(900, .08), STICK + k * .62, .7)
-        put(x, bell(84 + k, 1), STICK + k * .62, .13)
-    put(x, whoosh(.7), STICK + 2.2, 1.2)
-    put(x, hit(1.2), STICK + 2.5, .9)
+    for k, p in enumerate(PRICES):
+        put(x, click(900, .08), STICK + p, .7)
+        put(x, bell(84 + k, 1), STICK + p, .13)
+    put(x, riser(1.3), STICK + TOOK[0], .3)
+    put(x, hit(1), STICK + TOOK[1] - .5, .5)  # it grips
+    put(x, whoosh(.5), STICK + TOOK[1] - .1, 1.3)
+    put(x, hit(1.2), STICK + SOLD, .9)
     put(x, riser(2.6), GOOD - 2.7, .35)
     orch += reverb(x, 2.6, .4)
     x = bus()
@@ -120,6 +122,7 @@ def main():
             put(fx, beep(m, d, .25), at + PAINT + .06 + k * .17, .5)
         put(fx, beep(76, .06), at + PAINT + .55, .3)
     swell(CAST, GRID - CAST, 3, x)
+    put(x, hit(1.2), CAST, .6)
     for k in range(10):
         put(fx, beep(60 + 2 * k, .035, .25), GRID + k * .045, .25)
     put(fx, beep(72, .1), GRID + .22, .35)
@@ -137,7 +140,7 @@ def main():
         wet[i:j] *= np.maximum(0, 1 - np.arange(j - i) / SR / .22)[:, None] ** 2
         wet[j:j + 480] *= np.linspace(0, 1, 480)[:, None]
     g = np.interp(np.arange(N) / SR, *zip(*[(0, 1), (PAIRS - .1, 1)] + [p for i in range(3) for p in ((PAIRS + 2 * i * JINGLE + .15, .5), (PAIRS + (2 * i + 1) * JINGLE - .1, .5), (PAIRS + (2 * i + 1) * JINGLE + .1, .8), (PAIRS + (2 * i + 2) * JINGLE - .1, .8))]
-                                             + [(CAST + .15, .5), (GRID, .5), (GRID + .1, .8), (FILLS + 1, .7), (FILLS + 2.8, .5), (NIGHT - 1.7, .5), (NIGHT - 1.6, .9), (NIGHT - .05, .9), (NIGHT, 1)]))
+                                             + [(CAST + .1, .38), (GRID, .38), (GRID + .1, .8), (FILLS + 1, .7), (FILLS + 2.8, .5), (NIGHT - 1.7, .5), (NIGHT - 1.6, .9), (NIGHT - .05, .9), (NIGHT, 1)]))
     chip *= g[:, None]
     orch += wet
     put(fx, beep(45, .16, .25), NIGHT - 1.68, .5)
