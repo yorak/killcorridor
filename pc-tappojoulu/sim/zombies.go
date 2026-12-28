@@ -64,6 +64,15 @@ func (w *World) enter(c int) int32 {
 	if t == Yule {
 		return 1
 	}
+	if t == Rock && w.careful && w.Phase == Day && !w.laden { // a Santa gets over it, if slowly
+		return 30
+	}
+	if !w.careful && (t == Rock || t == Wood) && w.Ramp[c] >= pile {
+		return pileCost
+	}
+	if !w.careful && t == Rock && w.Rules.Climb > 0 {
+		return int32(w.Rules.RockCost)
+	}
 	if w.careful && (w.Phase == Night || w.laden) && t >= Solid {
 		return 400
 	}
@@ -482,7 +491,7 @@ func (w *World) stepZombie(z *Zombie) {
 			n = c
 		}
 	}
-	if w.Rules.Heap > 0 && z.Type != Boss && w.heap(z, f) {
+	if w.Rules.Heap > 0 && z.Type != Boss && w.trample(z, f) {
 		return
 	}
 	if n < 0 { // nobody left to eat: mill around
@@ -508,6 +517,9 @@ func (w *World) stepZombie(z *Zombie) {
 			}
 		}
 		if alt < 0 {
+			if o := w.Occ[n]; o != nil && w.swap(z, o, step) {
+				return
+			}
 			if o := w.Occ[n]; o != nil && f != home && f[z.Cell] <= 6 {
 				z.done = true // the crowd at the flag is as close as it gets
 			}
@@ -523,7 +535,7 @@ func (w *World) stepZombie(z *Zombie) {
 	}
 	z.Frame ^= 1
 	z.Dir = math.Atan2(float64(n/W-z.Cell/W), float64(n%W-z.Cell%W))
-	if w.Map[n] >= Solid {
+	if w.Map[n] >= Solid && !w.scales(z, n) {
 		x, y := XY(n)
 		w.ev(EvThud, x, y, 0, 0)
 		if w.Map[n] == Parcel && w.Rules.Lure > 0 && z.Type != Boss && z.Burn == 0 {
@@ -551,6 +563,12 @@ func (w *World) stepZombie(z *Zombie) {
 		return
 	}
 	z.climb = 0
+	if w.Map[n] >= Solid && w.Map[z.Cell] < Solid { // up
+		if step = int(w.Rules.Climb * TPS); w.Ramp[n] >= pile {
+			step /= 3
+		}
+		w.ev(EvClimb, z.X, z.Y, 0, n)
+	}
 	z.fx, z.fy = XY(z.Cell)
 	w.Occ[z.Cell] = nil
 	z.Cell = n
@@ -723,39 +741,95 @@ func (w *World) setFlag(i, c int) {
 	w.ev(EvFlag, fx, fy, i, 1)
 }
 
-// heap lets a crowd climb over a rock: whoever is pressed against it steps on the others.
-func (w *World) heap(z *Zombie, f *Field) bool {
+// swap lets two monsters of different lanes pass that have met head-on, or both would wait for ever.
+func (w *World) swap(z, o *Zombie, step int) bool {
+	g := &w.Lanes[o.lane]
+	if o.lane == z.lane || o.Type == Boss || w.TreeHP <= 0 || w.Frozen(o) || w.Pinned(o) || w.Map[z.Cell] == Spike || w.Map[o.Cell] == Spike ||
+		w.Map[z.Cell] >= Solid || w.Map[o.Cell] >= Solid || g[z.Cell] >= g[o.Cell] {
+		return false
+	}
+	z.fx, z.fy = XY(z.Cell)
+	o.fx, o.fy = XY(o.Cell)
+	z.Cell, o.Cell = o.Cell, z.Cell
+	w.Occ[z.Cell], w.Occ[o.Cell] = z, o
+	z.t, z.tt, o.t, o.tt = step, step, step, step
+	return true
+}
+
+const (
+	pile     = 3  // this many trampled bodies make a ramp
+	pileCost = 15 // for the route, of going over one, in cells
+)
+
+// scales tells whether z can go up on the solid cell n: a rock always is a matter of time, a palisade takes a ramp.
+// Up there it is one level.
+func (w *World) scales(z *Zombie, n int) bool {
+	switch t := w.Map[n]; {
+	case w.Rules.Climb <= 0 || t != Rock && t != Wood:
+		return false
+	case t == Rock || w.Ramp[n] >= pile:
+		return true
+	}
+	return w.Map[z.Cell] >= Solid && z.Type != Boss
+}
+
+// Height is how high up z stands: 0 on the ground, 1 on a rock or a palisade.
+func (z *Zombie) Height(w *World) float64 {
+	h := func(c int) float64 { return float64(bit(w.Map[c] >= Solid)) }
+	k := clampf(float64(z.t)/float64(max(1, z.tt)), 0, 1)
+	return h(At(z.fx, z.fy))*k + h(z.Cell)*(1-k)
+}
+
+// trample is what a crowd does that is jammed at a rock or a palisade with the tree behind it: it treads the
+// smallest ones down until the others can walk up on them.
+func (w *World) trample(z *Zombie, f *Field) bool {
+	if w.Map[z.Cell] >= Solid {
+		return false
+	}
 	n := 0
+	var low *Zombie
 	for dy := -W; dy <= W; dy += W {
 		for dx := -1; dx <= 1; dx++ {
-			if c := z.Cell + dy + dx; c >= 0 && c < NC && w.Occ[c] != nil {
-				n++
+			c := z.Cell + dy + dx
+			if c < 0 || c >= NC || w.Occ[c] == nil {
+				continue
+			}
+			n++
+			if o := w.Occ[c]; o != z && o.Type != Boss && o.Type != Snowman && (low == nil || o.HP < low.HP) {
+				low = o
 			}
 		}
 	}
-	if n < int(w.Rules.Heap) {
+	if n < int(w.Rules.Heap) || low == nil {
 		z.climb = max(0, z.climb-5)
 		return false
 	}
 	for _, o := range nb4 {
 		c, to := z.Cell+o, z.Cell+2*o
-		if to < 0 || to >= NC || w.Map[c] != Rock || w.Map[to] >= Solid || w.Occ[to] != nil || w.pbox[c] > 0 || w.pbox[to] > 0 || f[to] >= f[z.Cell] {
+		if to < 0 || to >= NC || w.Map[c] != Rock && w.Map[c] != Wood || !w.passable(w.Map[to]) || f[to] >= f[z.Cell] || w.Occ[c] != nil || w.pbox[c] > 0 {
 			continue
 		}
-		if z.climb += 20; z.climb < climbTime {
-			z.Bite = 16
-			z.wait(20)
+		z.Dir = math.Atan2(float64(o/W), float64(o%W))
+		if w.Ramp[c] >= pile {
+			z.fx, z.fy = XY(z.Cell)
+			w.Occ[z.Cell], w.Occ[c] = nil, z
+			z.Cell, z.climb = c, 0
+			z.t = int(w.Rules.Climb*TPS) / 3
+			z.tt = z.t
+			w.ev(EvClimb, z.fx, z.fy, 0, c)
 			return true
 		}
-		z.climb = 0
-		w.Occ[z.Cell], w.Occ[to] = nil, z
-		z.fx, z.fy = XY(z.Cell)
-		z.Cell = to
-		z.t, z.tt = 40, 40
-		z.Dir = math.Atan2(float64(o/W), float64(o%W))
-		w.ev(EvClimb, z.fx, z.fy, 0, 0)
-		if w.Map[to] == Spike { // look before you leap
-			w.impale(z)
+		z.Bite = 16
+		z.wait(20)
+		if z.climb += 20; z.climb >= 60 {
+			z.climb = 0
+			x, y := XY(c)
+			w.aimAt(x-low.X, y-low.Y)
+			w.cause = ByOwn
+			w.hurtZombie(low, low.HP, -1, false)
+			if w.Ramp[c]++; w.Ramp[c] >= pile {
+				w.dirty = true
+			}
 		}
 		return true
 	}

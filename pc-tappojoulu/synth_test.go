@@ -26,24 +26,76 @@ func loudness(x []float64) (rms, peak float64) {
 	return math.Sqrt(rms / float64(len(x))), peak
 }
 
-// TestSongs: every song is audible and unclipped, and dawn chains into the day song.
+// TestSongs: every song is audible and unclipped at every heat, and dawn chains into the day song.
 // With WAV=dir the songs are written there for listening.
 func TestSongs(t *testing.T) {
-	for i, n := range []string{"title", "day", "night", "dawn", "death"} {
-		s := newSynth()
-		s.play(i)
-		x := render(s, 12)
-		rms, peak := loudness(x)
-		t.Logf("%s rms %.3f peak %.3f", n, rms, peak)
-		if rms < 0.02 || peak > 0.95 {
-			t.Errorf("%s: rms %.3f peak %.3f", n, rms, peak)
+	for i, n := range []string{"title", "day", "night", "night2", "boss", "dawn", "death"} {
+		for heat := range 5 {
+			t.Run(fmt.Sprint(n, heat), func(t *testing.T) {
+				t.Parallel()
+				if i != songDay && heat > 3 || (i == songTitle || i > songBoss) && heat > 0 {
+					t.Skip("no such level")
+				}
+				s := newSynth()
+				s.heat(heat)
+				s.play(i)
+				x := render(s, 12)
+				rms, peak := loudness(x)
+				t.Logf("rms %.3f peak %.3f", rms, peak)
+				if rms < 0.02 || peak > 0.95 {
+					t.Errorf("rms %.3f peak %.3f", rms, peak)
+				}
+				if i == songDawn && s.band.cur != songDay {
+					t.Error("dawn does not lead to day")
+				}
+				if d := os.Getenv("WAV"); d != "" {
+					writeWav(fmt.Sprintf("%s/%s%d.wav", d, n, heat), x)
+				}
+			})
 		}
-		if i == songDawn && s.cur != songDay {
-			t.Error("dawn does not lead to day")
+	}
+}
+
+// TestScore: everybody has an instrument, and as many bars as the section.
+func TestScore(t *testing.T) {
+	for i, u := range tunes {
+		for k, s := range u.sections {
+			for _, p := range s.parts {
+				if patches[p.ins] == nil && drums[p.ins] == nil {
+					t.Errorf("song %d: nobody plays the %s", i, p.ins)
+				}
+				if s.bars%len(p.tones) != 0 {
+					t.Errorf("song %d section %d: %s has %d bars of %d", i, k, p.ins, len(p.tones), s.bars)
+				}
+			}
 		}
-		if d := os.Getenv("WAV"); d != "" {
-			writeWav(fmt.Sprintf("%s/%s.wav", d, n), x)
-		}
+	}
+}
+
+// TestBandFollows: parts join at the next bar line, and leave only when it has been calm for a while.
+func TestBandFollows(t *testing.T) {
+	s := newSynth()
+	s.play(songNight)
+	render(s, 1)
+	s.heat(3)
+	if render(s, 1.2); s.band.level != 3 {
+		t.Error("slept through the attack")
+	}
+	s.heat(0)
+	if render(s, 2); s.band.level != 3 {
+		t.Error("gave up at once")
+	}
+	if render(s, 15); s.band.level != 0 {
+		t.Error("never calmed down")
+	}
+}
+
+func BenchmarkBand(b *testing.B) { // a second of the busiest music
+	s := newSynth()
+	s.heat(4)
+	s.play(songNight)
+	for range b.N {
+		render(s, 1)
 	}
 }
 

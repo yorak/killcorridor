@@ -61,10 +61,11 @@ type Player struct {
 	reloadT   int     // ticks of reloading left
 	steady    int     // ticks to ignore the aim stick after that
 	deed      Deed    // what the use button started
-	fill      int     // ticks of filling the pit at fillC
-	fillC     int
-	loadT     int
-	climbT    int // ticks of pushing against a rock
+	dug       Deed    // and what the trigger did
+	digging   bool    // the trigger is down, by day
+	whackT    int     // ticks left of a blow with the shovel by somebody who carries none
+	Snow      bool    // on the shovel
+	climbT    int     // ticks of pushing against a rock
 	atX, atY  float64
 	LiftT     int  // ticks left of showing everybody what was in the present
 	lift      Held // that
@@ -120,6 +121,10 @@ func (w *World) AddPlayer() *Player {
 		w.TreeHP = w.TreeMax
 	}
 	if w.Phase == Day {
+		if w.Stage != StageGifts {
+			w.Stock++
+			w.Sleigh.bays[p.Idx] = 0
+		}
 		w.revive(p)
 		p.HP = 100
 	} else {
@@ -139,9 +144,10 @@ func (w *World) revive(p *Player) {
 	p.HP = int(w.Rules.ReviveHP)
 	p.Heat, p.Overheat = 0, false
 	p.Blood = 0
+	p.Carry, p.CarryN = 0, 0
 	p.Flag = -1
 	p.Burn, p.CarryFuse, p.VX, p.VY, p.stuck, p.pushedBy = 0, 0, 0, 0, 0, -1
-	p.wiggle, p.reloadT, p.fill = 0, 0, 0
+	p.wiggle, p.reloadT = 0, 0
 	w.outfit(p)
 	p.Face, p.DashT, p.HoT, p.WipeT, p.Up, p.Kneel = 0, 0, 0, 0, false, false
 	p.lastCell = -1
@@ -237,18 +243,29 @@ func (p *Player) Target() int {
 }
 
 func (w *World) updatePlayer(p *Player, in Input) {
+	dug := p.digging
+	p.digging = false
+	if !w.Armed() { // the trigger is for the shovel
+		if p.CarryFuse == 0 {
+			p.digging, in.Fire = in.Fire, false
+		}
+		in.Alt, in.Grenade, in.Rage, in.Reload = false, false, false, false
+		if w.Stage != StageGifts { // comparing presents is fine
+			in.Next, in.Next2 = false, false
+		}
+	}
 	was := p.last
 	p.last = in
 	fire, use := in.Fire && !was.Fire, in.Use && !was.Use
 	alt, ready := in.Alt && !was.Alt, in.Ready && !was.Ready
-	gren := in.Grenade && !was.Grenade || alt && (p.Dead || p.Tool() == TBaubles)
+	gren := in.Grenade && !was.Grenade || alt && p.Dead
 	if !in.Fire {
 		p.fireLock = false
 	}
 	if !in.Use {
-		p.useLock, p.fill = false, 0
+		p.useLock = false
 	}
-	for _, t := range []*int{&p.fireCD, &p.actCD, &p.safe, &p.ShotT, &p.HurtT, &p.RageT, &p.stuck, &p.spiked, &p.loadT} {
+	for _, t := range []*int{&p.fireCD, &p.actCD, &p.safe, &p.ShotT, &p.HurtT, &p.RageT, &p.stuck, &p.spiked, &p.whackT} {
 		if *t > 0 {
 			*t--
 		}
@@ -286,7 +303,7 @@ func (w *World) updatePlayer(p *Player, in Input) {
 		from := At(p.X, p.Y)
 		w.slide(p, p.dashX*dashSpeed, 0)
 		w.slide(p, 0, p.dashY*dashSpeed)
-		if p.trench && in.Use && At(p.X, p.Y) != from {
+		if p.trench && p.digging && At(p.X, p.Y) != from {
 			w.trench(p, from)
 		}
 		if p.DashT == 0 {
@@ -297,8 +314,8 @@ func (w *World) updatePlayer(p *Player, in Input) {
 		if p.Kneel {
 			v = 0.5
 		}
-		if p.Carry > 0 {
-			v = 0.9
+		if p.Carry > 0 && !p.HasShovel() {
+			v = 0.95
 		}
 		if p.Burn > 0 {
 			v *= 1.25
@@ -353,11 +370,6 @@ func (w *World) updatePlayer(p *Player, in Input) {
 	}
 	switch w.Pick[c] {
 	case PickBaubles:
-		if p.slot(TBaubles) == nil {
-			if free := &p.Slots[Tools][1-p.Sel[Tools]]; free.K < 0 {
-				*free = loaded(TBaubles)
-			}
-		}
 		p.Grenades = min(9, p.Grenades+2)
 		w.ev(EvPick, p.X, p.Y, p.Idx, 1)
 	case PickCane:
@@ -388,8 +400,14 @@ func (w *World) updatePlayer(p *Player, in Input) {
 	} else if in.Fire && p.Carry == 0 && !p.fireLock && !p.Overheat && p.fireCD == 0 && !w.Dry(p) {
 		w.shoot(p, in.Assist)
 	}
-	if in.Use && !p.useLock && p.actCD == 0 {
-		w.use(p, use)
+	if p.digging && p.actCD == 0 {
+		w.spade(p, !dug)
+	} else if in.Use && !p.useLock && p.actCD == 0 {
+		if use && w.Armed() && p.Carry == 0 && w.Offer(p) == DoNothing { // nothing better to do for it at night
+			w.throw(p)
+		} else {
+			w.use(p, use)
+		}
 	} else if in.Alt && p.Carry == 0 && p.actCD == 0 {
 		w.tool(p, alt)
 	}
@@ -450,7 +468,7 @@ func (w *World) drift(p *Player, dx, dy float64) {
 }
 
 func (w *World) throw(p *Player) {
-	if p.Grenades == 0 || p.slot(TBaubles) == nil {
+	if p.Grenades == 0 {
 		w.ev(EvDeny, p.X, p.Y, p.Idx, 0)
 		return
 	}
@@ -467,7 +485,11 @@ const coverReach = 11
 func (w *World) Clear(p *Player, x, y float64) bool {
 	d := math.Hypot(x-p.X, y-p.Y)
 	for t := 0.0; t < d; t += 2 {
-		k := w.Map[At(p.X+(x-p.X)*t/d, p.Y+(y-p.Y)*t/d)]
+		c := At(p.X+(x-p.X)*t/d, p.Y+(y-p.Y)*t/d)
+		if c == At(x, y) { // it may stand on top of something
+			break
+		}
+		k := w.Map[c]
 		if k >= Solid && !(k == Wood && w.Rules.Punch > 0) && !(p.Up && k < Border) {
 			return false
 		}
@@ -532,7 +554,7 @@ fly:
 	for d := 0.0; d < reach && n < pierce; d++ {
 		x, y = p.X+c*d, p.Y+s*d
 		cell := At(x, y)
-		if t := w.Map[cell]; t >= Solid {
+		if t := w.Map[cell]; t >= Solid && w.Occ[cell] == nil {
 			if p.Up && t < Border { // over everybody's heads
 				continue
 			}
@@ -636,7 +658,9 @@ func (w *World) santaAt(x, y float64, not *Player) *Player {
 func (w *World) Sees(x0, y0, x1, y1 float64) bool {
 	d := math.Hypot(x1-x0, y1-y0)
 	for t := 0.0; t < d; t += 2 {
-		if w.Map[At(x0+(x1-x0)*t/d, y0+(y1-y0)*t/d)] >= Solid {
+		if c := At(x0+(x1-x0)*t/d, y0+(y1-y0)*t/d); c == At(x1, y1) {
+			break
+		} else if w.Map[c] >= Solid {
 			return false
 		}
 	}
@@ -700,7 +724,7 @@ func (w *World) hurtPlayer(p *Player, dmg, by, squad int) {
 	p.VX, p.VY = 0, 0
 	for h := range p.Slots { // someone else may have them
 		for _, it := range p.Slots[h] {
-			if it.K > WPistol && it.K != TShovel && it.K != TBaubles && it.N > 0 {
+			if it.K > WPistol && it.K != TMittens && it.N > 0 {
 				w.addDrop(it, p.X, p.Y)
 			}
 		}
@@ -820,6 +844,9 @@ func (w *World) CanPlace(kind uint8, c int) bool {
 	if w.Occ[c] != nil || w.pbox[c] > 0 || w.Pick[c] != 0 || w.bundleAt(c) != nil {
 		return false
 	}
+	if w.berthed(c) && w.Map[c] < Solid {
+		return false
+	}
 	if kind == KSpike {
 		return w.Map[c] == Pit
 	}
@@ -835,5 +862,5 @@ func (w *World) CanPlace(kind uint8, c int) bool {
 // CanDig tells whether anything can be done to cell c with empty hands.
 func (w *World) CanDig(c int) bool {
 	t := w.Map[c]
-	return w.Phase == Day && t != Border && t != Yule && t != Spawn && t != Water && w.bundleAt(c) == nil
+	return w.Phase == Day && t != Border && t != Yule && t != Rock && t != Spawn && t != Water && w.bundleAt(c) == nil
 }

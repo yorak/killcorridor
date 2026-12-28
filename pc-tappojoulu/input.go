@@ -226,11 +226,56 @@ func (g *game) pollDevices() (joining []*device) {
 	return
 }
 
-func padPause() bool {
+// ps3 numbers the buttons of a pad without a known mapping, as in read.
+var ps3 = map[ebiten.StandardGamepadButton]ebiten.GamepadButton{
+	ebiten.StandardGamepadButtonRightBottom: 0, ebiten.StandardGamepadButtonRightRight: 1, ebiten.StandardGamepadButtonRightTop: 2,
+	ebiten.StandardGamepadButtonRightLeft: 3, ebiten.StandardGamepadButtonCenterLeft: 8, ebiten.StandardGamepadButtonCenterRight: 9,
+	ebiten.StandardGamepadButtonLeftTop: 13, ebiten.StandardGamepadButtonLeftBottom: 14,
+	ebiten.StandardGamepadButtonLeftLeft: 15, ebiten.StandardGamepadButtonLeftRight: 16,
+}
+
+// padHit tells whether b of this pad was pressed just now.
+func padHit(id ebiten.GamepadID, b ebiten.StandardGamepadButton) bool {
+	if ebiten.IsStandardGamepadLayoutAvailable(id) {
+		return inpututil.IsStandardGamepadButtonJustPressed(id, b)
+	}
+	n, ok := ps3[b]
+	return ok && inpututil.IsGamepadButtonJustPressed(id, n)
+}
+
+// padStick is the left stick.
+func padStick(id ebiten.GamepadID) (s [2]float64) {
+	std := ebiten.IsStandardGamepadLayoutAvailable(id)
+	for i, a := range [2]ebiten.StandardGamepadAxis{ebiten.StandardGamepadAxisLeftStickHorizontal, ebiten.StandardGamepadAxisLeftStickVertical} {
+		if std {
+			s[i] = ebiten.StandardGamepadAxisValue(id, a)
+		} else if i < ebiten.GamepadAxisCount(id) {
+			s[i] = ebiten.GamepadAxisValue(id, i)
+		}
+	}
+	return
+}
+
+// anyPad tells whether b was pressed on some pad just now.
+func anyPad(b ebiten.StandardGamepadButton) bool {
 	for _, id := range ebiten.AppendGamepadIDs(nil) {
-		if inpututil.IsStandardGamepadButtonJustPressed(id, ebiten.StandardGamepadButtonCenterLeft) {
+		if padHit(id, b) {
 			return true
 		}
 	}
 	return false
+}
+
+func padPause() bool { return anyPad(ebiten.StandardGamepadButtonCenterLeft) }
+
+// stepOut sends the Santas away whose players press the round button on the title screen.
+func (g *game) stepOut() {
+	for i := len(g.devs) - 1; i >= 0; i-- {
+		if d := g.devs[i]; !d.bot && d.keys < 0 && d.far == 0 && !d.lost && padHit(d.pad, ebiten.StandardGamepadButtonRightRight) {
+			g.devs = append(g.devs[:i:i], g.devs[i+1:]...)
+			if i < len(g.held) {
+				g.held = append(g.held[:i:i], g.held[i+1:]...)
+			}
+		}
+	}
 }

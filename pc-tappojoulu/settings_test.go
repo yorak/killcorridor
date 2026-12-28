@@ -1,8 +1,10 @@
 package main
 
 import (
-	"strings"
+	"slices"
 	"testing"
+
+	"github.com/hajimehoshi/ebiten/v2"
 
 	"tappojoulu/sim"
 )
@@ -31,15 +33,37 @@ func TestTipsAreNotRepeatedForEver(t *testing.T) {
 	var tp tips
 	told := 0
 	for w.Tick = 0; w.Tick < 60*sim.TPS; w.Tick++ {
+		p.Burn = 60
 		was := tp.cur
 		if tp.think(w, p, d); tp.cur != "" && tp.cur != was {
 			told++
-			if !strings.Contains(tp.cur, "SHOVEL") {
-				t.Fatalf("first advice is %q", tp.cur)
-			}
 		}
 	}
-	if told != tipTimes {
+	if told != 1 {
 		t.Fatalf("told %d times", told)
+	}
+}
+
+// Everything the keyboard can do on the title screen and in the pause has a row in the menu, for the pads.
+func TestMenuNeedsNoKeyboard(t *testing.T) {
+	g := &game{lobby: true}
+	for _, want := range []int{rowFull, rowHost, rowJoin, rowQuit} {
+		if !slices.Contains(g.rows(), want) {
+			t.Errorf("title: no row %d", want)
+		}
+	}
+	g.on = &online{}
+	if !slices.Contains(g.rows(), rowLeave) || slices.Contains(g.rows(), rowQuit) {
+		t.Error("no way out of the room")
+	}
+	g.on, g.lobby = nil, false
+	if !slices.Contains(g.rows(), rowTitle) {
+		t.Error("no way out of the game")
+	}
+	for _, b := range []ebiten.StandardGamepadButton{ebiten.StandardGamepadButtonCenterLeft, ebiten.StandardGamepadButtonRightBottom,
+		ebiten.StandardGamepadButtonLeftTop, ebiten.StandardGamepadButtonLeftBottom} {
+		if _, ok := ps3[b]; !ok {
+			t.Errorf("button %d missing on unknown pads", b)
+		}
 	}
 }

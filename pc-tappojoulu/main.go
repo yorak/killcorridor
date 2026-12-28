@@ -59,6 +59,7 @@ type game struct {
 	relays []string
 	entry  *string // the room code being typed
 	notice string  // why the room is closed
+	quit   bool
 }
 
 // shoot draws instead of Draw when development builds film a trailer.
@@ -92,15 +93,30 @@ func (g *game) toLobby() {
 	g.snd.play(songTitle)
 }
 
+// toTitle ends the game, for guests also the visit.
+func (g *game) toTitle() {
+	if g.on != nil {
+		if g.lobby || g.on.host == nil {
+			g.leave("")
+			return
+		}
+		g.on.host.Lobby()
+	}
+	g.toLobby()
+}
+
 func (g *game) startGame() {
 	g.snd.sing(0)
 	g.lobby, g.overT, g.record = false, 0, false
-	g.w = sim.New(g.newSeed())
+	seed := g.newSeed()
+	g.w = sim.New(seed)
 	g.v.reset(g.w)
 	g.bots = nil
+	bot := sim.Veteran
+	bot.Style = sim.Style(seed % uint64(sim.NStyles))
 	for range g.devs {
 		g.w.AddPlayer()
-		g.bots = append(g.bots, sim.NewBot(sim.Veteran, uint64(len(g.bots))))
+		g.bots = append(g.bots, sim.NewBot(bot, uint64(len(g.bots))))
 	}
 	g.snd.play(songDay)
 }
@@ -132,16 +148,10 @@ func (g *game) Update() error {
 		ebiten.SetFullscreen(!ebiten.IsFullscreen())
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyF10) {
-		if g.on != nil {
-			if g.lobby || g.on.host == nil {
-				g.leave("")
-				return nil
-			}
-			g.on.host.Lobby()
-		} else if g.lobby {
+		if g.on == nil && g.lobby {
 			return ebiten.Termination
 		}
-		g.toLobby()
+		g.toTitle()
 		return nil
 	}
 	joining := g.pollDevices()
@@ -155,7 +165,9 @@ func (g *game) Update() error {
 		return nil
 	}
 	if g.setup {
-		g.setup = g.updateMenu()
+		if g.setup = g.updateMenu(); g.quit {
+			return ebiten.Termination
+		}
 		g.v.step(g.w)
 		return nil
 	}
@@ -163,11 +175,11 @@ func (g *game) Update() error {
 		g.setup, g.menu.row = true, 0
 		return nil
 	}
-	if g.lobby && inpututil.IsKeyJustPressed(ebiten.KeyF2) {
+	if g.lobby && (inpututil.IsKeyJustPressed(ebiten.KeyF2) || anyPad(ebiten.StandardGamepadButtonRightLeft)) {
 		g.openRoom()
 		return nil
 	}
-	if g.lobby && inpututil.IsKeyJustPressed(ebiten.KeyF3) {
+	if g.lobby && (inpututil.IsKeyJustPressed(ebiten.KeyF3) || anyPad(ebiten.StandardGamepadButtonRightTop)) {
 		g.askCode()
 		return nil
 	}
@@ -214,7 +226,7 @@ func (g *game) Update() error {
 	for i, d := range g.devs {
 		p, t := g.w.Players[i], &g.tips[i]
 		t.think(g.w, p, d)
-		if do := g.w.Offer(p); do != sim.DoNothing && in[i].Use {
+		if s, _ := prompt(g.w, p, d); s != "" && (in[i].Use || in[i].Fire) {
 			t.busy++
 		}
 	}
@@ -266,6 +278,7 @@ func (g *game) updateLobby(joining []*device) error {
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		return ebiten.Termination
 	}
+	g.stepOut()
 	for _, d := range joining {
 		g.notice = ""
 		g.join(d)

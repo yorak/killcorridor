@@ -41,6 +41,7 @@ type Rules struct {
 	CrateTough float64 // crates take this many times the C64 beating
 	CrateBlast float64 // what an explosion does to a crate of 60, before CrateTough
 	Director   float64 // how strongly the next wave answers to how last night went, 0..1
+	Thorns     float64 // what a Santa suffers on spikes, before Mishap
 	Mishap     float64 // factor on what Santas suffer from each other, fire and spikes
 	MineReach  float64 // blast radius of a parcel that was put in place, in cells; a loose one has 2
 	CrateCost  float64 // how far monsters go round a crate rather than chew through it, in cells
@@ -50,7 +51,9 @@ type Rules struct {
 	Splinter   float64 // everything hurts a monster this much more while it is busy with a crate
 	Spruces    float64 // 1: explosives are strings of lights, and only go on a spruce; 0: parcels to put anywhere
 	Glow       float64 // from how far a lit spruce draws monsters, in cells
-	Heap       float64 // this many monsters jammed at a rock climb over it on each other's backs; 0: never
+	Heap       float64 // this many monsters jammed at a rock or a palisade trample some of their own and climb over; 0: never
+	Climb      float64 // seconds it takes to get up on a rock; a third of that over trampled bodies; 0: they cannot
+	RockCost   float64 // how far they go round a rock rather than climb it, in cells
 	Reload     float64 // 1: guns have magazines, to be reloaded by hand; 0: they overheat
 	Stray      float64 // how far apart those ways are
 	Stakes     float64 // how many monsters a set of spikes takes; 0: 10
@@ -67,16 +70,16 @@ var Baseline = Rules{
 	Crates: 3, Spikes: 1, Parcels: 3, SpikeBite: 4, BossHealth: 1,
 	PitCost: 3, PitHold: 2, PitWound: 1,
 	Pace: 1, Bite: 1, GunHeat: 13, BurnHurt: 2,
-	GiftCost: 7, CrateTough: 1, CrateCost: 14, MineReach: 2, Mishap: 1, CrateBlast: 70, Blast: 10,
+	GiftCost: 7, CrateTough: 1, CrateCost: 14, MineReach: 2, Mishap: 1, Thorns: 34, CrateBlast: 70, Blast: 10,
 	TreeMend: 0.25, TreeCrate: 40, MineBite: 1, Splinter: 1,
 }
 
 // Default is what New plays by; README.md tells how it was arrived at.
 var Default = Rules{
-	WaveBase: 22, WaveGrow: 6.5, Crowd: 0.7, SpawnGap: 0.8, DawnHeal: 40, ReviveHP: 60, DigT: 30, SpikeT: 30, WallT: 45, LightT: 25, GiftT: 25, Day1: 1.6, Day2: 1.3, Night1: 0.25, Night2: 0.4,
-	Crates: 3, Spikes: 3, Parcels: 4, SpikeBite: 8, BossHealth: 1, Punch: 1, PitCost: 4,
-	PitHold: 8, PitWound: 1, Pace: 1.4, Bite: 3, Tough: 0.08, GunHeat: 24, BurnHurt: 1, TreeHP: 900,
+	WaveBase: 20, WaveGrow: 2.2, Crowd: 1.9, SpawnGap: 0.8, DawnHeal: 40, ReviveHP: 60, DigT: 25, SpikeT: 20, WallT: 45, LightT: 20, GiftT: 22, Day1: 1.6, Day2: 1.3, Night1: 0.25, Night2: 0.5,
+	Crates: 3, Spikes: 3, Parcels: 4, SpikeBite: 24, BossHealth: 1, Punch: 1, PitCost: 4,
+	PitHold: 8, PitWound: 1, Pace: 1.4, Bite: 4, Tough: 0.08, GunHeat: 24, BurnHurt: 0.6, TreeHP: 700,
 	TreeMend: 0.1, TreeCrate: 50, GiftCost: 1, Blast: 10, Herd: 0.9, CrateTough: 80,
-	CrateBlast: 1200, Director: 0.3, Mishap: 0.4, MineReach: 4, CrateCost: 80, LastStand: 6,
-	MineBite: 4, Splinter: 1, Lure: 12, Unwrap: 4, Fan: 5, Stray: 2.5, Stakes: 25, Damp: 5, Heap: 5, Reload: 1, Presents: 1, Spruces: 1, Glow: 7,
+	CrateBlast: 1200, Director: 0.3, Mishap: 0.25, Thorns: 25, MineReach: 4, CrateCost: 80, LastStand: 6,
+	MineBite: 4, Splinter: 1, Lure: 12, Unwrap: 4, Fan: 5, Stray: 2.5, Stakes: 20, Damp: 5, Heap: 5, Climb: 4, RockCost: 60, Reload: 1, Presents: 1, Spruces: 1, Glow: 7,
 }

@@ -110,6 +110,7 @@ func play(r sim.Rules, gr group, seed uint64) *session {
 	for i := range bots {
 		w.AddPlayer()
 		k := gr.skill
+		k.Style = sim.Style(seed) % sim.NStyles // a team plays one style, the worlds share them out
 		switch gr.team {
 		case roles:
 			k.Plan = 1 << (i % 3)

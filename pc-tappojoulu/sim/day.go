@@ -2,8 +2,9 @@ package sim
 
 import "math"
 
-// The day. Santa parks the sleigh by the Christmas tree and hands out one thing at a time: shovels, then
-// spikes, palisades and lights, and before leaving the presents. Everybody fetches with their own hands.
+// The day. Santa parks the sleigh by the Christmas tree. In it stands a row of the thing of the moment, as
+// many as there are Santas: shovels, then spikes, palisades and lights, and before leaving the presents.
+// Everybody carries one thing at a time, and nobody a weapon.
 
 // Stage is what the day is about right now.
 type Stage int
@@ -17,9 +18,11 @@ const (
 	NStages
 )
 
-// Goods is the bundle kind of each stage that has one, else -1.
+// Goods is the kind of thing the sleigh has for each stage, -1 if it is nothing to carry.
 func (s Stage) Goods() int {
 	switch s {
+	case StageDig:
+		return int(KShovel)
 	case StageSpikes:
 		return int(KSpike)
 	case StageWalls:
@@ -32,26 +35,95 @@ func (s Stage) Goods() int {
 
 const (
 	SleighX = W * Cell / 2 // where it parks
-	SleighY = H*Cell/2 + 27
+	SleighY = H*Cell/2 + 58
+	reach   = 28.0 // into the sleigh, also over a wall in between
 
-	flight    = 100 // ticks the sleigh needs to come down
-	lastCall  = 5 * TPS
-	loadTicks = 9 // for one more piece while the button is down
-	fillTicks = 30
+	flight   = 100 // ticks the sleigh needs to come down
+	lastCall = 5 * TPS
+	restock  = 50 // until the next one stands where one was taken
+
+	bayGap    = 11.0 // between two things in the row
 	fadeTicks = 80
 )
 
-// Armful is how many pieces of a kind one can carry.
-var Armful = [3]int{KWood: 4, KSpike: 3, KParcel: 1}
+// Bays is how many things stand in a row in the sleigh.
+func (w *World) Bays() int { return max(1, len(w.Players)) }
+
+// Bay is where the i-th of them stands, and what it is: -1 for nothing at the moment.
+func (w *World) Bay(i int) (x, y float64, kind int) {
+	s := &w.Sleigh
+	x, y, kind = s.X+(float64(i)-float64(w.Bays()-1)/2)*bayGap*s.Dir, s.Y, -1
+	switch {
+	case s.Evil || s.gone:
+	case w.Stage == StageGifts:
+		if i < w.Stock {
+			kind = int(KPresent)
+		}
+	case s.bays[i] == 0:
+		kind = w.Stage.Goods()
+	}
+	return
+}
+
+// BayNear is the closest full bay in p's reach, or -1.
+func (w *World) BayNear(p *Player) int {
+	best, bd := -1, reach
+	for i := range w.Bays() {
+		x, y, kind := w.Bay(i)
+		if d := math.Hypot((x-p.X)*1.4, y+5-p.Y); kind >= 0 && d < bd {
+			best, bd = i, d
+		}
+	}
+	return best
+}
 
 // AtSleigh tells whether p can reach into the sleigh.
 func (w *World) AtSleigh(p *Player) bool {
-	dx, dy := (p.X-SleighX)/28, (p.Y-SleighY)/15
-	return w.Sleigh.Parked && dx*dx+dy*dy < 1
+	return w.Sleigh.Parked && math.Abs(p.X-SleighX) < float64(w.Bays())*bayGap/2+8 && math.Abs(p.Y-SleighY-5) < reach
 }
 
+// fillBays puts out the first row of what the stage has.
+func (w *World) fillBays() {
+	for i := range w.Sleigh.bays {
+		w.Sleigh.bays[i] = 0
+		if i >= w.Stock {
+			w.Sleigh.bays[i] = -1
+		}
+	}
+}
+
+// takeFrom empties bay i. Another one takes its place, as long as there are any.
+func (w *World) takeFrom(i int) {
+	b := &w.Sleigh.bays
+	w.Stock--
+	left := w.Stock
+	for k, t := range b[:w.Bays()] {
+		if k != i && t >= 0 {
+			left--
+		}
+	}
+	b[i] = -1
+	if left > 0 {
+		b[i] = restock
+	}
+}
+
+// putBack fills an empty bay, or adds to the pile under the seat.
+func (w *World) putBack() {
+	w.Stock++
+	for i, t := range w.Sleigh.bays[:w.Bays()] {
+		if t < 0 {
+			w.Sleigh.bays[i] = 0
+			return
+		}
+	}
+}
+
+// Armed tells whether the weapons are out: at night, and by day only if there is something to shoot.
+func (w *World) Armed() bool { return w.Phase != Day || len(w.Zombies) > 0 }
+
 // HasShovel tells whether p can dig.
-func (p *Player) HasShovel() bool { return p.slot(TShovel) != nil }
+func (p *Player) HasShovel() bool { return p.Carry == int(KShovel)+1 }
 
 func (w *World) stageTime(s Stage) int {
 	r := &w.Rules
@@ -78,8 +150,10 @@ func (w *World) DayLeft() int {
 func (w *World) stock(s Stage) int {
 	n := len(w.Players)
 	switch s {
+	case StageDig:
+		return n
 	case StageSpikes:
-		return 3 * (int(w.Rules.Spikes) + (n+1)/2)
+		return 2 * (int(w.Rules.Spikes) + (n+1)/2)
 	case StageWalls:
 		return 4 * (int(w.Rules.Crates) + n)
 	case StageLights:
@@ -92,24 +166,42 @@ func (w *World) stock(s Stage) int {
 
 func (w *World) beginDay() {
 	w.Phase = Day
-	w.Stage, w.Stock = StageDig, 0
+	w.Stage = StageDig
+	w.Stock = w.stock(StageDig)
 	w.T = flight + w.stageTime(StageDig)
 	w.Sleigh = Sleigh{On: true, Dir: 1, X: -110, Y: SleighY}
 	if w.rng.IntN(2) == 0 {
 		w.Sleigh.Dir, w.Sleigh.X = -1, W*Cell+110
 	}
+	w.fillBays()
+	for _, p := range w.Players {
+		w.stow(p)
+	}
 	w.ev(EvSleigh, w.Sleigh.X, w.Sleigh.Y, 0, 0)
+}
+
+// stow makes what p carries vanish, unless it is about to blow up.
+func (w *World) stow(p *Player) {
+	if p.Carry > 0 && p.CarryFuse == 0 {
+		p.Carry, p.CarryN, p.Snow = 0, 0, false
+		w.ev(EvFade, p.X, p.Y-8, 0, 0)
+	}
 }
 
 func (w *World) updateDay() {
 	w.T--
+	for i, t := range w.Sleigh.bays {
+		if t > 0 {
+			w.Sleigh.bays[i]--
+		}
+	}
 	if w.allReady() && (w.Stage < StageGifts || w.Stock == 0) { // the presents have to come out first
 		for _, p := range w.Players {
 			p.Ready = false
 		}
 		w.T = 0
 	}
-	if k := w.Stage.Goods(); k >= 0 && w.T > lastCall && w.Stock == 0 && !w.around(uint8(k)) {
+	if k := w.Stage.Goods(); w.Stage != StageDig && k >= 0 && w.T > lastCall && w.Stock == 0 && !w.around(uint8(k)) {
 		w.T = lastCall
 	}
 	if w.Stage == StageGifts && w.Sleigh.Parked && w.Tick%22 == 0 {
@@ -130,13 +222,24 @@ func (w *World) updateDay() {
 	}
 	w.Stage++
 	w.Stock, w.T = w.stock(w.Stage), w.stageTime(w.Stage)
+	w.fillBays()
 	w.Sleigh.Parked, w.Sleigh.X, w.Sleigh.Y = true, SleighX, SleighY
 	for _, p := range w.Players {
 		p.Ready = false
+		w.stow(p)
 	}
-	w.say([NStages]string{StageSpikes: "SPIKES! PUT THEM INTO THE PITS", StageWalls: "PALISADES! LEAVE THE HORDE ONE WAY IN: OVER THE SPIKES",
-		StageLights: "EXPLOSIVE LIGHTS! HANG THEM ON SPRUCES AND WALLS THE HORDE WILL PASS",
-		StageGifts:  "PRESENTS! OPEN THEM BEFORE NIGHT FALLS"}[w.Stage], 4*TPS)
+	keep := w.Bundles[:0]
+	for _, b := range w.Bundles { // one thing at a time
+		if b.Fuse > 0 || b.Z > 0 {
+			keep = append(keep, b)
+		} else {
+			w.ev(EvFade, b.X, b.Y, 0, 0)
+		}
+	}
+	w.Bundles = keep
+	w.say([NStages]string{StageSpikes: "SPIKES GO INTO THE PITS", StageWalls: "WALLS: LEAVE ONE WAY IN, OVER THE SPIKES",
+		StageLights: "EXPLOSIVE LIGHTS: ON SPRUCES AND WALLS",
+		StageGifts:  "OPEN THE PRESENTS"}[w.Stage], 4*TPS)
 	w.ev(EvStage, SleighX, SleighY, 0, int(w.Stage))
 }
 
@@ -159,9 +262,56 @@ func (w *World) around(k uint8) bool {
 func (w *World) hand() {
 	a := w.rng.Float64() * 2 * math.Pi
 	d := 34 + w.rng.Float64()*46
-	w.Bundles = append(w.Bundles, &Bundle{Kind: KPresent, N: 1, X: SleighX, Y: SleighY - 6, Z: 1,
+	x := SleighX + (float64(min(w.Stock, w.Bays()-1))-float64(w.Bays()-1)/2)*bayGap*w.Sleigh.Dir
+	w.Bundles = append(w.Bundles, &Bundle{Kind: KPresent, N: 1, X: x, Y: SleighY - 6, Z: 1,
 		vx: math.Cos(a) * d * 1.3 / tossTicks, vy: math.Sin(a) * d / tossTicks, fly: tossTicks, by: -1})
-	w.ev(EvThrow, SleighX, SleighY, 0, 1)
+	w.ev(EvThrow, x, SleighY, 0, 1)
+}
+
+// Pairs is how many pairs of reindeer pull the sleigh.
+func (w *World) Pairs() int {
+	switch {
+	case w.Sleigh.Evil:
+		return 4
+	case w.Bays() > 3:
+		return 3
+	}
+	return 2
+}
+
+// under tells whether c is where the sleigh, its team, or those who are fetching something would stand if the
+// middle of the row were at x0.
+func (w *World) under(c int, x0 float64) bool {
+	x, y := XY(c)
+	dx, half := (x-x0)*w.Sleigh.Dir, float64(w.Bays())*bayGap/2
+	return y > SleighY-9 && y < SleighY+29 && dx > -half-21 && dx < half+27+21*float64(w.Pairs())
+}
+
+// berthed tells whether c has to stay clear for the sleigh for now.
+func (w *World) berthed(c int) bool {
+	s := &w.Sleigh
+	return w.Phase == Day && s.On && !s.Evil && !s.gone && w.under(c, SleighX)
+}
+
+// plough smashes whatever is in the way of the landing sleigh, and fills the holes with it.
+func (w *World) plough() {
+	for c, t := range w.Map {
+		if t == Snow || t == Rubble || t == Border || t == Yule || t == Rock || t == Spawn || !w.under(c, w.Sleigh.X) {
+			continue
+		}
+		x, y := XY(c)
+		switch t {
+		case Tree, Wood:
+			w.ev(EvBreak, x, y, -1, int(t))
+		case Parcel:
+			w.ev(EvBreak, x, y, -1, int(w.Under(c)))
+		case Spike:
+			w.ev(EvBreak, x, y, -1, int(Wood))
+		default:
+			w.ev(EvDig, x, y, -1, int(Snow))
+		}
+		w.Map[c], w.HP[c], w.Fire[c], w.dirty = Snow, 0, 0, true
+	}
 }
 
 // updateSleigh flies the good one in and out, and the dark one over.
@@ -182,6 +332,9 @@ func (w *World) updateSleigh() {
 			s.X += min(left, max(0.8, left/22)) * s.Dir
 		}
 		s.Y = SleighY - math.Min(110, pow(math.Abs(s.X-SleighX), 1.4)/22)
+		if s.On && !s.gone && s.Y > SleighY-16 {
+			w.plough()
+		}
 	} else if s.On {
 		s.X += 2.2 * s.Dir
 		keep := s.drops[:0]
@@ -227,10 +380,7 @@ func (w *World) tidy() {
 	}
 	w.Bundles = keep
 	for _, p := range w.Players {
-		if p.Carry > 0 && p.CarryFuse == 0 {
-			p.Carry, p.CarryN = 0, 0
-			gone(p.X, p.Y-8)
-		}
+		w.stow(p)
 	}
 }
 
@@ -242,16 +392,55 @@ type Deed int
 const (
 	DoNothing Deed = iota
 	DoShovel       // take one from the sleigh
-	DoLoad         // take goods from the sleigh
+	DoLoad         // take a piece of the goods from the sleigh
 	DoReturn       // put goods back
 	DoPlace
-	DoTake   // a bundle from the ground, or something placed
-	DoWeapon // swap with the one on the ground
+	DoTake // a bundle from the ground, or something placed
 	DoDig
-	DoBreak // a rock or a tree
-	DoFill  // hold on
+	DoBreak // a wall or a tree
+	DoScoop // snow onto the shovel
+	DoDump
+	DoFill // a pit with it
 	DoMend
 )
+
+// Digs tells what the trigger would do for p by day. Knocking things down needs no shovel from the sleigh, or
+// there might be no way to it.
+func (w *World) Digs(p *Player) Deed {
+	c := p.Target()
+	if p.Dead || p.LiftT > 0 || w.Armed() || p.Carry > 0 && !p.HasShovel() || !w.CanDig(c) {
+		return DoNothing
+	}
+	switch w.Map[c] {
+	case Tree, Wood:
+		return DoBreak
+	case Pit, Parcel, Spike:
+		return DoNothing
+	}
+	if !p.HasShovel() || w.berthed(c) {
+		return DoNothing
+	}
+	return DoDig
+}
+
+// spade is called on every tick the trigger is down by day.
+func (w *World) spade(p *Player, pressed bool) {
+	do := w.Digs(p)
+	if pressed {
+		p.dug = do
+	} else if do != p.dug && !(p.dug == DoBreak && do == DoDig && p.HasShovel()) { // new work, new press
+		return
+	}
+	switch {
+	case do != DoNothing:
+		if !p.HasShovel() {
+			p.whackT = 14
+		}
+		w.dig(p, p.Target())
+	case pressed:
+		w.refuse(p)
+	}
+}
 
 // Offer tells what the use button would do for p; the front end shows it.
 func (w *World) Offer(p *Player) Deed {
@@ -259,55 +448,46 @@ func (w *World) Offer(p *Player) Deed {
 		return DoNothing
 	}
 	c := p.Target()
-	at := w.AtSleigh(p)
-	g := w.Stage.Goods()
-	if p.Carry > 0 {
-		k := uint8(p.Carry - 1)
-		if at && int(k) == g && p.CarryN < Armful[k] && w.Stock > 0 && p.CarryFuse == 0 {
-			return DoLoad
+	if p.HasShovel() {
+		switch t := w.Map[c]; {
+		case !w.CanDig(c) || w.Occ[c] != nil:
+		case t == Pit && p.Snow:
+			return DoFill
+		case t < Solid && t != Pit && t != Spike && p.Snow:
+			return DoDump
+		case t == Snow || t == Rubble:
+			return DoScoop
 		}
-		if w.CanPlace(k, c) {
+		return DoNothing
+	}
+	if p.Carry > 0 {
+		if w.CanPlace(uint8(p.Carry-1), c) {
 			if w.Map[c] == Yule {
 				return DoMend
 			}
 			return DoPlace
 		}
-		if at && p.CarryFuse == 0 {
+		if w.Phase == Day && w.AtSleigh(p) && p.CarryFuse == 0 {
 			return DoReturn
 		}
 		return DoNothing
 	}
-	if at {
-		if !p.HasShovel() {
+	if w.Phase == Day && w.Sleigh.Parked && w.Stage.Goods() >= 0 && w.BayNear(p) >= 0 {
+		if w.Stage == StageDig {
 			return DoShovel
 		}
-		if g >= 0 && w.Stock > 0 {
-			return DoLoad
-		}
+		return DoLoad
 	}
 	if w.looseNear(p) != nil {
 		return DoTake
 	}
-	if w.DropNear(p) != nil {
-		return DoWeapon
+	if w.CanDig(c) {
+		switch w.Map[c] {
+		case Wood, Parcel, Spike:
+			return DoTake
+		}
 	}
-	if !w.CanDig(c) {
-		return DoNothing
-	}
-	switch w.Map[c] {
-	case Wood, Parcel, Spike:
-		return DoTake
-	}
-	if !p.HasShovel() {
-		return DoNothing
-	}
-	switch w.Map[c] {
-	case Rock, Tree:
-		return DoBreak
-	case Pit:
-		return DoFill
-	}
-	return DoDig
+	return DoNothing
 }
 
 func (w *World) looseNear(p *Player) (best *Bundle) {
@@ -320,26 +500,17 @@ func (w *World) looseNear(p *Player) (best *Bundle) {
 	return
 }
 
-// DropNear is the closest weapon in reach.
-func (w *World) DropNear(p *Player) *Drop {
-	a, b := w.Reachable(p, Guns), w.Reachable(p, Tools)
-	if a == nil || b != nil && math.Hypot(b.X-p.X, b.Y-p.Y) < math.Hypot(a.X-p.X, a.Y-p.Y) {
-		return b
-	}
-	return a
-}
-
 // use is called on every tick the button is down.
 func (w *World) use(p *Player, pressed bool) {
 	c := p.Target()
 	x, y := XY(c)
-	if p.Carry > 0 && !w.AtSleigh(p) {
+	if p.Carry > 0 && !p.HasShovel() {
 		w.stepBack(p, c)
 	}
 	do := w.Offer(p)
 	if pressed {
-		p.deed, p.fill = do, 0
-	} else if do != p.deed && !(p.deed == DoBreak && do == DoDig) { // every kind of work starts with a new press
+		p.deed = do
+	} else if do != p.deed { // every kind of work starts with a new press
 		return
 	}
 	switch do {
@@ -347,21 +518,14 @@ func (w *World) use(p *Player, pressed bool) {
 		if pressed {
 			w.refuse(p)
 		}
-	case DoShovel:
-		if pressed {
-			w.giveShovel(p)
-		}
-	case DoLoad:
-		if p.loadT > 0 && !pressed {
+	case DoShovel, DoLoad:
+		if !pressed {
 			return
 		}
-		k := uint8(w.Stage.Goods())
-		w.Stock--
-		p.Carry = int(k) + 1
-		p.CarryN++
-		p.loadT = loadTicks
+		w.takeFrom(w.BayNear(p))
+		p.Carry, p.CarryN = w.Stage.Goods()+1, 1
 		w.ev(EvPick, p.X, p.Y, p.Idx, 0)
-		if k == KParcel && w.NightNo >= 3 && w.rng.IntN(9) == 0 { // the elves are getting careless
+		if w.Stage == StageLights && w.NightNo >= 3 && w.rng.IntN(9) == 0 { // the elves are getting careless
 			w.lightCarried(p)
 		}
 	case DoReturn:
@@ -369,12 +533,17 @@ func (w *World) use(p *Player, pressed bool) {
 			return
 		}
 		if p.Carry-1 == w.Stage.Goods() {
-			w.Stock += p.CarryN
+			w.putBack()
 		}
 		p.Carry, p.CarryN = 0, 0
 		w.ev(EvPlace, p.X, p.Y, p.Idx, 0)
 	case DoPlace, DoMend:
 		w.place(p, c)
+	case DoScoop, DoDump:
+		if pressed {
+			p.Snow, p.actCD = do == DoScoop, 10
+			w.ev(EvDig, x, y, p.Idx, int(Snow))
+		}
 	case DoTake:
 		if !pressed {
 			return
@@ -386,53 +555,29 @@ func (w *World) use(p *Player, pressed bool) {
 			w.takeBack(p, c)
 		}
 		w.ev(EvPick, p.X, p.Y, p.Idx, 0)
-	case DoWeapon:
-		if pressed {
-			w.trade(p, hand(w.DropNear(p).K))
-		}
 	case DoFill:
-		if p.fillC != c {
-			p.fillC, p.fill = c, 0
-		}
-		if p.fill++; p.fill < fillTicks {
-			return
-		}
-		p.fill = 0
-		w.Map[c] = Snow
-		w.dirty = true
+		p.Snow, w.Map[c], w.dirty, p.actCD = false, Snow, true, 10
 		w.ev(EvDig, x, y, p.Idx, int(Pit))
-	default:
-		w.dig(p, c)
 	}
 }
 
-// Filling is how far p is with shovelling a pit full, 0..1.
-func (p *Player) Filling() float64 { return float64(p.fill) / fillTicks }
+// Heaving tells whether p holds up a shovel full of snow.
+func (p *Player) Heaving() bool { return p.Snow && p.actCD < 7 }
+
+// Shovelling tells whether p has a shovel in hand, if only for a blow at a wall.
+func (p *Player) Shovelling() bool { return p.HasShovel() || p.whackT > 0 }
 
 // refuse explains why nothing happens.
 func (w *World) refuse(p *Player) {
 	w.ev(EvDeny, p.X, p.Y, p.Idx, 0)
 	switch {
-	case w.Phase == Night:
-		w.say("NO DIGGING AT NIGHT", TPS)
 	case p.Carry == int(KSpike)+1:
 		w.say("SPIKES GO INTO A PIT", TPS)
 	case p.Carry == int(KParcel)+1:
 		w.say("HANG THE LIGHTS ON A SPRUCE, A ROCK OR A PALISADE", TPS)
-	case p.Carry == 0 && !p.HasShovel():
-		w.say("FETCH A SHOVEL FROM THE SLEIGH", TPS)
+	case p.Carry == 0 && w.Stage == StageDig:
+		w.say("THE SHOVELS ARE IN THE SLEIGH", TPS)
 	}
-}
-
-func (w *World) giveShovel(p *Player) {
-	h := 1 - p.Sel[Tools]
-	if p.Slots[Tools][h].K >= 0 {
-		h = p.Sel[Tools]
-		w.lay(p, Tools)
-	}
-	p.Slots[Tools][h] = loaded(TShovel)
-	p.Sel[Tools] = h
-	w.ev(EvWeapon, p.X, p.Y, p.Idx, TShovel)
 }
 
 func (w *World) place(p *Player, c int) {
@@ -483,20 +628,20 @@ func (w *World) takeBack(p *Player, c int) {
 	w.dirty = true
 }
 
-// dig opens a pit or breaks a rock or a tree.
+// dig opens a pit or breaks a wall or a tree.
 func (w *World) dig(p *Player, c int) {
 	x, y := XY(c)
 	p.actCD = 12
 	t := w.Map[c]
 	switch t {
-	case Rock, Tree:
+	case Tree, Wood:
 		if w.HP[c] -= 30; w.HP[c] <= 0 {
 			w.Map[c], w.HP[c] = Snow, 0
 		}
 	case Ice: // nothing under it but water
 		w.Map[c] = Water
 	default:
-		w.Map[c], w.Pick[c] = Pit, PickNone
+		w.Map[c], w.Pick[c], p.Snow = Pit, PickNone, true
 	}
 	w.dirty = true
 	w.ev(EvDig, x, y, p.Idx, int(t))
@@ -504,7 +649,7 @@ func (w *World) dig(p *Player, c int) {
 
 // trench digs the cells a dashing Santa with the shovel down leaves behind.
 func (w *World) trench(p *Player, from int) {
-	if t := w.Map[from]; w.Phase == Day && (t == Snow || t == Rubble) && w.bundleAt(from) == nil {
+	if t := w.Map[from]; w.Phase == Day && !w.berthed(from) && (t == Snow || t == Rubble) && w.bundleAt(from) == nil {
 		w.dig(p, from)
 	}
 }

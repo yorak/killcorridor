@@ -66,9 +66,11 @@ const (
 	rowJoin
 	rowLeave
 	rowDone
+	rowTitle
+	rowQuit
 )
 
-// rows of the menu: rooms are opened and left on the title screen only.
+// rows of the menu: rooms are opened and left on the title screen only. Everything can be done with a pad.
 func (g *game) rows() []int {
 	r := []int{rowHints, rowMusic, rowEffect, rowFull}
 	if g.lobby && g.on == nil {
@@ -76,7 +78,13 @@ func (g *game) rows() []int {
 	} else if g.lobby {
 		r = append(r, rowLeave)
 	}
-	return append(r, rowDone)
+	r = append(r, rowDone)
+	if !g.lobby {
+		r = append(r, rowTitle)
+	} else if g.on == nil {
+		r = append(r, rowQuit)
+	}
+	return r
 }
 
 // nav reads every pad there is, and the keyboards if keys is set.
@@ -96,7 +104,7 @@ func (m *menu) nav(keys bool) (dx, dy int, ok, back bool) {
 	back = key(ebiten.KeyEscape) || key(ebiten.KeyF1)
 	tilt := [2]float64{}
 	for _, id := range ebiten.AppendGamepadIDs(nil) {
-		bt := func(b ebiten.StandardGamepadButton) bool { return inpututil.IsStandardGamepadButtonJustPressed(id, b) }
+		bt := func(b ebiten.StandardGamepadButton) bool { return padHit(id, b) }
 		if bt(ebiten.StandardGamepadButtonLeftLeft) {
 			dx--
 		}
@@ -111,8 +119,8 @@ func (m *menu) nav(keys bool) (dx, dy int, ok, back bool) {
 		}
 		ok = ok || bt(ebiten.StandardGamepadButtonRightBottom)
 		back = back || bt(ebiten.StandardGamepadButtonRightRight) || bt(ebiten.StandardGamepadButtonCenterLeft)
-		for i, a := range [2]ebiten.StandardGamepadAxis{ebiten.StandardGamepadAxisLeftStickHorizontal, ebiten.StandardGamepadAxisLeftStickVertical} {
-			if v := ebiten.StandardGamepadAxisValue(id, a); math.Abs(v) > math.Abs(tilt[i]) {
+		for i, v := range padStick(id) {
+			if math.Abs(v) > math.Abs(tilt[i]) {
 				tilt[i] = v
 			}
 		}
@@ -172,6 +180,13 @@ func (g *game) updateMenu() bool {
 		}
 	case rowDone:
 		back = back || ok
+	case rowTitle:
+		if ok {
+			g.toTitle()
+			return false
+		}
+	case rowQuit:
+		g.quit = g.quit || ok
 	}
 	if g.set != was {
 		g.snd.volumes(g.set)
@@ -196,7 +211,7 @@ func (g *game) drawMenu(dst *ebiten.Image, y float64) {
 	gx.write(dst, "SETTINGS", screenW/2, y+16, 54, center, cGold, 1)
 	for i, row := range rows {
 		r := [...][2]string{{"HINTS", onOff[g.set.Hints]}, {"MUSIC", bar(g.set.Music)}, {"SOUND EFFECTS", bar(g.set.Effect)},
-			{"FULL SCREEN", onOff[ebiten.IsFullscreen()]}, {"OPEN A ROOM FOR ANOTHER COUCH", ""}, {"JOIN ANOTHER COUCH", ""}, {"LEAVE THE ROOM", ""}, {"DONE", ""}}[row]
+			{"FULL SCREEN", onOff[ebiten.IsFullscreen()]}, {"OPEN A ROOM FOR ANOTHER COUCH", ""}, {"JOIN ANOTHER COUCH", ""}, {"LEAVE THE ROOM", ""}, {"DONE", ""}, {"GIVE UP, BACK TO THE TITLE", ""}, {"QUIT THE GAME", ""}}[row]
 		c, v := cWhite, r[1]
 		ry := y + 88 + float64(i)*56
 		if i == g.menu.row {

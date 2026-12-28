@@ -247,7 +247,7 @@ func (w *World) hazards(p *Player, c, was int) {
 		p.stuck = 28
 		p.stain(0.4)
 		w.killMsg = "" + Names[p.Idx] + " FELL ON THE SPIKES!"
-		w.hurtPlayer(p, 34, p.pushedBy, -1)
+		w.hurtPlayer(p, int(w.Rules.Thorns), p.pushedBy, -1)
 		w.killMsg = ""
 		if p.Dead {
 			return
@@ -287,7 +287,7 @@ func (w *World) flame(p *Player) {
 	for d := 4.0; d < reach; d += 3 {
 		x, y = p.X+c*d, p.Y+s*d
 		cell := At(x, y)
-		if w.Map[cell] >= Solid {
+		if w.Map[cell] >= Solid && w.Occ[cell] == nil {
 			if w.rng.IntN(5) == 0 {
 				w.ignite(cell, p.Idx)
 			}

@@ -23,6 +23,7 @@ const (
 	aHo
 	aWipe
 	aSwap
+	aSwap2
 	aReady
 	aReload
 )
@@ -30,18 +31,18 @@ const (
 // button is what the thing to press for a is called on this device.
 func (d *device) button(a action) string {
 	if d.keys >= 0 {
-		return [3][11]string{
-			{"SPACE", "X", "E", "SHIFT", "F", "C", "Z", "V", "1", "TAB", "R"},
-			{"R.CTRL", "HOME", "R.SHIFT", "END", "PGDN", "PGUP", "BACKSPACE", "NUM 9", "INS", "DEL", "NUM +"},
-			{"B", "Y", "H", "N", "M", "U", "T", "7", "O", "6", "COMMA"},
+		return [3][12]string{
+			{"SPACE", "X", "E", "SHIFT", "F", "C", "Z", "V", "1", "2", "TAB", "R"},
+			{"R.CTRL", "HOME", "R.SHIFT", "END", "PGDN", "PGUP", "BACKSPACE", "NUM 9", "INS", "NUM /", "DEL", "NUM +"},
+			{"B", "Y", "H", "N", "M", "U", "T", "7", "O", "8", "6", "COMMA"},
 		}[d.keys][a]
 	}
 	if !d.bot && d.far == 0 {
 		if n := strings.ToLower(ebiten.GamepadName(d.pad)); strings.Contains(n, "xbox") || strings.Contains(n, "x-box") || strings.Contains(n, "microsoft") {
-			return [11]string{"RT", "LT", "X", "A", "B", "Y", "LEFT STICK", "RIGHT STICK", "RB", "START", "THE AIM STICK"}[a]
+			return [12]string{"RT", "LT", "X", "A", "B", "Y", "LEFT STICK", "RIGHT STICK", "RB", "LB", "START", "THE AIM STICK"}[a]
 		}
 	}
-	return [11]string{"R2", "L2", "SQUARE", "CROSS", "CIRCLE", "TRIANGLE", "L3", "R3", "R1", "START", "THE AIM STICK"}[a]
+	return [12]string{"R2", "L2", "SQUARE", "CROSS", "CIRCLE", "TRIANGLE", "L3", "R3", "R1", "L1", "START", "THE AIM STICK"}[a]
 }
 
 // tips remembers what a player has been told already.
@@ -50,83 +51,38 @@ type tips struct {
 	cur   string
 	left  int
 	busy  int // ticks of prompts for the obvious things
+	stage sim.Stage
 }
 
 const (
-	tipTicks = 5 * sim.TPS
-	tipTimes = 2
+	tipTicks = 3 * sim.TPS
 )
 
-// tip chooses the most useful advice for p right now. key names it, so that nobody hears it for ever.
+// tip is the little that nobody finds out alone. key names it, so that it is told once only.
 func tip(w *sim.World, p *sim.Player, d *device) (key, s string) {
 	b := d.button
-	if p.Dead {
-		if w.Phase == sim.Night && w.OrdersOpen() {
-			return "ghost", "YOU LEAD THE HORDE NOW: " + b(aFire) + " SENDS YOUR SQUAD THERE"
-		}
-		return
-	}
-	near, close := 0, 0
-	for _, z := range w.Zombies {
-		if l := math.Hypot(z.X-p.X, z.Y-p.Y); l < 18 {
-			close++
-		} else if l < 90 {
-			near++
-		}
-	}
 	switch {
+	case p.Dead:
+		if w.Phase == sim.Night && w.OrdersOpen() {
+			return "ghost", b(aFire) + ": SEND YOUR SQUAD"
+		}
 	case p.Burn > 20:
-		return "burn", b(aDash) + ": ROLL IN THE SNOW, THAT PUTS THE FIRE OUT"
-	case p.Fury >= 100 && p.RageT == 0 && near+close > 2:
-		return "rage", b(aRage) + ": YOU ARE ANGRY ENOUGH FOR A RAGE!"
-	case close > 1:
-		return "dash", b(aDash) + ": DASH THROUGH THEM"
-	case near > 5 && p.Tool() == sim.TBaubles && p.Grenades > 0:
-		return "bauble", b(aTool) + ": THROW AN EXPLODING BAUBLE"
-	case near > 5 && !p.Kneel:
-		return "kneel", b(aKneel) + ": KNEEL TO SHOOT STRAIGHT"
-	case w.Phase == sim.Night && w.TreeHurt > 0:
-		return "ho", b(aHo) + ": A HEARTY HO HO HO LURES THEM OFF THE TREE"
+		return "burn", b(aDash) + ": ROLL IN THE SNOW"
+	case p.Fury >= 100 && p.RageT == 0 && len(w.Zombies) > 2:
+		return "rage", b(aRage) + ": RAGE!"
 	}
-	if w.Phase != sim.Day {
-		return
-	}
-	for _, q := range w.Players {
-		if q != p && !q.Dead && math.Hypot(q.X-p.X, q.Y-p.Y) < 24 && w.Map[p.Target()] == sim.Rock {
-			return "boost", b(aKneel) + ": KNEEL BY A ROCK AND A FRIEND CAN CLIMB IT OVER YOU"
-		}
-	}
-	if !p.HasShovel() && w.Stage < sim.StageGifts {
-		return "shovel", "FETCH A SHOVEL FROM THE SLEIGH"
-	}
-	if p.Carry > 0 {
-		switch uint8(p.Carry - 1) {
-		case sim.KSpike:
-			return "spike", "SPIKES GO INTO A PIT"
-		case sim.KWood:
-			return "wood", "WALL THE TREE IN, BUT LEAVE ONE WAY: OVER THE SPIKES"
-		case sim.KParcel:
-			return "light", "HANG THEM ON A SPRUCE OR A WALL: THE HORDE GATHERS THERE, AND BOOM"
-		}
-	}
-	switch w.Stage {
-	case sim.StageDig:
-		return "trench", "HOLD " + b(aUse) + " AND PRESS " + b(aDash) + " TO DIG A TRENCH"
-	case sim.StageGifts:
-		return "gift", "WALK OVER A PRESENT TO OPEN IT"
-	}
-	if w.Stock > 0 {
-		return "fetch" + string(rune('0'+w.Stage)), "FETCH " + goodsNames[w.Stage.Goods()] + " FROM THE SLEIGH"
-	}
-	return "ready", b(aReady) + ": READY FOR WHAT COMES NEXT"
+	return
 }
 
-var goodsNames = [3]string{sim.KWood: "PALISADES", sim.KSpike: "SPIKES", sim.KParcel: "LIGHTS"}
+var goodsNames = [5]string{sim.KWood: "A WALL", sim.KSpike: "SPIKES", sim.KParcel: "LIGHTS", sim.KPresent: "A PRESENT", sim.KShovel: "A SHOVEL"}
 
 // think advances the advice for one player by a tick.
 func (t *tips) think(w *sim.World, p *sim.Player, d *device) {
 	if t.shown == nil {
 		t.shown = map[string]int{}
+	}
+	if t.stage != w.Stage { // old news
+		t.stage, t.left = w.Stage, 0
 	}
 	if t.left > 0 {
 		t.left--
@@ -136,54 +92,46 @@ func (t *tips) think(w *sim.World, p *sim.Player, d *device) {
 	if w.Tick%30 != 0 {
 		return
 	}
-	if k, s := tip(w, p, d); s != "" && t.shown[k] < tipTimes {
+	if k, s := tip(w, p, d); s != "" && t.shown[k] == 0 {
 		t.shown[k]++
 		t.cur, t.left = s, tipTicks
 	}
 }
 
-// prompt is what the use button does for p at the moment; always tells whether that is worth saying
-// even to those who know the game.
+// prompt is what the button of the moment does for p; always tells whether that is worth saying even to
+// those who know the game.
 func prompt(w *sim.World, p *sim.Player, d *device) (s string, always bool) {
 	u := d.button(aUse)
-	do := w.Offer(p)
-	switch do {
-	case sim.DoShovel:
-		return u + ": TAKE A SHOVEL", true
-	case sim.DoLoad:
-		return u + ": TAKE " + goodsNames[w.Stage.Goods()], true
-	case sim.DoReturn:
-		return u + ": PUT BACK", false
-	case sim.DoPlace:
+	switch w.Offer(p) {
+	case sim.DoShovel, sim.DoLoad:
+		return u + ": TAKE", false
+	case sim.DoPlace, sim.DoFill:
 		return u + ": PLACE", false
-	case sim.DoTake:
-		return u + ": PICK UP", false
-	case sim.DoWeapon:
-		k := w.DropNear(p).K
-		if it := p.Slots[hand(k)]; it[0].K >= 0 && it[1].K >= 0 {
-			return u + ": " + sim.WeaponNames[k] + " FOR " + sim.WeaponNames[p.In(hand(k)).K], true
-		}
-		return u + ": TAKE " + sim.WeaponNames[k], true
-	case sim.DoDig:
-		return u + ": DIG", false
-	case sim.DoBreak:
-		return u + ": BREAK", false
-	case sim.DoFill:
-		return "HOLD " + u + ": FILL IN", false
 	case sim.DoMend:
-		return u + ": MEND THE TREE", true
+		return u + ": MEND THE TREE", false
+	}
+	if p.HasShovel() && w.Digs(p) != sim.DoNothing {
+		return d.button(aFire) + ": SHOVEL", false
+	}
+	if p.Carry > 0 {
+		return
+	}
+	for _, o := range w.Drops { // hands full
+		if o.K >= 0 && o.Fly == 0 && math.Hypot(o.X-p.X, o.Y-p.Y) < 12 && !p.Has(o.K) {
+			return "HOLD " + d.button([2]action{aSwap, aSwap2}[hand(o.K)]) + ": THROW YOURS AWAY", false
+		}
 	}
 	return "", false
 }
 
 func hand(k int) int {
-	if k >= sim.TShovel {
+	if k >= sim.TMittens {
 		return sim.Tools
 	}
 	return sim.Guns
 }
 
-const promptTicks = 25 * sim.TPS // of the obvious ones
+const promptTicks = 6 * sim.TPS // of the obvious ones
 
 func meter(dst *ebiten.Image, x, y, k float64, c rgb) {
 	fill(dst, x-32, y, 64, 9, rgb{}, 0.7)
@@ -198,10 +146,10 @@ func (g *game) label(dst *ebiten.Image, s string, x, y, size, dir float64, c rgb
 	y = math.Max(hudH, math.Min(screenH-size-6, y))
 	for i := 0; i < len(g.labels); i++ {
 		l := &g.labels[i]
+		if l.s == s && math.Hypot(l.x-x, l.y-y) < 700 { // one of them will read it aloud
+			return
+		}
 		if math.Abs(l.x-x) < l.half+half && math.Abs(l.y-y) < (l.size+size)/2 {
-			if l.s == s {
-				return
-			}
 			y = l.y + dir*(l.size+size)/2*1.01
 			i = -1
 			if y < hudH || y > screenH-size {
@@ -224,7 +172,7 @@ func (g *game) drawAdvice(dst *ebiten.Image, i int) {
 	x, y := p.X*4, hudH+p.Y*4
 	top := y - 104
 	if d.far > 0 { // they read it on their own screen
-		if k := max(p.Reloading(), p.Filling()); k > 0 && !p.Dead {
+		if k := p.Reloading(); k > 0 && !p.Dead {
 			meter(dst, x, y-66, k, cGold)
 		}
 		return
@@ -236,11 +184,11 @@ func (g *game) drawAdvice(dst *ebiten.Image, i int) {
 		case w.Dry(p) && w.Phase == sim.Night:
 			s := "RELOAD!"
 			if g.set.Hints {
-				s = "WIGGLE THE AIM STICK TO RELOAD"
+				s = "WIGGLE TO RELOAD"
 				if d.mouse {
-					s = "R, OR SHAKE THE MOUSE, TO RELOAD"
+					s = "R: RELOAD"
 				} else if d.keys >= 0 {
-					s = d.button(aReload) + " TO RELOAD"
+					s = d.button(aReload) + ": RELOAD"
 				}
 			}
 			line(s, 30, cGold)
@@ -250,12 +198,9 @@ func (g *game) drawAdvice(dst *ebiten.Image, i int) {
 		case p.Face > 0.5 && p.WipeT == 0 && blink:
 			s := "YOU CANNOT SEE STRAIGHT!"
 			if g.set.Hints {
-				s = d.button(aWipe) + ": WIPE THE BLOOD OFF YOUR FACE"
+				s = d.button(aWipe) + ": WIPE YOUR FACE"
 			}
 			line(s, 30, cRed)
-		}
-		if k := p.Filling(); k > 0 {
-			meter(dst, x, y-66, k, cIce)
 		}
 		s, always := prompt(w, p, d)
 		if s != "" && (always || g.set.Hints && t.busy < promptTicks) {
