@@ -338,6 +338,9 @@ def title64(t, n):
         img[448:] = (img[448:] * .12).astype(np.uint8)
         pet(img, "64 KILOBYTES", t - 1.35, .56, YELLOW, 15)
         pet(img, "OF PURE TERROR", t - 1.75, .75, WHT, 15)
+    if t > n - .5:  # the title goes, its snow keeps falling
+        k = ease((t - n + .5) / .5)
+        img = cv2.addWeighted(night(TITLE + t), k, img, 1 - k, 0)
     return img
 
 
@@ -346,51 +349,114 @@ forest = lambda: once("forest", lambda: Forest(Art(ART), [0] * 30))
 battle = lambda: once("battle", lambda: Battle(Art(ART)))
 
 
-def paint(i):
-    def f(t, n):
-        k = t / n
-        if i == 0:
-            img = peace().draw(Cam(672, 330 + 40 * k, 1.12 + .12 * k), t + 4)
-        elif i == 1:
-            img = forest().draw(Cam(672, 330, 1.25 + .3 * k, shake=(3 * noise(t * 13), 3 * noise(t * 15, 2))), t, t + 2, 1.0, 1.0, k)
-        elif i == 2:
-            img = battle().draw(Cam(660, 470 - 10 * k, 1.5 + .12 * k), t + 1)
-        else:
-            img = battle().draw(Cam(672, 330, 1.55 - .3 * k), t + 5, rush=.4)
-        img[-330:] = (img[-330:] * np.linspace(1, .25, 330)[:, None, None]).astype(np.uint8)
-        s = ("BREATHTAKING FORESTS", "TERRIFYING MONSTERS", "HARDENED HEROES", "A CAST OF 1,000 CHARACTERS")[i]
-        return write(img, s, t - .1, n, .87, 150, GOLD, track=.05, slam=True) if t > .1 else img
-    return f
+def night(now):
+    """The snow that falls through all of this act."""
+    return crt(snow64(now))
 
 
-def pixel(i):
+def tube(img):
+    """A little of the big tube over a painting, so that it belongs to the machine."""
+    return (img * (.55 + .45 * once("glass", glass)[1])).clip(0, 255).astype(np.uint8)
+
+
+def blocks(img, q, box=(0, 0, W, H)):
+    """The part of the picture in the box in q by q pixels."""
+    x0, y0, x1, y1 = box
+    w, h = max(1, round((x1 - x0) / q)), max(1, round((y1 - y0) / q))
+    img[y0:y1, x0:x1] = cv2.resize(cv2.resize(img[y0:y1, x0:x1], (w, h), interpolation=cv2.INTER_AREA), (x1 - x0, y1 - y0), interpolation=cv2.INTER_NEAREST)
+    return img
+
+
+def cutout(i, t, melt, now):
+    """The painted figure alone, standing in the snow of the C64. melt: 0 large, 1 as large as its pixels."""
+    img = night(now)
+    a = ease(min(1, t / .55))
+    if i == 0:
+        s, cam = peace(), Cam(672, 355 - 90 * (1 - a), 1.22 - .3 * melt + .03 * t, home=(672, 355))
+        m = cam.matrix(1)
+        light(img, m, 672, 420, 620, (150, 70, 20), .5 * a)
+        light(img, m, 672, 560, 480, (60, 130, 235), .4 * a)
+        draw(img, s.tree, m, a, gain=.95)
+        for k, b in enumerate(s.bulbs):
+            draw(img, b, m, a * (.4 + .5 * (.5 + .5 * math.sin(t * 3.1 + k * 2.1))), add=True)
+        light(img, m, 672, 108, 150, (110, 210, 255), a)
+    elif i == 1:
+        s, cam = forest(), Cam(672, 345, 1.45 - .3 * melt + .05 * t, home=(672, 345), shake=(4 * noise(t * 13), 4 * noise(t * 15, 2)))
+        m = cam.matrix(1)
+        light(img, m, 672, 340, 560, (20, 20, 170), .9 * a)
+        draw(img, s.he, m, a, gain=1.15)
+        draw(img, s.his, m, a, gain=1.5, add=True)
+        for x in (656, 684):
+            light(img, m, x, 240, 24, (30, 30, 255), 1.3 * a)
+        for side in (1, -1):
+            q = mul(m, np.array([[side * .55, 0, 672 + side * 6 - side * .55 * 690], [0, .5, 268 - .5 * 418]]))
+            smoke(img, s.breath, q, t + 1, 690, 418, 90, 0, 2, 1.5, .15, 1.2, .75 * a * (1 - melt), (1, .92, .9), seed=side)
+    else:
+        cam = Cam(672, 470, 1.5 - .3 * melt + .04 * t, home=(672, 470))
+        light(img, cam.matrix(1), 672, 500, 700, (40, 90, 200), .6 * a)
+        full = battle().draw(cam, t + 1, {"all": .8 if t > .5 else 0}, base=img)
+        img = cv2.addWeighted(full, a, img, 1 - a, 0)
+    return img
+
+
+def pair(i):
+    """A painting that turns into what the machine makes of it."""
     def f(t, n):
-        img = crt(snow64(t))
+        now = PAIRS + 2 * i * JINGLE + t
+        if t < PAINT:
+            melt = ease((t - PAINT + .5) / .5)
+            img = tube(cutout(i, t, melt, now))
+            if t > PAINT - .4:
+                k = min(3, int((t - PAINT + .4) / .1))
+                blocks(img, (12, 24, 44, 66)[k])
+            s = ("BREATHTAKING FORESTS", "TERRIFYING MONSTERS", "HARDENED HEROES")[i]
+            return write(img, s, t - .2, PAINT - .35, .88, 150, GOLD, track=.05) if t > .2 else img
+        t -= PAINT
+        img = night(now)
         two = int(t * 6) % 2
         im = (char(83, GREEN), char(104 + two, PURPLE), elf(two, GREEN))[i]
-        giant(img, im, t, px=(66, 66, 46)[i])
+        giant(img, im, t + .1, px=(66, 66, 46)[i])
         a, b = (("A TREE", "THERE ARE SEVERAL"), ("KRAMPUS", "ALL 32 PIXELS OF HIM"), ("AN ELF", "HAT INCLUDED"))[i]
-        pet(img, a, t - .1, .10 if i < 2 else .1, WHT, 9, .2)
-        return pet(img, b, t - .55, .92, YELLOW, 10)
+        pet(img, a, t - .1, .1, WHT, 9, .2)
+        return pet(img, b, t - .6, .92, YELLOW, 10)
     return f
+
+
+def crowd(t, n):
+    img, a = night(CAST + t), ease(min(1, t / .5))
+    cam = Cam(672, 330, 1.45 - .2 * t / n)
+    light(img, cam.matrix(1), 672, 300, 900, (40, 90, 200), .6 * a)
+    full = img.copy()
+    b = battle()
+    if not hasattr(b, "soft"):  # the horde was cut out with some of its wall: no hard edges here
+        d = cv2.distanceTransform(cv2.copyMakeBorder((b.horde[..., 3] > 8).astype(np.uint8), 1, 1, 1, 1, cv2.BORDER_CONSTANT), cv2.DIST_L2, 5)[1:-1, 1:-1]
+        b.soft, b.hard = (b.horde * np.clip(d / (55 * b.q), 0, 1)[..., None] ** 1.5).astype(np.uint8), b.horde
+    b.horde = b.soft
+    b.monsters(full, cam.matrix(.93), t + 5, .4)
+    b.horde = b.hard
+    full = battle().draw(cam, t + 5, {"all": .8 if t > .5 else 0}, base=full)
+    img = tube(cv2.addWeighted(full, a, img, 1 - a, 0))
+    if t > n - .3:  # into characters
+        blocks(img, (10, 20, 40)[min(2, int((t - n + .3) / .1))])
+    return write(img, "A CAST OF 1,000 CHARACTERS", t - .2, n - .4, .88, 150, GOLD, track=.05) if t > .2 else img
 
 
 def cast(t, n):
     img = crt(shot(*THOUSAND))
-    k = ease(t / .5)
+    k = ease(t / .4)
     for x in range(41):
         cv2.line(img, (160 + x * 40, 40), (160 + x * 40, 40 + int(1000 * k)), (80, 230, 250), 1)
     for y in range(26):
         cv2.line(img, (160, 40 + y * 40), (160 + int(1600 * k), 40 + y * 40), (80, 230, 250), 1)
-    pet(img, "40 X 25 CHARACTERS", t - .45, .42, WHT, 11)
-    return pet(img, "WE COUNTED", t - 1.0, .58, YELLOW, 11)
+    pet(img, "40 X 25 CHARACTERS", t - .2, .42, WHT, 11)
+    return pet(img, "WE COUNTED", t - .75, .58, YELLOW, 11)
 
 
 def fills(t, n):
     """From four pixels by eight to a painting, and back."""
     small = char(104 + int(t * 5) % 2, PURPLE)
     if t < 1.0 or t > n - 1.7:
-        img = crt(snow64(t))
+        img = night(FILLS + t)
         giant(img, small, 9, px=66, measure=False)
         if t > n - 1.7:
             pet(img, "IMAGINATION", t - n + 1.7, .12, WHT, 12)
@@ -542,9 +608,7 @@ THOUSAND = ("w2", 895)
 COLL = (2.0, 3.15, 4.3, 5.45)
 cuts = json.loads((HERE / "shots.json").read_text())
 CUTS = [(RATING, rating), (SERVER, server), (STICK, stick), (STUCK, stuck), (GOOD, good), (BOOT, boot), (LOADING, loading), (TITLE, title64)]
-for i in range(3):
-    CUTS += [(PAIRS + i * (PAINT + PIXEL), paint(i)), (PAIRS + i * (PAINT + PIXEL) + PAINT, pixel(i))]
-CUTS += [(CAST, paint(3)), (CAST + 2.4, cast), (FILLS, fills)]
+CUTS += [(PAIRS + 2 * i * JINGLE, pair(i)) for i in range(3)] + [(CAST, crowd), (GRID, cast), (FILLS, fills)]
 COLOURS = dict(white=WHT, yellow=YELLOW, cyan=CYAN, red=RED, green=GREEN, blue=LBLUE)
 for c in cuts:
     if "review" in c:

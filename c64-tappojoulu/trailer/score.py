@@ -18,6 +18,14 @@ bus = lambda: np.zeros((N, 2), np.float32)
 PAL = 985248 / 19656  # frames a second
 
 
+def song(sec):
+    """The title song from its first note."""
+    with wave.open(str(FILM / "song_title" / "s.wav")) as w:
+        a = np.frombuffer(w.readframes(1 << 30), np.int16).astype(np.float32) / 32768
+    i = int(np.argmax(np.abs(a) > .02))
+    return filt(a[i:i + int(sec * SR)], "high", 30) * 5
+
+
 def tape(name, frm, sec, fast=1.0):
     """What the machine played from that frame on. The recording ends with the film."""
     log = json.loads((FILM / name / "log.json").read_text())
@@ -58,8 +66,8 @@ def drive(d):
 
 def swell(at, d, i, x):
     """An orchestra that takes a tree very seriously."""
-    root = (38, 41, 43, 45)[i]
-    chord = [root + k for k in (12, 19, 24, 27 if i == 1 else 28, 31)]
+    root = (36, 41, 43, 36)[i]  # as the song goes
+    chord = [root + k for k in (12, 19, 24, 28 if i == 2 else 27, 31)]
     put(x, hit(1.1), at, .8)
     put(x, braam(root - 7, d + .1), at, .3)
     put(x, fade(pad(chord, d, 3400, .04), .01, .01), at, .5)
@@ -103,7 +111,7 @@ def main():
     put(fx, drive(1.7), LOADING + .1, 1.0)
     for k in range(4):
         put(fx, key(), LOADING + 1.9 + k / 14, .5)
-    put(chip, fade(tape("song_title", 22, PAIRS - TITLE), .002, .01), TITLE, 1)
+    put(chip, fade(song(NIGHT - TITLE), .002, .01), TITLE, 1)  # it never stops
     x = bus()
     for i in range(3):
         at = PAIRS + i * (PAINT + PIXEL)
@@ -111,21 +119,26 @@ def main():
         for k, (m, d) in enumerate((((60, .1), (60, .1)), ((48, .14), (45, .2)), ((67, .1), (72, .2)))[i]):
             put(fx, beep(m, d, .25), at + PAINT + .06 + k * .17, .5)
         put(fx, beep(76, .06), at + PAINT + .55, .3)
-    swell(CAST, 2.4, 3, x)
+    swell(CAST, GRID - CAST, 3, x)
     for k in range(10):
-        put(fx, beep(60 + 2 * k, .035, .25), CAST + 2.4 + k * .045, .25)
-    put(fx, beep(72, .1), CAST + 2.85, .35)
-    put(fx, beep(76, .2), CAST + 3.4, .35)
+        put(fx, beep(60 + 2 * k, .035, .25), GRID + k * .045, .25)
+    put(fx, beep(72, .1), GRID + .22, .35)
+    put(fx, beep(76, .2), GRID + .77, .35)
     put(fx, beep(45, .1, .25), FILLS, .3)
     for k in range(6):  # sharper and sharper
         put(fx, beep(50 + 5 * k, .08, .25), FILLS + 1.0 + k * .3, .3)
-        put(x, fade(pad((38 + 12 * (k > 2), 45, 53, 57 + k), .32, 500 + 700 * k, .02), .01, .02), FILLS + 1.0 + k * .3, .12 + .07 * k)
+        put(x, fade(pad((36 + 12 * (k > 2), 43, 51, 55 + (0, 0, 5, 5, 8, 8)[k]), .32, 500 + 700 * k, .02), .01, .02), FILLS + 1.0 + k * .3, .12 + .07 * k)
     d = NIGHT - 1.7 - FILLS - 2.8
-    put(x, fade(choir((50, 57, 62, 65), d, .02), .01, .01), FILLS + 2.8, .5)
+    put(x, fade(choir((48, 55, 60, 63), d, .02), .01, .01), FILLS + 2.8, .5)
     put(x, braam(31, d), FILLS + 2.8, .5)
     wet = reverb(x, 1.4, .3)
-    for a, z in [(PAIRS + i * (PAINT + PIXEL) + PAINT, PAIRS + (i + 1) * (PAINT + PIXEL)) for i in range(3)] + [(CAST + 2.4, FILLS + 1.0), (NIGHT - 1.7, NIGHT)]:
-        wet[int(a * SR):int(z * SR)] = 0  # the orchestra is not included either
+    for a, z in [(PAIRS + (2 * i + 1) * JINGLE, PAIRS + (2 * i + 2) * JINGLE) for i in range(3)] + [(GRID, FILLS + 1.0), (NIGHT - 1.7, NIGHT)]:
+        i, j = int(a * SR), int(z * SR)  # the orchestra steps back, the chip goes on
+        wet[i:j] *= np.maximum(0, 1 - np.arange(j - i) / SR / .22)[:, None] ** 2
+        wet[j:j + 480] *= np.linspace(0, 1, 480)[:, None]
+    g = np.interp(np.arange(N) / SR, *zip(*[(0, 1), (PAIRS - .1, 1)] + [p for i in range(3) for p in ((PAIRS + 2 * i * JINGLE + .15, .5), (PAIRS + (2 * i + 1) * JINGLE - .1, .5), (PAIRS + (2 * i + 1) * JINGLE + .1, .8), (PAIRS + (2 * i + 2) * JINGLE - .1, .8))]
+                                             + [(CAST + .15, .5), (GRID, .5), (GRID + .1, .8), (FILLS + 1, .7), (FILLS + 2.8, .5), (NIGHT - 1.7, .5), (NIGHT - 1.6, .9), (NIGHT - .05, .9), (NIGHT, 1)]))
+    chip *= g[:, None]
     orch += wet
     put(fx, beep(45, .16, .25), NIGHT - 1.68, .5)
     put(fx, beep(40, .4, .25), NIGHT - 1.3, .5)
@@ -151,7 +164,7 @@ def main():
     put(x, hit(1.3), CARD, 1.0)
     orch += reverb(x, 2.4, .4)
     orch[int(STING * SR):] = 0
-    put(chip, fade(tape("song_title", 22, STING - CARD), .002, .25), CARD, .85)
+    put(chip, fade(song(STING - CARD), .002, .25), CARD, .85)
     for k in range(25):
         put(fx, key(), STING + .5 + k / 14 + r.uniform(-.015, .015), .5)
     put(fx, key(), STING + 2.45, .7)
