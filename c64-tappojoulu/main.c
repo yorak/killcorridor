@@ -27,7 +27,7 @@ typedef signed int s16;
 
 #define T_GRASS 0
 #define T_PIT 1
-/* -DRALLY: ohjeet rallienglanniksi, pyssyt ja huudot pysyvät suomeksi */
+/* -DRALLY: ohjeet rallienglanniksi (suomen lauserakenne, ei artikkeleita, ei ajovitsejä), pyssyt ja huudot pysyvät suomeksi */
 #ifdef RALLY
 #define TR(fi, en) en
 #else
@@ -532,13 +532,13 @@ static void hud_static(void) {
 static void hud_player(Player *p, u8 f, u8 x, u8 num) {
     static u8 k, c;
     if (p->on == OFF) {
-        if (f & H_HP) puts_at(x, 0, TR("tuli = mukaan ", "fire = join in"), 6);
+        if (f & H_HP) puts_at(x, 0, TR("tuli = mukaan ", "fire: also me "), 6);
         return;
     }
     if (f & H_HP) {
         SCR[x] = num;
         COLR[x] = num == '1' ? 5 : 6; /* merkkivärit 8-15 olisivat monivärisiä */
-        if (p->on == FALLEN) puts_at(x + 1, 0, TR(" kaatui      ", " out of road "), 2);
+        if (p->on == FALLEN) puts_at(x + 1, 0, TR(" kaatui      ", " is finish   "), 2);
         else bar(x + 3, 0, (u8)((p->php * 8) / 25), 8, p->php > 30 ? 5 : 2);
     }
     if (p->on == FALLEN) {
@@ -941,7 +941,7 @@ static void zkill(u8 i, u8 big) {
     if (shake < 3) shake = 3;
     if (t == 3) explode_q(c, 1, 3);
     else if (map[c] == T_GRASS && !(fl[c] & FL_THING) && (rnd() < 7 || t == T_GIANT)) fl[c] |= FL_MED;
-    if (t == T_GIANT) { gdraw(c); msg(TR("suurkrampus kaatui!", "suurkrampus is kaputt!"), 7, 60); }
+    if (t == T_GIANT) { gdraw(c); msg(TR("suurkrampus kaatui!", "suurkrampus is finish!"), 7, 60); }
     else draw(c);
 }
 static void zhurt(u8 i, u8 dmg) {
@@ -1016,7 +1016,7 @@ static void zspawn(u16 c, u8 t) {
         gocc(i, i + 1);
         gdraw(c);
         S_BOOM();
-        msg(TR("suurkrampus tulee!", "suurkrampus is coming!"), 2, 60);
+        msg(TR("suurkrampus tulee!", "now come suurkrampus!"), 2, 60);
         return;
     }
     if (gi_t > 1) --gi_t;
@@ -1626,10 +1626,10 @@ static void fall_player(void) {
 
 /* ---------------- reki: tuo tavarat ylhäältä ---------------- */
 static const char *const SLMSG[5] = {
-    "", TR("lapio! tuli kaivaa", "shovel! fire is digging"),
-    TR("piikit! hae yksi, aseta", "spikes! take one, put to road"),
-    TR("sein[t! hae yksi, aseta", "walls! take one, put to road"),
-    TR("valot! hae, vie kuuseen", "lights! take one, put to spruce")};
+    "", TR("lapio! tuli kaivaa", "shovel! with fire you dig"),
+    TR("piikit! hae yksi, aseta", "spikes! you take one and put"),
+    TR("sein[t! hae yksi, aseta", "walls! you take one and put"),
+    TR("valot! hae, vie kuuseen", "lights! you take, put to spruce")};
 /* heitettävän lahjan putoamispaikka reen ympäriltä, ei reitille */
 static u8 gift_cell(void) {
     static u8 k, x, y;
@@ -1823,7 +1823,7 @@ static void start_night(void) {
     hud_dirty = 255;
     music_start(M_NIGHT);
     if (night >= 5) music_speed = 3;
-    msg(TR("y]! krampukset tulevat!", "now is night! krampus is coming!"), 2, 90);
+    msg(TR("y]! krampukset tulevat!", "now is night. krampus come!"), 2, 90);
 }
 /* aamulla: +40 hp, kaatunut herää */
 static void dawn_player(u16 c) {
@@ -1865,7 +1865,7 @@ static void start_day(void) {
     fade_dir = 0;
     hud_dirty = 255;
     music_start(M_DAWN);
-    msg(TR("aamu! +40hp", "good morning! +40hp"), 7, 80);
+    msg(TR("aamu! +40hp", "okay, now is morning. +40hp"), 7, 80);
 }
 static const u8 FADEN[4] = {15, 12, 11, 0};
 static void recolor_grass(void) {
@@ -1942,7 +1942,7 @@ static void game_init(void) {
     SWAP();
     route_dirty = 1;
     music_start(M_DAY);
-    msg(TR("pukki tuo tavaraa: hae reest[", "santa is bringing stuff: go to sleigh"), 1, 50);
+    msg(TR("pukki tuo tavaraa: hae reest[", "now santa come. you take from sleigh"), 1, 50);
 }
 
 #ifdef BOT
@@ -2052,7 +2052,7 @@ static void game_update(void) {
             phase = 3;
             pdead_t = 150;
             nightsurv = night ? night - 1 : 0;
-            msg(TR("pukit kaatuivat!", "now we are out of road!"), 2, 150);
+            msg(TR("pukit kaatuivat!", "yes. we are dead. what can i say"), 2, 150);
             music_start(M_DEATH);
         }
     }
@@ -2094,18 +2094,18 @@ static void title(void) {
 #ifndef BOT
     big_text(10, 1, "tappo", 1, 2);
     big_text(10, 6, "joulu", 5, 2);
-    puts_at(3, 11, TR("p[iv[ll[ rakenna: hae pukin reest[", "in day we build. go to santa sleigh,"), 1);
-    puts_at(3, 12, TR("yksi tavara kerrallaan. tuli asettaa", "take one thing, fire is putting it."), 1);
-    puts_at(3, 13, TR("sen eteesi. valot kuuseen: pum!", "lights to spruce and it is big boom!"), 1);
-    puts_at(3, 15, TR("y]ll[ ammu: krampukset kulkevat", "in night we shoot. krampus is driving"), 1);
-    puts_at(3, 16, TR("aamun reitti[. tuli ampuu.", "the red line of morning. full gas!"), 1);
-    puts_at(3, 17, TR("pukin lahjoissa on pyssyj[.", "in presents is guns. sisu and go!"), 1);
-    puts_at(3, 18, TR("ohjain 2: vihre[ pukki", "stick 2: green santa"), 5);
-    puts_at(3, 19, TR("ohjain 1: sininen pukki", "stick 1: blue santa"), 6);
+    puts_at(3, 11, TR("p[iv[ll[ rakenna: hae pukin reest[", "in day you build. santa bring things,"), 1);
+    puts_at(3, 12, TR("yksi tavara kerrallaan. tuli asettaa", "you take one and with fire you put."), 1);
+    puts_at(3, 13, TR("sen eteesi. valot kuuseen: pum!", "if lights is in spruce, it explode."), 1);
+    puts_at(3, 15, TR("y]ll[ ammu: krampukset kulkevat", "in night you shoot. krampus come same"), 1);
+    puts_at(3, 16, TR("aamun reitti[. tuli ampuu.", "way what was in morning, for sure."), 1);
+    puts_at(3, 17, TR("pukin lahjoissa on pyssyj[.", "inside present is gun. quite good."), 1);
+    puts_at(3, 18, TR("ohjain 2: vihre[ pukki", "joystick 2: green santa"), 5);
+    puts_at(3, 19, TR("ohjain 1: sininen pukki", "joystick 1: blue santa"), 6);
     if (hiscore) {
         puts_at(12, 21, TR("enn[tys", "record "), 5);
         pnum(20, 21, hiscore, 5, 5);
-    } else puts_at(4, 21, TR("t[n[ jouluna kaikki ovat tuhmia.", "this year everybody is naughty."), 2);
+    } else puts_at(4, 21, TR("t[n[ jouluna kaikki ovat tuhmia.", "this year all people is naughty."), 2);
 #endif
     /* lumisade otsikon taustalle */
     {
@@ -2126,7 +2126,7 @@ static void title(void) {
         if (!++t) t = 64;
         ++seed;
         if (!(t & 1)) snow_step(t & 2);
-        puts_at(13, 23, (t & 32) ? TR("paina tulta  ", "press fire   ") : "             ", 7);
+        puts_at(13, 23, (t & 32) ? TR("paina tulta  ", "push fire    ") : "             ", 7);
         read_sticks();
         if (t > 20) {
             pl.on = (pl.joy & 16) && !(pl.ojoy & 16);
@@ -2239,9 +2239,9 @@ int main(void) {
                 if ((pl.joy & 16) && !(pl.ojoy & 16)) { pl.on = ALIVE; again = 1; break; }
                 if ((p2.joy & 16) && !(p2.ojoy & 16)) { p2.on = ALIVE; again = 1; break; }
                 if (!(--day_t & 127)) {
-                    if (day_t & 128) msg(TR("tuli: uusi peli", "fire: all new game"), 7, 127);
+                    if (day_t & 128) msg(TR("tuli: uusi peli", "if you push fire, we go again"), 7, 127);
                     else {
-                        msg(TR("y]t     tapot       enn[tys      ", "nite    kills       record       "), 1, 127);
+                        msg(TR("y]t     tapot       enn[tys      ", "night    kills       record         "), 1, 127);
                         pnum(8, 1, nightsurv, 2, 1);
                         pnum(17, 1, kills, 5, 1);
                         pnum(31, 1, hiscore, 5, 1);

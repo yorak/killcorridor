@@ -19,9 +19,9 @@ Christmas melodies.
 ## Run
 
 - **VICE:** open `release/tappojoulu.d64` in `x64sc`. See [Linux setup](#linux-setup).
-- **Rally English:** `release/tappojoulu-rally.d64` is the same game with its instructions in rally-driver
-  English ("in night we shoot, full gas!"). Gun names and combo shouts stay in Finnish. The commands below work with
-  either disk.
+- **Rally English:** `release/tappojoulu-rally.d64` is the same game with its instructions in *rallienglanti*, the
+  English of Finnish rally and F1 drivers: Finnish sentences in English words, no articles ("now is night. krampus
+  come!"). Gun names and combo shouts stay in Finnish. The commands below work with either disk.
 - **Real C64:** `LOAD"*",8` then `RUN`. It has not been tested on real hardware.
 - **Joysticks:** port 2 is the green Santa, port 1 the blue one. Fire starts the game. The other
   player can join at any time by pressing fire. The game never reads the keyboard.
