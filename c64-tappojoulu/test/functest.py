@@ -119,7 +119,16 @@ def cargo(port):
     """Reki tuo lapion, piikit, puuseinät ja valot järjestyksessä. Kaksi esillä, yksi käteen, uusi tilalle."""
     v = boot(port, (16, 16)); v.setpl(1, 'px', 300 & 255, 1)  # pelaaja 2 kauas reestä
     slots = lambda: bin(v.peek('sl_b')[0]).count('1')
-    spr = lambda: v.peek(0xC3FA)[0]  # lavan tavarat: sprite 2
+    def bed():
+        """tavarat lavan merkeissä: keltaisia pikselipareja vasemmalla ja oikealla paikalla"""
+        if v.peek(0xC050 + 9 * 40 + 22, 3) != [224, 225, 226] or v.peek(0xC050 + 11 * 40 + 22, 3) != [230, 231, 232]:
+            return None
+        d = v.peek(0xC800 + 224 * 8, 48); n = [0, 0]
+        for cy in (0, 24):
+            for y in range(8):
+                px = [d[cy + cx * 8 + y] >> s & 3 for cx in range(3) for s in (6, 4, 2, 0)]
+                n[0] += px[:5].count(3); n[1] += px[6:11].count(3)
+        return n[0] > 0, n[1] > 0
     seen, tops, n0 = [], [], None
     for k in range(1, 5):
         while not (v.peek('sl_st')[0] == 2 and v.peek('sl_item')[0] == k):
@@ -138,12 +147,12 @@ def cargo(port):
         v.setpl(0, 'px', 188, 0, 88)  # lavan keskellä kumpikin paikka on ulottuvilla
         v.wait_frames(60)
         check('tavara %d lavalta käteen' % k, v.pl(0, 'item') == k and v.pl(1, 'item') == 0, (v.pl(0, 'item'), v.pl(1, 'item')))
-        check('kaksi esillä', slots() == 2 and spr() == 151 + k, (slots(), spr()))
+        check('kaksi esillä', slots() == 2 and bed() == (True, True), (slots(), bed()))
         if k == 2:
             give(v, 0, 0); v.wait_frames(2)
-            check('yksi kerrallaan, toinen jää', v.pl(0, 'item') == 2 and slots() == 1 and spr() == 146, (slots(), spr()))
+            check('yksi kerrallaan, toinen jää', v.pl(0, 'item') == 2 and slots() == 1 and bed() in ((True, False), (False, True)), (slots(), bed()))
             give(v, 0, 0); v.wait_frames(2)
-            check('molemmat noudettu: reki tyhjä', v.pl(0, 'item') == 2 and slots() == 0 and not v.peek(0xD015)[0] & 4)
+            check('molemmat noudettu: reki tyhjä', v.pl(0, 'item') == 2 and slots() == 0 and bed() == (False, False), bed())
             give(v, 0, 0); v.wait_frames(5); e = v.pl(0, 'item')
             v.wait_frames(45)
             check('uusi ilmestyy pian', e == 0 and v.pl(0, 'item') == 2)
@@ -157,6 +166,11 @@ def cargo(port):
                 v.wait_frames(2)
             check('kaksi noutajaa saa saman verran', min(got) >= 4 and abs(got[0] - got[1]) <= 1, got)
             v.setpl(1, 'item', 0, 0); v.setpl(1, 'px', 300 & 255, 1)
+    v.setpl(0, 'px', 180, 0, 108); give(v, 0, 3); v.joy(U); v.wait_frames(2); v.joy(F); v.wait_frames(4); v.joy(0)
+    check('lavan paikalle ei voi rakentaa', v.pl(0, 'item') and not any(v.peek(MAP + y * 40 + 22 + x)[0] for x in range(3) for y in (9, 10, 11)))
+    while v.peek('sl_st')[0] == 2:
+        v.wait_frames(20)
+    check('lähdön jälkeen kenttä palautuu', not any(224 <= c <= 232 for c in v.peek(0xC050, 920)))
     check('lastien järjestys', seen == [1, 2, 3, 4], seen)
     check('reki tulee ylhäältä', max(tops) < 80, tops)
     check('lapio kädessä kunnes seuraava reki laskeutuu', n0 is True)

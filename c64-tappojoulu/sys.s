@@ -21,9 +21,14 @@ DISTB = $B000
 INQA  = $B400
 ROUTEA = $C400                  ; aamun reittikenttä (route)
 
+.ifdef BOT                      ; tilaa botille: C-pinon käyttämätön pohja ($B800 on botin oma jono)
+qlo = $BA00
+qhi = $BB00
+.else
 .segment "BSS"
 qlo:    .res 256
 qhi:    .res 256
+.endif
 
 .segment "DATA"
 _flow_cur:  .word DISTA

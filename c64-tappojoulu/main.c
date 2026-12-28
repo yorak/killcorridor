@@ -85,6 +85,7 @@ u8 __fastcall__ flow_run(u8 budget);
 u8 rnd(void);
 extern const u8 gfx_chars[];
 extern const u8 gfx_sprites[];
+extern const u8 bedch[];
 extern const u8 gfx_nsprites;
 
 /* testiohjaus monitorista: dbg_mode=1 -> ohjaimet = dbg_joy[0..1], 2 -> botti (vain BOT) */
@@ -163,7 +164,7 @@ static const char *const GUNN[NGUN] = {"pyssy     ", "haulikko  ", "sarjatuli ",
 #define SL_IN 1
 #define SL_PARK 2
 #define SL_OUT 3
-#define SL_LANDX 152
+#define SL_LANDX 128
 #define SL_LANDY 145
 #define SL_FLY 60
 /* lapio, piikit, puuseinät, valot: reen odotusaika ja hetki (päivän alusta), jolloin se lähtee tulemaan */
@@ -175,6 +176,14 @@ u8 sl_st, sl_item, sl_y, sl_b, sl_rt; /* sl_b: paikat lavalla, 1 = vasen, 2 = oi
 u8 ngift, pr_n, pr_t, pr_y; /* avaamattomat lahjat kentällä; lähtiessä heitettävät, lento, korkeus */
 u16 pr_c, pr_x;
 #define MAXGIFT 4
+u8 sl_tile; /* 1 = lava piirretty merkkeinä: spritet riittävät kahteen poroon */
+#define BEDX 22     /* lavan ruudut: sarakkeet 22-24, rivit 9-11. Niihin ei voi rakentaa */
+#define BEDC (9 * 40 + BEDX)
+#define BEDCH 224   /* merkit 224-232, yhteiset ketjutekstin loppupään kanssa (se näkyy vain yöllä) */
+static u8 in_bed(u16 c) {
+    c -= BEDC;
+    return c < 3 || (c >= 40 && c < 43) || (c >= 80 && c < 83);
+}
 u8 sl_last, sl_age; /* viimeksi noutanut väistää hetken uutta tavaraa: pelaaja 1 ei vie kaikkea vuoroetunsa takia */
 u16 sl_x, sl_t;
 
@@ -374,6 +383,13 @@ static void drawc(void) {
             if (f & FL_BLOOD) ch += 2;
             else if (hp[dc] < (TMAX[t] >> 1)) ++ch;
         }
+    }
+    if (sl_tile && in_bed(dc)) {
+        o = (u8)(dc - BEDC);
+        ch = BEDCH + o;
+        cl = 8 + 7;
+        if (o >= 80) { ch -= 74; cl = 8 + 1; }
+        else if (o >= 40) ch -= 37;
     }
     FS[dc] = ch;
     FC[dc] = cl;
@@ -1086,7 +1102,7 @@ static void fire_gun(void) {
 static u8 can_use(u16 c) {
     static u8 t;
     t = map[c];
-    if (occ[c] || inpbox(c) || (t == T_GRASS && (fl[c] & FL_THING))) return 0;
+    if (occ[c] || inpbox(c) || in_bed(c) || (t == T_GRASS && (fl[c] & FL_THING))) return 0;
     switch (pl.item) {
     case I_SHOVEL:
         return t == T_GRASS || t == T_RUBBLE || t == T_SPIKE || t == T_ROCK || t == T_BLOCK;
@@ -1200,7 +1216,7 @@ static void open_gift(void) {
     static u16 c;
     for (k = 0; k < 8; ++k) {
         c = pl.pc + DOFF[(pl.pdir + TURN[k]) & 7];
-        if (map[c] == T_GRASS && !occ[c] && !inpbox(c) && !(fl[c] & FL_THING)) break;
+        if (map[c] == T_GRASS && !occ[c] && !inpbox(c) && !in_bed(c) && !(fl[c] & FL_THING)) break;
     }
     if (k == 8) return; /* ei tilaa: lahja jää odottamaan */
     do g = 1 + (rnd() & 3); while (g >= NGUN || g == pl.gun);
@@ -1355,9 +1371,34 @@ static u8 gift_cell(void) {
         x = 12 + rnd() % 17;
         y = 7 + (rnd() & 7);
         pr_c = ROW[y] + x;
-        if (map[pr_c] == T_GRASS && !occ[pr_c] && !(fl[pr_c] & (FL_THING | FL_PATH | FL_PBOX))) return 1;
+        if (map[pr_c] == T_GRASS && !occ[pr_c] && !in_bed(pr_c) && !(fl[pr_c] & (FL_THING | FL_PATH | FL_PBOX))) return 1;
     }
     return 0;
+}
+/* lavan merkkikuviot: tyhjä pohja, tavarat niiltä paikoilta, joilla niitä on */
+static void bed_chars(void) {
+    static u8 i, m;
+    static const u8 *e, *f;
+    static u8 *d;
+    d = CHR + BEDCH * 8;
+    e = bedch;
+    f = bedch + 24 + sl_item * 48;
+    for (i = 0; i < 48; ++i) {
+        if (!(i & 7)) { /* sarake 0 = vasen paikka, 1 = kumpaakin, 2 = oikea */
+            if (i == 8 || i == 32) m = (sl_b & 1 ? 0xC0 : 0) | (sl_b & 2 ? 0x3F : 0);
+            else if (i == 16 || i == 40) m = sl_b & 2 ? 0xFF : 0;
+            else m = sl_b & 1 ? 0xFF : 0;
+        }
+        d[i] = (f[i] & m) | (e[i] & ~m);
+    }
+    memcpy(d + 48, e + 48, 24);
+}
+static void bed_draw(u8 on) {
+    static u8 k;
+    static u16 c;
+    sl_tile = on;
+    c = BEDC;
+    for (k = 0; k < 3; ++k) { draw(c); draw(c + 1); draw(c + 2); c += 40; }
 }
 static void sleigh_call(u8 item) {
     static u8 k;
@@ -1369,19 +1410,19 @@ static void sleigh_call(u8 item) {
     sl_b = 3;
     pr_t = 0;
     for (k = 0; k < NG; ++k) glife[k] = 0;
-    /* etualalta taakse: tontut 0-1, lavan tavarat 2, poro 3, pukki 4, lava 7 */
-    POKE(0xD01C, 0x9B);
+    /* tontut 0-1, porot 2-3, pukki 4, lava 7 ilmassa; kohderuudut 5-6 */
+    POKE(0xD01C, 0x9F);
     SPTR[4] = 151;
-    SPTR[7] = 156;
-    SPCOL(2) = 7;
-    SPCOL(3) = 8;
+    SPTR[7] = 153 + item;
+    SPCOL(2) = SPCOL(3) = 8;
     SPCOL(4) = 1;
-    SPCOL(7) = 9; /* ruskea lava: keltaiset tavarat erottuvat */
+    SPCOL(7) = 7;
     S_BELL();
 }
 static void sleigh_off(void) {
     if (!sl_st) return;
     sl_st = SL_OFF;
+    if (sl_tile) bed_draw(0);
     POKE(0xD015, PEEK(0xD015) & ~0x9C);
     POKE(0xD01C, 0x1F);
 }
@@ -1398,6 +1439,7 @@ static void sleigh_take(void) {
     pl.item = sl_item;
     if (sl_b == 3) sl_rt = SL_RESP;
     sl_b ^= b;
+    bed_chars();
     sl_last = pi;
     hud_dirty |= HB(H_ITEM);
     S_PICK();
@@ -1406,22 +1448,26 @@ static void sleigh_take(void) {
 static void parcel_update(void) {
     static s16 dx;
     static s8 dy;
+    static u8 n;
     if (pr_n && !pr_t && ngift < MAXGIFT && gift_cell()) {
         --pr_n;
         pr_t = 18;
-        pr_x = sl_x + 56;
+        pr_x = sl_x + 80;
         pr_y = sl_y;
-        SPTR[2] = 157;
-        spr_on(2);
     }
     if (!pr_t) return;
     dx = 23 + ((pr_c % 40) << 3) - pr_x;
     dy = (s8)((66 + (u8)(pr_c / 40) * 8 - pr_y) >> 1);
     pr_x += dx / (s8)pr_t;
     pr_y += (dy / (s8)pr_t) << 1;
-    spos(2, pr_x, pr_y - (u8)(pr_t * (u8)(18 - pr_t)) / 4);
+    /* sprite siltä tontulta, jonka kädet ovat tyhjät; muuten sinisen kohderuutu väistyy hetkeksi */
+    n = pl.on == ALIVE && pl.item ? 6 : 5;
+    SPTR[n] = 152;
+    SPCOL(n) = 7;
+    spr_on(n);
+    spos(n, pr_x, pr_y - (u8)(pr_t * (u8)(18 - pr_t)) / 4);
     if (--pr_t) return;
-    spr_off(2);
+    spr_off(n);
     if (map[pr_c] != T_GRASS || (fl[pr_c] & FL_THING)) return;
     fl[pr_c] |= FL_GIFT;
     ++ngift;
@@ -1434,27 +1480,26 @@ static void sleigh_update(void) {
     a = 149;
     if (sl_st == SL_PARK) {
         if (sl_age) --sl_age;
-        if (sl_b != 3 && --sl_rt == 0) { sl_b |= sl_b & 1 ? 2 : 1; sl_age = 3; sl_rt = SL_RESP; }
+        if (sl_b != 3 && --sl_rt == 0) { sl_b |= sl_b & 1 ? 2 : 1; bed_chars(); sl_age = 3; sl_rt = SL_RESP; }
     } else {
         sl_x -= 2;
         if (sl_st == SL_IN) sl_y += 2; else sl_y -= 2;
         a += (frame >> 2) & 1;
     }
-    SPTR[3] = a;
-    spos(3, sl_x, sl_y);
-    spos(4, sl_x + 24, sl_y);
-    if (!ex_t) spos(7, sl_x + 48, sl_y);
-    POKE(0xD015, PEEK(0xD015) | 0x98);
+    SPTR[2] = SPTR[3] = a;
+    spos(2, sl_x, sl_y);
+    spos(3, sl_x + 24, sl_y);
+    spos(4, sl_x + 48, sl_y);
+    POKE(0xD015, PEEK(0xD015) | 0x1C);
+    if (!sl_tile && !ex_t) { spos(7, sl_x + 72, sl_y - 1); spr_on(7); }
     if (sl_st == SL_OUT) parcel_update();
-    else if (sl_b) {
-        SPTR[2] = (sl_b == 3 ? 151 : 144) + sl_item; /* kaksi tai yksi */
-        spos(2, sl_x + (sl_b == 2 ? 60 : 48), sl_y - 1);
-        spr_on(2);
-    } else spr_off(2);
     if (--sl_t == 0) {
         if (sl_st == SL_IN) {
             sl_st = SL_PARK;
             sl_t = SLPARK[sl_item];
+            bed_chars();
+            bed_draw(1);
+            if (!ex_t) spr_off(7);
             S_THUD();
             msg(SLMSG[sl_item], 7, 100);
             if (sl_item != I_SHOVEL) { /* lapio oli lainassa seuraavaan rekeen asti */
@@ -1467,7 +1512,8 @@ static void sleigh_update(void) {
             sl_st = SL_OUT;
             sl_t = SL_FLY;
             pr_n = pl.on == ALIVE && p2.on == ALIVE ? 3 : 2;
-            spr_off(2);
+            SPTR[7] = 153;
+            bed_draw(0);
             S_BELL();
         } else sleigh_off();
     }
@@ -1607,6 +1653,7 @@ static void game_init(void) {
     memset(route, 255, NC);
     ex_t = 0;
     sl_st = SL_OFF;
+    sl_tile = 0;
     msg_t = 0;
     shake = flash_t = 0;
     for (i = 0; i < NLIT; ++i) litt[i] = 0;

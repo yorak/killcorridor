@@ -20,11 +20,11 @@ static const u8 JB[8] = {8, 10, 2, 6, 4, 5, 1, 9};
 #define CELL(x, y) ((y) * 40 + (x))
 /* kehän ruudut ilman kulmia (hirviöt eivät kulje vinottain) ja aukon jatkokäytävä */
 static const u16 BWALL[] = {
-    CELL(24, 10), CELL(24, 12), CELL(24, 9), CELL(24, 13),
-    CELL(23, 8), CELL(23, 14), CELL(22, 8), CELL(22, 14), CELL(21, 8), CELL(21, 14),
+    CELL(25, 10), CELL(25, 12), CELL(25, 9), CELL(25, 13),
+    CELL(24, 8), CELL(24, 14), CELL(23, 8), CELL(23, 14), CELL(22, 8), CELL(22, 14), CELL(21, 8), CELL(21, 14),
     CELL(20, 8), CELL(20, 14), CELL(19, 8), CELL(19, 14), CELL(18, 8), CELL(18, 14),
     CELL(17, 8), CELL(17, 14), CELL(16, 9), CELL(16, 13), CELL(16, 10), CELL(16, 12), CELL(16, 11),
-    CELL(25, 10), CELL(25, 12), CELL(26, 10), CELL(26, 12), CELL(27, 10), CELL(27, 12)};
+    CELL(26, 10), CELL(26, 12), CELL(27, 10), CELL(27, 12)};
 #define NWALL (sizeof(BWALL) / 2)
 
 static void bfs(u16 goal) {

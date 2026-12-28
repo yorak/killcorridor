@@ -196,7 +196,7 @@ for e in EX:
         rr = ''.join(ch * 2 for ch in r)
         rows += [rr, rr, rr]
     sprites.append(spr(rows))                       # 141-144 räjähdys
-# tavarat: sama kuva reen lavalla ja pelaajan kohderuudussa (hires 10x10)
+# tavarat: kuva pelaajan kohderuudussa (hires 10x10)
 ICONS = [
     ["...####...", "...#..#...", "....##....", "....##....", "....##....", "..######..", "..######..", "..######..", "...####...", "....##...."],  # 145 lapio
     ["#........#", ".#..#..#..", ".#..#..#..", ".##.##.##.", ".##.##.##.", ".##.##.##.", "##########", "##########", "..........", "#........#"],  # 146 piikit
@@ -213,24 +213,60 @@ sprites.append(spr(["...rr.......", "..rrrr......", "s.ssss......", "...bbb.....
                     "..rssrr.....", ".brrrrr.....", "bbrrrrr.....", "rsssssssssss", "rrrrrrrrrrrr", "rrrrrrrrrrrr",
                     ".rrrrrrrrrrr", "..rrrrrrrrrr", "..s......s..", "s.s......s..", ".sssssssssss"]))                  # 151 pukki ja reen keula
 
-# kaksi tavaraa vierekkäin reen lavalla
-for ic in ICONS:
-    sprites.append(spr([r + '..' + r for r in ic], hires=True))                          # 152-155
-# reen lava: tavarat (152-155) piirtyvät sen eteen omalla spritellään, pohja lepää laidan päällä
-sprites.append(spr(["............"] * 3 + ["sssssssssssr"] * 6 + ["bbbbbbbbbbbr", "rrrrrrrrrrrr", "rrrrrrrrrrrr",
-                    "rrrrrrrrrrrr", "rrrrrrrrrrr.", "..b.....b...", "..b.....b...", "bbbbbbbbbb.."]))               # 156
+# lahja (152) ja reen lava ilmassa: tyhjä (153) ja kahdella tavaralla (154-157). Maassa lava on merkkejä.
 sprites.append(spr(["..##..##..", "...####...", "##########", "####..####", "####..####", "..........", "####..####",
-                    "####..####", "####..####", "##########"], hires=True))                                        # 157 lahja
+                    "####..####", "####..####", "##########"], hires=True))
+# tavarat lavalla monivärisinä 5x10: lapio, piikit, puuseinä, valot
+LOAD = [
+    [".sss.", "..s..", "..s..", "..s..", "..s..", ".sss.", ".sss.", ".sss.", ".sss.", "..s.."],
+    [".....", ".....", "s.s.s", "s.s.s", "s.s.s", "s.s.s", "sssss", "sssss", ".....", "....."],
+    ["sssss", "sssss", ".....", "sssss", "sssss", ".....", "sssss", "sssss", ".....", "sssss"],
+    ["s...s", "s...s", ".sss.", "s...s", "s.s.s", "s.s.s", "..s..", "..s..", "..s..", "....."],
+]
+def bed(load=None):
+    """12x24 monivärikuvana, ylärivi = kenttärivin 9 yläreuna: merkit suoraan, sprite 7 riviä alempana (tavara 6:sta)"""
+    b = [["."] * 12 for _ in range(24)]
+    for y in range(8, 16): b[y] = list("rrrrrrrrrrrr")
+    b[16] = list("wwwwwwwwwwwr")
+    for y in range(17, 20): b[y] = list("rrrrrrrrrrrr")
+    b[20] = list("rrrrrrrrrrr.")
+    b[21] = list("..w.....w...")
+    b[22] = list("..w.....w...")
+    b[23] = list("wwwwwwwwww..")
+    if load:
+        for y, r in enumerate(load):
+            for x, ch in enumerate(r + "." + r):
+                if ch == "s": b[6 + y][x] = "s"
+    return b
+def bedspr(load=None):
+    b = bed(load)
+    return spr([''.join(r).replace("w", "b") for r in b[6:]])
+sprites += [bedspr()] + [bedspr(l) for l in LOAD]
+def bedchars(load, rows):
+    """merkit riveittäin: 00 tausta, 01 punainen, 11 merkin oma väri"""
+    b = bed(load)
+    out = []
+    for cy in rows:
+        for cx in range(3):
+            for y in range(8):
+                v = 0
+                for ch in b[cy * 8 + y][cx * 4:cx * 4 + 4]: v = v << 2 | {".": 0, "r": 1, "s": 3, "w": 3}[ch]
+                out.append(v)
+    return out
+BEDCH = bedchars(None, (0, 1, 2)) + [b for l in LOAD for b in bedchars(l, (0, 1))]  # 72 + 4 x 48
 
 with open(sys.argv[1] if len(sys.argv) > 1 else 'gfx.s', 'w') as f:
-    f.write('; generoitu gfx.py:llä\n.export _gfx_chars, _gfx_sprites, _gfx_nsprites, _snowbase, _snowbuf\n.segment "RODATA"\n')
+    f.write('; generoitu gfx.py:llä\n.export _bedch, _gfx_chars, _gfx_sprites, _gfx_nsprites, _snowbase, _snowbuf\n.segment "RODATA"\n')
     f.write('_gfx_nsprites: .byte %d\n' % len(sprites))
     f.write('.segment "GFX"\n_gfx_chars:\n')
     # tallennetaan pareina: koodi + 8 tavua, loppuu koodiin 255 (ei käytössä)
     for code in sorted(chars):
         f.write('  .byte %d,%s\n' % (code, ','.join('$%02x' % b for b in chars[code])))
     f.write('  .byte 255\n')
-    f.write('.segment "RODATA"\n_snowbase:\n  .byte %s\n' % ','.join('$%02x' % b for c in SNOWBASE for b in c))
+    f.write('.segment "RODATA"\n_bedch:\n')
+    for k in range(0, len(BEDCH), 24):
+        f.write('  .byte %s\n' % ','.join('$%02x' % b for b in BEDCH[k:k + 24]))
+    f.write('_snowbase:\n  .byte %s\n' % ','.join('$%02x' % b for c in SNOWBASE for b in c))
     f.write('.segment "DATA"\n_snowbuf:\n  .byte %s\n.segment "GFX"\n' % ','.join('$%02x' % b for c in SNOWFL for b in c))
     f.write('_gfx_sprites:\n')
     for s in sprites:

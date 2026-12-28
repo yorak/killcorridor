@@ -92,7 +92,7 @@ The icon beside your health bar shows what fire does right now: shovel, spikes, 
 in yellow, or your gun. The gun is blue while holstered by day and white at night.
 
 By day the sleigh flies in from the top four times, always in this order, and waits 8–18 seconds. It
-carries two items at a time in its bed. Take one, place it and come back: a new one appears about a second later,
+carries two items at a time in its bed. Take one, place it and come back (you can't build where the bed stands): a new one appears about a second later,
 or twice as fast with two players.
 
 | Load | Use |
@@ -153,8 +153,10 @@ A new game starts with the pyssy.
 - **Input:** the CIA 1 ports are set to inputs and the KERNAL keyboard scan is off, so port 1 reads
   cleanly.
 - **Graphics:**
-  - Elf sprites, Santa's sleigh and reindeer, and four new enemy types. The sleigh is four sprites:
-    reindeer, front, bed, and the items on top of the bed.
+  - Elf sprites, Santa's sleigh and reindeer, and four new enemy types. In flight the sleigh
+    takes four sprites: two reindeer, front and bed. When it lands, the bed and its items turn into 3×3
+    characters, using codes that only the night's combo text needs otherwise. Flying presents borrow
+    an elf's target-cell sprite.
   - Spruces with red baubles, snow-capped rocks and ice holes.
   - Grey snowfield by day, black snowy night.
   - Snowfall: the three floor characters are rewritten every 2–4 frames (`snow_step` in `sys.s`).
