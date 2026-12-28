@@ -335,9 +335,9 @@ def loading(t, n):
 def title64(t, n):
     img = crt(shot("song_title", 20 + int(t * FPS)), 192, 66 + 42 * ease(t / 1.2), 1.5 - .5 * ease(t / 1.2), gain=1 + 1.5 * max(0, 1 - t / .2))
     if t > 1.35:
-        img[380:] = (img[380:] * .15).astype(np.uint8)
-        pet(img, "64 KILOBYTES", t - 1.35, .52, YELLOW, 15)
-        pet(img, "OF PURE TERROR", t - 1.75, .72, WHT, 15)
+        img[448:] = (img[448:] * .12).astype(np.uint8)
+        pet(img, "64 KILOBYTES", t - 1.35, .56, YELLOW, 15)
+        pet(img, "OF PURE TERROR", t - 1.75, .75, WHT, 15)
     return img
 
 
