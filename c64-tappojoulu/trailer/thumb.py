@@ -19,11 +19,11 @@ def krampus():
 def pixels():
     img = crt(snow64(3.0))
     im = char(104, PURPLE)
-    q = 88
+    q = 72
     big = im.repeat(q, 0).repeat(q * 2 if im.shape[1] == 4 else q, 1)
     big[..., :3] = (big[..., :3] * 1.25).clip(0, 255).astype(np.uint8)
     h, w = big.shape[:2]
-    x, y = 1455 - w // 2, 60
+    x, y = 1465 - w // 2, 40
     a = big[..., 3:] / 255.
     glow = cv2.GaussianBlur(cv2.copyMakeBorder((big[..., :3] * a).astype(np.uint8), 90, 90, 90, 90, cv2.BORDER_CONSTANT), (0, 0), 45)
     x0, y0 = x - 90, max(0, y - 90)
@@ -44,8 +44,9 @@ mask = (np.arange(W)[None] > edge[:, None])[..., None]
 img = np.where(mask, b, a)
 cv2.line(img, (1040, 0), (860, H), (0, 0, 0), 34, cv2.LINE_AA)
 cv2.line(img, (1040, 0), (860, H), (255, 255, 255), 16, cv2.LINE_AA)
-img[-260:] = (img[-260:] * np.linspace(1, .35, 260)[:, None, None]).astype(np.uint8)
-stamp(img, title("THE BOX", "hud", 300, GOLD, .02), 465, 905, 1, 1, -.05)
-stamp(img, petscii("THE GAME", YELLOW, 14), 1410, 915)
-stamp(img, tag([("C64", 14, 150, 0), ("REALLY.", 180, 78, 0)], (60, 60, 230), (255, 255, 255)), 165, 118, .62, 1, -.12)
+img[-420:] = (img[-420:] * np.linspace(1, .3, 420)[:, None, None]).astype(np.uint8)
+stamp(img, title("THE GAMER'S SOLUTION TO THE", "hud", 84, STEEL, .02), 450, 765, 1, 1, -.05)
+stamp(img, title("RAM SHORTAGE", "hud", 180, GOLD, 0), 452, 905, 1, 1, -.05)
+stamp(img, petscii("JUST USE", WHT, 14), 1415, 748)
+stamp(img, petscii("A C64", YELLOW, 22), 1415, 895)
 cv2.imwrite(out, cv2.resize(img, (1280, 720), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 93])
