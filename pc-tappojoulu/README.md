@@ -260,7 +260,7 @@ Needs Go 1.27, Python 3 and, for Linux, a C compiler and headers
 | `tools/render/` | Models all sprites as distance fields and ray-marches them into `assets/*.png`. Run `go run ./tools/render assets` after changing a model (4 minutes on 4 cores). `go run ./tools/render /tmp/look sleigh,rail` renders only those, for a look |
 | `assets/fonts/` | Bebas Neue and Creepster, SIL Open Font License |
 | `sim/rules.go` | The numbers of the core loop, before and after tuning |
-| `tools/playtest/` | Compares the plans and where bots get stuck, and trains their decision network |
+| `tools/playtest/` | Compares the plans and where bots get stuck |
 | `tools/quality/` | Plays, scores and tunes the game, and plots how it developed |
 | `input.go`, `main.go` | Devices, title screen, game loop |
 | `online.go` | Rooms: code entry, who sits where, what guests see |
@@ -332,11 +332,13 @@ rocks cannot stall the night.
 
 Preparation pays for those who know how. For beginners and average bots it makes no clear difference.
 
+**A learned bot** was tried and dropped: a network with four neurons on top of the hand-written judgement of a step, trained with an
+evolution strategy on 225 close nights. In 216 pairs of new sessions it made no difference (+0.4 ± 0.3 nights, then -0.2 ± 0.3).
+
 **Limits**
 
 - Bots are not people. They talk to nobody, finish the stages of a day faster, and fun is not measured.
 - Uncertainty is still negative: many nights are decided before they end.
-- A single player lasts about six minutes. The rules are tuned for 3–6.
 
 ## Tests
 

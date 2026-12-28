@@ -28,7 +28,6 @@ type Skill struct {
 	Policy Policy
 	Plan   Plan
 	Style  Style
-	Brain  *Brain
 }
 
 // Plan is a strategy: the tools a player bothers with. The gun is always there.
@@ -60,9 +59,9 @@ func (p Plan) uses(kind uint8) bool {
 
 // The players of the self-play trials, from worst to best.
 var (
-	Novice  = Skill{"novice", 24, 0.26, false, false, false, Policy{0.7, 0.5, 0.1, 0.3, 0.5, 0.1}, All, Castle, nil}
-	Regular = Skill{"regular", 15, 0.13, true, true, false, Policy{1.4, 2, 0.5, 0.6, 0.6, 0.3}, All, Castle, nil}
-	Veteran = Skill{"veteran", 9, 0.06, true, true, true, Policy{2, 4, 0.8, 1, 0.6, 0.5}, All, Castle, nil}
+	Novice  = Skill{"novice", 24, 0.26, false, false, false, Policy{0.7, 0.5, 0.1, 0.3, 0.5, 0.1}, All, Castle}
+	Regular = Skill{"regular", 15, 0.13, true, true, false, Policy{1.4, 2, 0.5, 0.6, 0.6, 0.3}, All, Castle}
+	Veteran = Skill{"veteran", 9, 0.06, true, true, true, Policy{2, 4, 0.8, 1, 0.6, 0.5}, All, Castle}
 	Skills  = []Skill{Novice, Regular, Veteran}
 )
 
@@ -932,20 +931,6 @@ func (b *Bot) value(w *World, p *Player, x, y float64, t *Zombie) (v float64) {
 	}
 	free := float64(room) / 8
 	v -= b.Policy.Threat*threat + b.Policy.Crowd*crowd + b.Policy.Goal*far - b.Policy.Range*0.3*see - b.Policy.Room*free
-	if b.Brain != nil {
-		gun := p.In(Guns)
-		in := [brainIn]float64{threat, h, crowd, see, far, free, float64(p.HP) / 100, 1, min(1, float64(len(w.Zombies))/40),
-			math.Hypot(x-W*Cell/2, y-H*Cell/2) / 100, 1, 0}
-		if m := Magazine[gun.K]; m > 0 {
-			in[7] = float64(gun.M) / float64(m)
-		}
-		if t != nil { // towards the target or away
-			dx, dy := t.X-p.X, t.Y-p.Y
-			d := math.Hypot(dx, dy) + 1
-			in[10], in[11] = min(1, d/100), ((x-p.X)*dx+(y-p.Y)*dy)/d/9
-		}
-		v += b.Brain.judge(&in)
-	}
 	return v
 }
 

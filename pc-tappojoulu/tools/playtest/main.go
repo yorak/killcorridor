@@ -94,23 +94,12 @@ func play(seed uint64, n int, k sim.Skill) (r result) {
 func main() {
 	worlds := flag.Int("n", 24, "worlds per team")
 	first := flag.Uint64("first", 5000, "first world")
-	gens := flag.Int("train", 0, "evolve the bots' brain for this many generations")
-	pick := flag.String("brain", "", "play with the brain in this `file` (from -train) next to none")
 	set := flag.String("set", "", "rules to change, e.g. \"Stakes=12 WaveBase=30\"")
 	brief := flag.Bool("brief", false, "one line: four players only")
 	flag.Parse()
 	rules.Director = 0
 	tweak(*set)
-	if *gens > 0 {
-		train(*gens, *first)
-		return
-	}
 	t := time.Now()
-	if *pick != "" {
-		compare(*pick, *worlds, *first)
-		fmt.Printf("%.0f s\n", time.Since(t).Seconds())
-		return
-	}
 	for _, sk := range sim.Skills {
 		if *brief {
 			fmt.Printf("  %s", sk.Name)
