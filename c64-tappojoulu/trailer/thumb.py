@@ -6,14 +6,14 @@ from cut import *
 
 
 def krampus():
-    s, cam = forest(), Cam(672, 268, 2.35, home=(672, 268))
+    s, cam = forest(), Cam(672, 240, 2.2, home=(672, 240))
     img = s.draw(cam, 1.0, 3.0, 1.0, 1.0, .5).astype(np.float32) / 255
     img = img ** .72 * 1.25  # it is seen small, and often in daylight
     img = (img * 255).clip(0, 255).astype(np.uint8)
     m = cam.matrix(1)
     for x in (656, 684):
         light(img, m, x, 240, 34, (30, 30, 255), 1.6)
-    return np.roll(img, -450, 1)
+    return np.roll(img, -385, 1)
 
 
 def pixels():
@@ -49,4 +49,5 @@ stamp(img, title("THE GAMER'S SOLUTION TO THE", "hud", 84, STEEL, .02), 450, 765
 stamp(img, title("RAM SHORTAGE", "hud", 180, GOLD, 0), 452, 905, 1, 1, -.05)
 stamp(img, petscii("JUST USE", WHT, 14), 1415, 748)
 stamp(img, petscii("A C64", YELLOW, 22), 1415, 895)
+stamp(img, tag([("NEW GAME", 22, 122, 0), ("OFFICIAL TEASER", 178, 76, 0)], (60, 60, 230), (255, 255, 255)), 186, 122, .7, 1, -.1)
 cv2.imwrite(out, cv2.resize(img, (1280, 720), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 93])
