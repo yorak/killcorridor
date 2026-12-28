@@ -9,7 +9,9 @@ BOOT = GOOD + 1.5
 LOADING = BOOT + 1.9
 TITLE = LOADING + 2.6
 JINGLE = 1.9153  # a bar of the title song, which plays from TITLE to NIGHT: 16 steps of 6 frames
-PAIRS = TITLE + 2 * JINGLE  # a painting, then what the machine makes of it
+TALK = TITLE + 2 * JINGLE
+WORDS = (.15, 1.62, 3.0, 4.85)  # after TALK: real elfish, no, Finnish; the land of Santa, no, Joulupukki
+PAIRS = TALK + 3 * JINGLE  # a painting, then what the machine makes of it
 PAINT = PIXEL = JINGLE
 CAST = PAIRS + 6 * JINGLE
 GRID = CAST + 2.36
@@ -28,6 +30,7 @@ VOICE = [  # when, which line (voice/NAME.wav), how loud
     (STICK + TOOK[1], "took", 1),
     (STUCK + .3, "stuck", 1),
     (GOOD + .06, "good", 1.3),
+    *((TALK + t, n, 1.1) for t, n in zip(WORDS, ("elfish", "finnish", "santa", "joulupukki"))),
     (PAIRS + .1, "forests", 1.1),
     (PAIRS + PAINT + PIXEL + .1, "monsters", 1.1),
     (PAIRS + 2 * (PAINT + PIXEL) + .1, "heroes", 1.1),

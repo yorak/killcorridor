@@ -26,7 +26,7 @@ if [ ! -f "$FILM/song_night/log.json" ]; then
 	python3 wild.py w1 6650 3 7 3 2 6 1000 0
 	python3 wild.py w2 6651 5 8 3 3 6 1100 14
 	python3 wild.py w3 6652 8 9 1 3 5 1100 16
-	python3 songs.py title 900 6671
+	python3 songs.py title 1850 6671
 	python3 songs.py night 1500 6672
 fi
 python3 "$here/cut.py" "$FILM" "$art" "$work/teaser64.mp4"

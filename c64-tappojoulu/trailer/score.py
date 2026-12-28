@@ -113,6 +113,9 @@ def main():
     put(fx, drive(1.7), LOADING + .1, 1.0)
     for k in range(4):
         put(fx, key(), LOADING + 1.9 + k / 14, .5)
+    for k in (1, 3):  # crossed out
+        put(fx, beep(45, .1), TALK + WORDS[k] - .16, .3)
+        put(fx, beep(76, .1), TALK + WORDS[k], .16)
     put(chip, fade(song(NIGHT - TITLE), .002, .01), TITLE, 1)  # it never stops
     x = bus()
     for i in range(3):
@@ -139,7 +142,7 @@ def main():
         i, j = int(a * SR), int(z * SR)  # the orchestra steps back, the chip goes on
         wet[i:j] *= np.maximum(0, 1 - np.arange(j - i) / SR / .22)[:, None] ** 2
         wet[j:j + 480] *= np.linspace(0, 1, 480)[:, None]
-    g = np.interp(np.arange(N) / SR, *zip(*[(0, 1), (PAIRS - .1, 1)] + [p for i in range(3) for p in ((PAIRS + 2 * i * JINGLE + .15, .5), (PAIRS + (2 * i + 1) * JINGLE - .1, .5), (PAIRS + (2 * i + 1) * JINGLE + .1, .8), (PAIRS + (2 * i + 2) * JINGLE - .1, .8))]
+    g = np.interp(np.arange(N) / SR, *zip(*[(0, 1), (TALK, 1), (TALK + .1, .55), (PAIRS - .1, .55)] + [p for i in range(3) for p in ((PAIRS + 2 * i * JINGLE + .15, .5), (PAIRS + (2 * i + 1) * JINGLE - .1, .5), (PAIRS + (2 * i + 1) * JINGLE + .1, .8), (PAIRS + (2 * i + 2) * JINGLE - .1, .8))]
                                              + [(CAST + .1, .38), (GRID, .38), (GRID + .1, .8), (FILLS + 1, .7), (FILLS + 2.8, .5), (NIGHT - 1.7, .5), (NIGHT - 1.6, .9), (NIGHT - .05, .9), (NIGHT, 1)]))
     chip *= g[:, None]
     orch += wet

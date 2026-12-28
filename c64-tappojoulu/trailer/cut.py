@@ -318,6 +318,34 @@ def night(now):
     return crt(snow64(now))
 
 
+def talk(t, n):
+    """Two corrections to the advertisement."""
+    img = night(TALK + t)
+
+    def line(s, at, x, y, col, scale=12):
+        """Text that starts at a column, 40 to the screen as on the machine. Returns where it ends."""
+        w = len(s) * 8 * scale
+        pet(img, s, t - at, y, col, scale, (x + w / 2) / W)
+        return x + w + 8 * scale
+
+    def strike(at, x, y, letters, scale=12):
+        k = min(1, max(0, (t - at) / .12))
+        if k:
+            w = int((letters * 8 * scale + 40) * k) // scale * scale
+            cv2.rectangle(img, (x - 20, int(H * y) - 7), (x - 20 + w, int(H * y) + 6), tuple(int(c) for c in RED), -1)
+    x0 = (W - 19 * 96) // 2
+    line("WITH REAL", WORDS[0], x0, .2, WHT)
+    x = line("ELFISH", WORDS[0] + .6, x0, .33, GREEN)
+    line("FINNISH TALK", WORDS[1], x, .33, YELLOW)
+    strike(WORDS[1] - .16, x0, .33, 6)
+    x0 = (W - 16 * 96) // 2
+    line("FROM THE LAND OF", WORDS[2], x0, .62, WHT)
+    x = line("SANTA", WORDS[2] + 1.0, x0, .75, GREEN)
+    line("JOULUPUKKI", WORDS[3], x, .75, YELLOW)
+    strike(WORDS[3] - .16, x0, .75, 5)
+    return img
+
+
 def tube(img):
     """A little of the big tube over a painting, so that it belongs to the machine."""
     return (img * (.55 + .45 * once("glass", glass)[1])).clip(0, 255).astype(np.uint8)
@@ -564,7 +592,7 @@ def sting(t, n):
 THOUSAND = ("w2", 895)
 COLL = (2.0, 3.15, 4.3, 5.45)
 cuts = json.loads((HERE / "shots.json").read_text())
-CUTS = [(RATING, rating), (SERVER, server), (STICK, stick), (STUCK, stuck), (GOOD, good), (BOOT, boot), (LOADING, loading), (TITLE, title64)]
+CUTS = [(RATING, rating), (SERVER, server), (STICK, stick), (STUCK, stuck), (GOOD, good), (BOOT, boot), (LOADING, loading), (TITLE, title64), (TALK, talk)]
 CUTS += [(PAIRS + 2 * i * JINGLE, pair(i)) for i in range(3)] + [(CAST, crowd), (GRID, cast), (FILLS, fills)]
 COLOURS = dict(white=WHT, yellow=YELLOW, cyan=CYAN, red=RED, green=GREEN, blue=LBLUE)
 for c in cuts:
