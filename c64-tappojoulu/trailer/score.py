@@ -44,6 +44,28 @@ def beep(m, d=.12, duty=.5):
     return fade(np.where(hz(m) * t % 1 < duty, 1, -1) * np.exp(-5 * t / d * .4) * .5, .001, .01)
 
 
+def longnote(d):
+    """A held G of the pulse wave that is driven harder and harder until it gives up."""
+    t = T(d)
+    k = t / d
+    sag = np.where(k > .8, ((k - .8) / .2) ** 2 * -14, 0)  # semitones: the power goes
+    wob = .02 * np.sin(6.283 * 5.5 * t) * np.clip(t, 0, 1) + .5 * k ** 4 * np.sin(6.283 * 11 * t)
+    out = []
+    for side in (-1, 1):
+        x = 0
+        for m, g in ((31, .45), (43, 1), (55, .7), (62, .5 * k)):
+            ph = np.cumsum(hz(m + sag + wob + side * .05 * k)) / SR
+            x = x + g * (np.where(ph % 1 < .5 + .35 * np.sin(6.283 * .4 * t + side * .3), 1, -1) + .0)
+        x = filt(x * .3, "low", 420)  # round and soft, so that there is something to break
+        x = np.tanh(x * (1.2 + 60 * k ** 3)) * (1 - .55 * k) + .5 * k ** 1.5 * np.sin(x * (2 + 40 * k ** 2))  # driven, then folded over
+        step = 1 + 22 * np.clip((k - .35) / .65, 0, 1) ** 2  # and fewer and fewer samples of it
+        i = np.cumsum(1 / step).astype(int)
+        x = x[np.unique(i, return_index=True)[1][i - i[0]]]
+        out.append(filt(x, "band", (45, 9000)))
+    env = np.minimum(1, t / .01) * (1.1 - .1 * k) * np.clip((1 - k) / .1, 0, 1) ** 1.5
+    return np.stack(out, 1) * env[:, None] * .5
+
+
 def key():
     t = T(.05)
     return fade(filt(rng.standard_normal(len(t)), "band", (900, 5200)) * np.exp(-130 * t) + .6 * np.sin(6.283 * 210 * t) * np.exp(-90 * t), .0005)
@@ -149,15 +171,16 @@ def main():
     put(fx, beep(45, .16, .25), NIGHT - 1.68, .5)
     put(fx, beep(40, .4, .25), NIGHT - 1.3, .5)
     # act three: the game's own night song, its shots and explosions
-    put(chip, fade(tape("song_night", None, bar(36) - NIGHT), .002, .004), NIGHT, 1.15)
+    put(chip, fade(tape("song_night", None, LAST - NIGHT), .002, .004), NIGHT, 1.15)
     for name, frm, fast, at, d in json.loads(CUES.read_text()):
         if fast == 1:
             put(fx, fade(tape(name, frm, d), .004, .01), at, .8)
     x = bus()
     for b in (4, 20, 26, 28):
         put(x, hit(.9), bar(b), .55)
-    put(x, hit(1.4), bar(36), 1.0)
+    put(x, hit(1.4), LAST, .7)
     put(x, hit(1), bar(24), .8)
+    put(chip, longnote(VELVET - LAST - .45), LAST, 1.0)
     # act four: velvet
     put(x, pad((50, 57, 62, 66), CARD - VELVET, 900, 1.0), VELVET, .14)
     put(x, choir((62, 66, 69), CARD - VELVET, 1.0), VELVET, .09)
@@ -185,10 +208,10 @@ def main():
         return np.clip(np.convolve(np.abs(x).max(1), np.ones(n) / n, "same")[:, None] * 4, 0, 1)
     duck = level(voice, .2)
     mix = orch * (1 - .55 * duck) * .6 + chip * (1 - .6 * duck) * 1.0 + fx * (1 - .5 * duck) * .8 + voice * 1.1
-    for a, z in ((GOOD - .25, GOOD), (bar(36) + .25, VELVET)):  # silence before it lands
+    for a, z in ((GOOD - .25, GOOD), (VELVET - .5, VELVET)):  # silence before it lands
         i, j = int(a * SR), int(z * SR)
         mix[i:j] *= np.linspace(.2, 0, j - i)[:, None] ** 2
-    at, db = zip((0, -4), (SERVER, -5), (GOOD - .1, -4), (GOOD, 0), (BOOT, -3), (TITLE, 0), (NIGHT, 0), (bar(28), 1.5), (bar(36), 1.5), (VELVET, -4), (EDITION + 3.4, -3), (EDITION + 3.45, 0), (CARD, 0), (STING, -3))
+    at, db = zip((0, -4), (SERVER, -5), (GOOD - .1, -4), (GOOD, 0), (BOOT, -3), (TITLE, 0), (NIGHT, 0), (bar(28), 1.5), (VELVET - .1, 1.5), (VELVET, -4), (EDITION + 3.4, -3), (EDITION + 3.45, 0), (CARD, 0), (STING, -3))
     mix *= 10 ** (np.interp(np.arange(N) / SR, at, db) / 20)[:, None]
     mix = limit(filt(mix * 1.15, "low", 17000), .62)
     with wave.open(str(OUT), "wb") as w:

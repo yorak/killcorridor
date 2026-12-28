@@ -476,6 +476,30 @@ def play(name, frm, words=(), x0=192, y0=108, z0=1.0, x1=None, y1=None, z1=None,
     return f
 
 
+def rundown(t, n):
+    """The last fight slows, falls out of tune and goes dark."""
+    d = n - .8  # and then a breath of nothing
+    if t >= d:
+        return black()
+    k = t / d
+    last = once("last", lambda: max(int(p.stem) for p in (FILM / LASTSHOT[0]).glob("*.png")))
+    left = last - LASTSHOT[1]
+    small = shot(LASTSHOT[0], LASTSHOT[1] + int(left * (1 - (1 - k) ** (FPS * d / left))))  # from full speed to a stop
+    bad = k ** 1.8
+    r = np.random.default_rng(int(t * 25))
+    y = np.arange(216)
+    off = 26 * bad * np.sin(y * .045 + t * 9) * np.sin(t * 5.3) + 5 * bad * r.standard_normal(216)
+    for _ in range(int(5 * bad + .5)):  # bands that tear loose
+        a = int(r.integers(0, 200))
+        off[a:a + int(r.integers(4, 26))] += r.uniform(-90, 90) * bad
+    small = np.stack([np.roll(small[i], int(off[i]), 0) for i in y])
+    if bad > .1:
+        small = np.dstack([np.roll(small[..., 0], -int(5 * bad), 1), small[..., 1], np.roll(small[..., 2], int(5 * bad), 1)])
+        small = (small.astype(np.float32) + r.normal(0, 38 * bad, small.shape[:2])[..., None] * (r.random((216, 1, 1)) < .6)).clip(0, 255).astype(np.uint8)
+    img = crt(small, 192 + 38 * (1 - ease(k)), 108 + 52 * (1 - ease(k)), 2.5 - 1.45 * ease(k))
+    return (img * (1 - ease(max(0, (k - .3) / .7)))).astype(np.uint8)
+
+
 def score_card(stars, what, why, clip):
     def f(t, n):
         img = (crt(shot(clip[0], clip[1] + int(t * FPS)), z=1.25) * .3).astype(np.uint8)
@@ -604,7 +628,8 @@ for c in cuts:
         CUTS.append((bar(c["bar"]), score_card(*c["review"], (c["film"], c["from"]))))
     else:
         CUTS.append((bar(c["bar"]), play(c["film"], c["from"], [(at, s, y, COLOURS[k], z) for at, s, y, k, z in c.get("words", [])], *c.get("cam", []), **c.get("how", {}))))
-CUTS += [(bar(36), lambda t, n: black()), (VELVET, velvet), (EDITION, edition), (CARD, card), (STING, sting)]
+LASTSHOT = CUTS[-1][1].clip[0], CUTS[-1][1].clip[1] + 18
+CUTS += [(LAST, rundown), (VELVET, velvet), (EDITION, edition), (CARD, card), (STING, sting)]
 
 
 def frame(now):
