@@ -125,7 +125,7 @@ def main():
             put(fx, beep(m, d, .25), at + PAINT + .06 + k * .17, .5)
         put(fx, beep(76, .06), at + PAINT + .55, .3)
     swell(CAST, GRID - CAST, 3, x)
-    put(x, hit(1.2), CAST, .6)
+    put(x, hit(1.2), CAST, .35)
     for k in range(10):
         put(fx, beep(60 + 2 * k, .035, .25), GRID + k * .045, .25)
     put(fx, beep(72, .1), GRID + .22, .35)
@@ -142,8 +142,8 @@ def main():
         i, j = int(a * SR), int(z * SR)  # the orchestra steps back, the chip goes on
         wet[i:j] *= np.maximum(0, 1 - np.arange(j - i) / SR / .22)[:, None] ** 2
         wet[j:j + 480] *= np.linspace(0, 1, 480)[:, None]
-    g = np.interp(np.arange(N) / SR, *zip(*[(0, 1), (TALK, 1), (TALK + .1, .55), (PAIRS - .1, .55)] + [p for i in range(3) for p in ((PAIRS + 2 * i * JINGLE + .15, .5), (PAIRS + (2 * i + 1) * JINGLE - .1, .5), (PAIRS + (2 * i + 1) * JINGLE + .1, .8), (PAIRS + (2 * i + 2) * JINGLE - .1, .8))]
-                                             + [(CAST + .1, .38), (GRID, .38), (GRID + .1, .8), (FILLS + 1, .7), (FILLS + 2.8, .5), (NIGHT - 1.7, .5), (NIGHT - 1.6, .9), (NIGHT - .05, .9), (NIGHT, 1)]))
+    g = np.interp(np.arange(N) / SR, *zip(*[(0, 1), (TALK, 1), (TALK + .1, .32), (PAIRS - .4, .32)] + [p for i in range(3) for p in ((PAIRS + 2 * i * JINGLE + .15, .5), (PAIRS + (2 * i + 1) * JINGLE - .1, .5), (PAIRS + (2 * i + 1) * JINGLE + .1, .8), (PAIRS + (2 * i + 2) * JINGLE - .1, .8))]
+                                             + [(CAST + .1, .3), (GRID, .3), (GRID + .1, .8), (FILLS + 1, .7), (FILLS + 2.8, .5), (NIGHT - 1.7, .5), (NIGHT - 1.6, .9), (NIGHT - .05, .9), (NIGHT, 1)]))
     chip *= g[:, None]
     orch += wet
     put(fx, beep(45, .16, .25), NIGHT - 1.68, .5)
