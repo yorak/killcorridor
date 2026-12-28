@@ -425,7 +425,7 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			if e.Who < 0 && w.Sleigh.On && !w.Sleigh.Evil && w.Phase == sim.Day { // the sleigh went through it
 				v.shake = math.Min(9, v.shake+2)
 				for range 4 {
-					v.piece(map[bool]string{true: "stone", false: "splinter"}[uint8(e.N) == sim.Rock], x, y, w.Sleigh.Dir, 0, 2.6, false)
+					v.piece("splinter", x, y, w.Sleigh.Dir, 0, 2.6, false)
 				}
 				v.puff(pDust, x, y, 2, 1.6, 10, cSnow, 34)
 			}
@@ -433,10 +433,6 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			case sim.Wood:
 				for range 9 {
 					v.piece("splinter", x, y, 0, 0, 1.3, false)
-				}
-			case sim.Rock:
-				for range 7 {
-					v.piece("stone", x, y, 0, 0, 1.2, false)
 				}
 			case sim.Tree:
 				for range 6 {
@@ -450,9 +446,6 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			snd("break")
 		case sim.EvDig:
 			c := cSnow
-			if e.N == int(sim.Rock) {
-				v.piece("stone", x, y, 0, 0, 0.8, false)
-			}
 			for range 7 {
 				v.puff(pDust, x+rnd(-3, 3), y, 2, 0.5, 4, c, 20)
 			}
@@ -475,6 +468,9 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			snd("rage")
 		case sim.EvClimb:
 			v.puff(pDust, x, y-8, 6, 0.4, 4, cSnow, 20)
+			if w.Map[e.N] == sim.Rock {
+				v.piece("stone", x, y, 0, 0, 0.8, false)
+			}
 			snd("thud")
 		case sim.EvDry:
 			v.pop(x, y-16, 38, "CLICK", cGrey)

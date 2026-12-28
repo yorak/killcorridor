@@ -298,7 +298,7 @@ func TestSleighPloughsItsWay(t *testing.T) {
 		}
 		x, y := XY(At(SleighX, SleighY))
 		broken := 0
-		for i, k := range []uint8{Wood, Rock, Tree, Pit, Spike, Parcel, Water} {
+		for i, k := range []uint8{Wood, Tree, Pit, Spike, Parcel, Water} {
 			c := At(x+float64(i-3)*Cell, y)
 			w.Map[c], w.HP[c] = k, max(1, MaxHP[k])
 		}
@@ -316,7 +316,7 @@ func TestSleighPloughsItsWay(t *testing.T) {
 				t.Fatalf("seed %d: tile %d under the sleigh", seed, k)
 			}
 		}
-		if broken < 5 {
+		if broken < 4 {
 			t.Fatal("nothing splintered")
 		}
 		p := w.Players[0]
@@ -329,7 +329,7 @@ func TestSleighPloughsItsWay(t *testing.T) {
 
 // TestWalledInByDay: there is always a way to the shovels.
 func TestWalledInByDay(t *testing.T) {
-	for _, k := range []uint8{Wood, Rock, Tree} {
+	for _, k := range []uint8{Wood, Tree} {
 		w := arena(1)
 		c := C(21, 15)
 		w.Map[c], w.HP[c] = k, MaxHP[k]
@@ -573,7 +573,7 @@ func (w *World) check(t *testing.T) {
 			continue
 		}
 		n++
-		if z.Dead || z.Cell != c || w.Map[c] >= Solid || w.pbox[c] > 0 {
+		if z.Dead || z.Cell != c || w.Map[c] >= Solid && w.Map[c] != Rock && w.Map[c] != Wood && w.Map[c] != Parcel || w.pbox[c] > 0 {
 			t.Fatalf("tick %d: bad zombie in cell %d: dead=%v cell=%d tile=%d box=%d", w.Tick, c, z.Dead, z.Cell, w.Map[c], w.pbox[c])
 		}
 	}
@@ -1451,28 +1451,111 @@ func TestUnwrappingShowsItOff(t *testing.T) {
 	}
 }
 
-func TestCrowdClimbsOverRocks(t *testing.T) {
-	for _, n := range []int{2, 9} {
-		w := tree(1)
-		w.put(w.Players[0], 3, 3)
-		w.night()
-		for y := 1; y < H-1; y++ { // no way round, but only one rock thick
-			w.Map[C(40, y)], w.HP[C(40, y)] = Rock, 470
+// barrier is a wall of k from edge to edge at x = 40, with the monsters on the far side of the tree.
+func barrier(k uint8) *World {
+	w := tree(1)
+	w.put(w.Players[0], 3, 3)
+	w.night()
+	for y := 1; y < H-1; y++ {
+		w.Map[C(40, y)], w.HP[C(40, y)] = k, MaxHP[k]
+	}
+	w.dirty = true
+	run(w, 8)
+	return w
+}
+
+func TestMonstersClimbRocks(t *testing.T) {
+	w := barrier(Rock)
+	z := zomb(t, w, 41, 14, Krampus)
+	at := func(limit int, ok func() bool) (n int) {
+		for ; !ok() && n < limit; n++ {
+			run(w, 1)
 		}
-		w.dirty = true
-		run(w, 8)
+		return
+	}
+	at(300, func() bool { return z.Cell%W == 40 })
+	if n := at(900, func() bool { return z.Cell%W < 40 }); n < 3*TPS || n > 6*TPS {
+		t.Fatalf("over it in %d ticks", n)
+	}
+	if w.Map[C(40, 14)] != Rock {
+		t.Fatal("the rock broke")
+	}
+}
+
+func TestCrowdTramplesItsWayOverPalisades(t *testing.T) {
+	for _, n := range []int{2, 12} {
+		w := barrier(Wood)
 		for i := range n {
-			zomb(t, w, 42+i%3, 14+i/3, Krampus)
+			zomb(t, w, 42+i%3, 13+i/3, Krampus)
 		}
-		over := false
+		over := 0
 		for range 60 * 15 {
 			run(w, 1)
 			for _, z := range w.Zombies {
-				over = over || z.Cell%W < 40
+				if z.Cell%W < 40 {
+					over++
+				}
+			}
+			if over > 0 {
+				break
 			}
 		}
-		if over != (n > 5) {
-			t.Fatalf("%d monsters: over %v", n, over)
+		dead := w.KillsBy[ByOwn]
+		if n == 2 && (over > 0 || dead > 0) || n == 12 && (over == 0 || dead < pile) {
+			t.Fatalf("%d monsters: over %v, %d trampled", n, over, dead)
+		}
+		for y := 1; y < H-1; y++ {
+			if w.Map[C(40, y)] != Wood {
+				t.Fatal("they broke through instead")
+			}
+		}
+	}
+}
+
+// Rocks and palisades are worth a detour: the horde takes a hole far away.
+func TestHordeGoesRoundWhatItCouldClimb(t *testing.T) {
+	for _, k := range []uint8{Rock, Wood} {
+		w := barrier(k)
+		w.Map[C(40, 26)] = Snow
+		w.dirty = true
+		run(w, 8)
+		z := zomb(t, w, 42, 14, Krampus)
+		for range 60 * 20 {
+			run(w, 1)
+			if z.Cell%W == 40 {
+				break
+			}
+		}
+		if z.Cell != C(40, 26) {
+			t.Fatalf("tile %d: at %d,%d", k, z.Cell%W, z.Cell/W)
+		}
+	}
+}
+
+func TestNothingBreaksARock(t *testing.T) {
+	w := arena(1)
+	c := C(21, 15)
+	w.Map[c], w.HP[c] = Rock, MaxHP[Rock]
+	run(w, 60, Input{Fire: true, AX: 1})
+	w.damage(c, 9999, 0)
+	w.explode(boom{c, 4, 0, -1})
+	w.base[c], w.Map[c] = Rock, Parcel // lights on it go off
+	w.damage(c, 9999, 0)
+	if run(w, 30); w.Map[c] != Rock {
+		t.Fatalf("tile %d", w.Map[c])
+	}
+	for seed := range uint64(40) { // so the sleigh must not find one
+		w := New(seed)
+		for range 6 {
+			w.AddPlayer()
+		}
+		for _, d := range []float64{-1, 1} {
+			w.Sleigh.Dir = d
+			for c, k := range w.Map {
+				if k == Rock && (w.under(c, SleighX) || w.under(c, SleighX-60*d)) {
+					t.Fatalf("seed %d: a rock under the sleigh", seed)
+				}
+			}
 		}
 	}
 }
@@ -1536,31 +1619,97 @@ func TestDashTacklesMonsters(t *testing.T) {
 	}
 }
 
-// One monster that nobody can find must not keep the night going forever.
-func TestLostStragglerDoesNotStallTheNight(t *testing.T) {
-	w := arena(1)
+// Monsters that are walled in by rocks get out, one by one.
+func TestNightEndsWithMonstersBehindRocks(t *testing.T) {
+	w := tree(1)
+	w.put(w.Players[0], 3, 3)
 	w.night()
-	z := zomb(t, w, 40, 5, 0)
+	z := zomb(t, w, 50, 5, 0)
 	for _, d := range [][2]int{{-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}} {
-		c := C(40+d[0], 5+d[1])
-		w.Map[c], w.HP[c] = Rock, 9999
+		w.Map[C(50+d[0], 5+d[1])] = Rock
 	}
-	w.ToSpawn, w.lastSpawn = 0, 0
-	run(w, stragglers-10, Input{})
-	if w.Phase != Night || z.Dead {
-		t.Fatal("the night ended too early")
+	w.dirty = true
+	run(w, 60*12)
+	if apart(z.Cell, C(50, 5)) < 2 {
+		t.Fatal("still in there")
 	}
-	run(w, 60, Input{})
-	if w.Phase != Day {
-		t.Fatalf("still night, %d left", len(w.Zombies))
+}
+
+// The planned line keeps the horde out but for the hole.
+func TestLongWallsHaveOneHoleEach(t *testing.T) {
+	for seed := range uint64(40) {
+		w := New(seed)
+		w.AddPlayer()
+		w.NightNo = int(seed%4) * 2
+		w.setSpawners()
+		b := NewBot(Veteran, 1)
+		b.Style = Line
+		w.updateFlow()
+		run(w, 8)
+		b.chooseLine(w)
+		if len(b.line) == 0 {
+			t.Errorf("seed %d, %d gates: no line", seed, w.NSpawners)
+			continue
+		}
+		reach := func() bool {
+			seen, todo := [NC]bool{}, slices.Clone(w.Spawners[:w.NSpawners])
+			for len(todo) > 0 {
+				c := todo[0]
+				todo = todo[1:]
+				for _, o := range nb4 {
+					if n := c + o; n >= 0 && n < NC && !seen[n] && (w.Map[n] < Solid || w.Map[n] == Yule) {
+						if w.Map[n] == Yule {
+							return true
+						}
+						seen[n] = true
+						todo = append(todo, n)
+					}
+				}
+			}
+			return false
+		}
+		if !reach() {
+			t.Fatal("no way in the first place")
+		}
+		for _, c := range b.line {
+			w.Map[c] = Wood
+		}
+		if reach() {
+			t.Errorf("seed %d: leaks", seed)
+		}
+		if len(b.holes) != len(b.parts(w)) {
+			t.Errorf("seed %d: %d holes", seed, len(b.holes))
+		}
+		for _, h := range b.holes {
+			if w.Map[h.c] = Snow; !reach() {
+				t.Errorf("seed %d: the hole leads nowhere", seed)
+			}
+			w.Map[h.c] = Wood
+		}
+		t.Logf("seed %d: %d gates, %d cells, %d holes", seed, w.NSpawners, len(b.line), len(b.holes))
 	}
-	w.night() // and many of them get a little longer
-	for i := range 6 {
-		zomb(t, w, 40+i, 5, 0).pin = 1 << 30
+}
+
+// Two of different lanes in a passage one wide, each going the other way.
+func TestHeadOnMonstersPass(t *testing.T) {
+	w := tree(1)
+	w.put(w.Players[0], 3, 27)
+	w.night()
+	for x := 2; x < 20; x++ {
+		w.Map[C(x, 4)], w.Map[C(x, 6)] = Rock, Rock
 	}
-	w.ToSpawn, w.lastSpawn = 0, 2*stragglers-30
-	run(w, 60, Input{})
-	if w.Phase != Day {
-		t.Fatalf("still night, %d left", len(w.Zombies))
+	run(w, 8)
+	a, b := zomb(t, w, 8, 5, Krampus), zomb(t, w, 9, 5, Krampus)
+	a.lane, b.lane = 1, 2
+	for range 300 {
+		for x := range W { // one lane leads to the right, the other to the left
+			for y := range H {
+				w.Lanes[1][C(x, y)], w.Lanes[2][C(x, y)] = int32(100-x), int32(100+x)
+			}
+		}
+		run(w, 1)
+	}
+	if a.Cell%W <= b.Cell%W {
+		t.Fatalf("stuck at %d and %d", a.Cell%W, b.Cell%W)
 	}
 }

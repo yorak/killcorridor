@@ -599,7 +599,7 @@ func (w *World) hook(p *Player, a float64) {
 	for d := 5.0; d < hookReach; d += 2 {
 		x, y = p.X+c*d, p.Y+s*d
 		n := At(x, y)
-		if t := w.Map[n]; t >= Solid {
+		if t := w.Map[n]; t >= Solid && w.Occ[n] == nil {
 			if t != Parcel {
 				fly(p, c, s, d)
 			} else {
@@ -793,7 +793,7 @@ func (w *World) hammer(p *Player) {
 		w.hurtZombie(z, 2, p.Idx, true)
 	}
 	switch t := w.Map[n]; {
-	case t == Rock || t == Tree || t == Wood || t == Parcel:
+	case t == Tree || t == Wood || t == Parcel:
 		w.damage(n, 999, p.Idx)
 	case t == Ice:
 		w.Map[n] = Water

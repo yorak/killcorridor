@@ -10,16 +10,21 @@ const (
 	Hedgehog              // a small closed ring, and pits in front of it for those who chew
 	Ambush                // traps right in front of the gates, and the guns behind them
 	Rovers                // no walls: pits all over the field, and always on the move
+	Line                  // long walls with a hole each, and all guns on that
 	NStyles
 )
 
-func (s Style) String() string { return [NStyles]string{"castle", "hedgehog", "ambush", "rovers"}[s] }
+func (s Style) String() string {
+	return [NStyles]string{"castle", "hedgehog", "ambush", "rovers", "line"}[s]
+}
 
 const hedge = 3 // the ring of the hedgehog's walls
 
 // trenches are the cells where style s wants pits, the most urgent first.
 func (b *Bot) trenches(w *World) (cs []int) {
 	switch b.Style {
+	case Line:
+		return b.pits()
 	case Hedgehog:
 		for r := hedge + 1; r <= hedge+2; r++ {
 			for _, way := range w.Ways {
@@ -56,6 +61,12 @@ func (b *Bot) trenches(w *World) (cs []int) {
 // fence is where style s wants walls, the most urgent first.
 func (b *Bot) fence(w *World) (cs []int) {
 	switch b.Style {
+	case Line:
+		for _, c := range b.line {
+			if !b.isHole(c) {
+				cs = append(cs, c)
+			}
+		}
 	case Hedgehog:
 		for _, way := range w.Ways {
 			if c := crossing(way, hedge); c > 0 {
@@ -119,6 +130,8 @@ func (b *Bot) within(c int) bool {
 // lair is where a bot of this style wants to be at night, or 0.
 func (b *Bot) lair(w *World, p *Player) int {
 	switch b.Style {
+	case Line:
+		return b.firing(w, p)
 	case Hedgehog:
 		at := [6][2]int{{-2, 0}, {2, 0}, {0, -2}, {0, 2}, {-2, -2}, {2, 2}}[p.Idx%6]
 		x, y := W/2+at[0], H/2+at[1]

@@ -173,14 +173,16 @@ func main() {
 		add("palebad", i, func() *model { return palisade(i, true) }, view{size: 52})
 		add("garland", i, func() *model { return garland(i) }, view{size: 52, heading: float64(i)})
 	}
-	add("logs", 0, panel, view{size: 60, heading: -0.12})
-	add("shovel", 0, shovelUp, view{size: 72})
+	for i, h := range []float64{-0.12, 0.2, -0.3, 0.05} {
+		add("logs", i, panel, view{size: 60, heading: h})
+		add("shovel", i, func() *model { return shovelUp(i) }, view{size: 72})
+		add("stakes", i, stakes, view{size: 60, heading: 0.3 + h*4})
+		add("lights", i, lights, view{size: 60, heading: h * 4})
+	}
 	add("yule", 0, func() *model { return spruce(1, true) }, view{heading: 1, size: 100})
-	add("stakes", 0, stakes, view{size: 60, heading: 0.3})
 	for i := range 5 {
 		add("paper", i, func() *model { return paper(i) }, view{size: 32, heading: float64(i)})
 	}
-	add("lights", 0, lights, view{size: 60})
 	for k := range 15 {
 		roll := 0.6
 		if k == 10 { // it is the blade one knows it by

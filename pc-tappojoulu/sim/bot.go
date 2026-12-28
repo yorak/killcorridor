@@ -86,6 +86,9 @@ type Bot struct {
 	tired int   // tick until which it carries nothing
 	gap   int   // the way in we leave open, and the direction out of it
 	out   int
+	line  []int // where the long wall goes, the holes in it, and where to stand behind it
+	holes []hole
+	nest  int
 	day   int      // for which day that was planned
 	prey  int      // cell of the last target
 	vain  int      // how long it has had a target and no shot
@@ -120,6 +123,10 @@ func (b *Bot) walkTo(w *World, p *Player, goal int, in *Input) (there bool) {
 		return true
 	}
 	x, y := XY(n)
+	if w.Map[n] == Rock && w.Phase == Day && (p.Carry == 0 || p.HasShovel()) { // up and over
+		in.MX, in.MY = x-p.X, y-p.Y
+		return false
+	}
 	if w.Map[n] >= Solid && p.Carry > 0 && !p.HasShovel() { // walled in: look for another place
 		b.spot, b.tired = -1, w.Tick+4*TPS
 		return false
@@ -229,6 +236,10 @@ func (b *Bot) build(w *World, p *Player, in *Input) {
 		b.day = w.NightNo + 1
 		b.chooseGap(w)
 	}
+	if b.Smart && b.Style == Line && b.day != w.NightNo+1 && len(w.Ways) > 0 {
+		b.day, b.nest = w.NightNo+1, 0
+		b.chooseLine(w)
+	}
 	defer func() { w.laden = false }()
 	if p.CarryFuse > 0 {
 		in.Fire = b.press()
@@ -240,7 +251,7 @@ func (b *Bot) build(w *World, p *Player, in *Input) {
 	}
 	if p.Carry > 0 && !p.HasShovel() && w.Tick >= b.tired {
 		k := uint8(p.Carry - 1)
-		if k == KWood && w.TreeHP*20 < w.TreeMax*19 && b.mend(w, p, in) {
+		if k == KWood && w.TreeHP*20 < w.TreeMax*19 && (b.Style != Line || !b.gappy(w, p)) && b.mend(w, p, in) {
 			return
 		}
 		if b.spot <= 0 || !w.CanPlace(k, b.spot) {
@@ -361,11 +372,11 @@ func (b *Bot) chores(w *World, p *Player, in *Input) {
 func (b *Bot) needed(w *World, p *Player, k uint8) bool {
 	if k != KSpike {
 		b.flood(w, At(SleighX, SleighY))
-		return b.pick(w, p, k) > 0
+		return b.pick(w, p, k) > 0 || b.Style == Line && k == KWood && w.TreeHP*20 < w.TreeMax*19
 	}
 	n := 0
 	for c, t := range w.Map {
-		if t == Pit && (ring(c) < 14 || b.Style == Ambush) && (b.gap == 0 || slices.Contains(b.killers(w), c)) {
+		if t == Pit && (ring(c) < 14 || b.Style == Ambush || b.Style == Line) && (b.gap == 0 || slices.Contains(b.killers(w), c)) {
 			n++
 		}
 	}
@@ -406,7 +417,7 @@ func (b *Bot) mend(w *World, p *Player, in *Input) bool {
 func (b *Bot) dig(w *World, p *Player, in *Input) bool {
 	pits := 0
 	for c, t := range w.Map {
-		if t == Pit && (ring(c) < 14 || b.Style == Ambush) {
+		if t == Pit && (ring(c) < 14 || b.Style == Ambush || b.Style == Line) {
 			pits++
 		}
 	}
@@ -418,7 +429,7 @@ func (b *Bot) dig(w *World, p *Player, in *Input) bool {
 		bd := math.Inf(1)
 		for _, c := range b.killers(w) { // in the corridor
 			x, y := XY(c)
-			if d := math.Hypot(x-p.X, y-p.Y); d < bd && (w.Map[c] == Snow || w.Map[c] == Rubble || w.Map[c] == Rock || w.Map[c] == Tree) && w.CanDig(c) && !w.berthed(c) {
+			if d := math.Hypot(x-p.X, y-p.Y); d < bd && (w.Map[c] == Snow || w.Map[c] == Rubble || w.Map[c] == Tree) && w.CanDig(c) && !w.berthed(c) {
 				b.spot, bd = c, d
 			}
 		}
@@ -587,6 +598,13 @@ func (b *Bot) pick(w *World, p *Player, k uint8) int {
 					if b.gap > 0 { // where they queue
 						near += apart(c, b.axis(corridor+2))
 					}
+					far := 0
+					for i, h := range b.holes {
+						if d := apart(c, h.c+3*h.out); i == 0 || d < far {
+							far = d
+						}
+					}
+					near += far
 					try(c, float64(near)*4)
 				}
 			}
@@ -670,7 +688,7 @@ func (b *Bot) fight(w *World, p *Player, in *Input) {
 		goal = c
 	}
 	hunt := b.vain > 25 && b.prey > 0 &&
-		(b.gap == 0 && b.Style != Hedgehog || ring(b.prey) < ring(b.gap) || w.ToSpawn == 0 && len(w.Zombies) < 4) // else let them come
+		(b.gap == 0 && b.Style != Hedgehog && b.Style != Line || ring(b.prey) < ring(b.gap) || w.ToSpawn == 0 && len(w.Zombies) < 4) // else let them come
 	if hunt {
 		goal = b.prey
 	}
@@ -702,7 +720,7 @@ func (b *Bot) fight(w *World, p *Player, in *Input) {
 	} else if w.ToSpawn == 0 && len(w.Zombies) > 0 && len(w.Zombies) < 4 { // go and look for the last ones
 		b.prey = w.Zombies[0].Cell
 	}
-	if hunt && t != nil && math.Hypot(t.X-p.X, t.Y-p.Y) > 30 {
+	if hunt && (t == nil || math.Hypot(t.X-p.X, t.Y-p.Y) > 30) {
 		b.walkTo(w, p, goal, in)
 	}
 	push := in.MX != 0 || in.MY != 0
@@ -1068,7 +1086,7 @@ func (b *Bot) chooseGap(w *World) {
 				switch t := w.Map[c+out*(i-1)]; {
 				case t == Pit || t == Spike:
 					v -= 5
-				case t == Water || t == Border:
+				case t == Water || t == Border || t == Rock && i < corridor:
 					v += 50
 				case t >= Solid:
 					v += 4

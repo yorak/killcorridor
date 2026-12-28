@@ -271,10 +271,12 @@ func spade(f int) *model {
 	return turned(shovel(), 16, func(p v3) v3 { return rotY(p.sub(v(0.5, 0.6, 1)), -a) })
 }
 
-// shovelUp stands on its handle.
-func shovelUp() *model {
+// shovelUp stands on its blade with the handle up, no two of them quite the same way.
+func shovelUp(i int) *model {
+	turn := []float64{0.35, -0.5, 0.1, -0.2}[i]
+	lean := []float64{0.09, -0.12, -0.05, 0.16}[i]
 	return turned(shovel(), 24, func(p v3) v3 {
-		return rotY(rotZ(p.sub(v(0, 0, 7.2)), math.Pi/2-0.35), math.Pi/2)
+		return rotY(rotZ(rotY(p.sub(v(0, 0, 10.6)), lean), math.Pi/2+turn), -math.Pi/2)
 	})
 }
 

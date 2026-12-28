@@ -3,9 +3,9 @@
 One-screen co-op for 1–6 Santas, based on the [C64 Christmas edition](../c64-tappojoulu/): same
 theme and monsters, on a larger map, with lit and very bloody graphics.
 
-![Title, the sleigh ploughing its way in, the walls, night 2, and the third day](release/screenshots.jpg)
+![Title, shovels in the sleigh, spikes, a castle, night 3, and long walls](release/screenshots.jpg)
 
-![Palisades with one gap, spikes in it, lights on walls and spruces](release/corridor.jpg)
+![Long walls from boulder to boulder, a hole with spikes in each](release/corridor.jpg)
 
 ## Run
 
@@ -27,8 +27,8 @@ theme and monsters, on a larger map, with lit and very bloody graphics.
 
 Up to six Santas in all, on any number of couches with any number of players each.
 
-1. One couch presses **F2** on the title screen (or F1 / Select, *Open a room*) and gets a six-character code.
-2. The others press **F3** (or *Join another couch*) and type it. With a pad: up and down turn the letter, right adds one.
+1. One couch presses **F2** or **□ / X** on the title screen and gets a six-character code.
+2. The others press **F3** or **△ / Y** and type it. With a pad: up and down turn the letter, right adds one.
 3. Everybody starts to sing, and any ready button begins the game.
 
 There is nothing to set up in the router. New couches can join in the middle of a game, and one that loses its connection
@@ -80,6 +80,9 @@ already. With both places taken, throw one away first: it lands a few steps ahea
 Without a second stick or a mouse you aim where you walk, and holding fire locks the aim; hammering the fire
 button reloads. Esc, P or Select/Back pauses. F10 returns to the title screen. A pad unknown to the game is read as a PS3 one.
 
+**No keyboard needed.** On the title screen Select/Back opens the settings, where you can also quit; □ / X opens a room, △ / Y
+joins one, and ○ / B steps out again. In the pause, Select/Back has the settings and the way back to the title screen.
+
 **Settings** (F1 or Select on the title screen, also in the pause): hints, music, effects, full screen. They are
 kept in `tappojoulu/settings.json` in the user's configuration directory. Hints use the names of the buttons on
 your own device and stop after a few seconds of practice.
@@ -120,7 +123,7 @@ whose.
 | Dash with the trigger held, by day | Digs a trench in one go | You are at the other end of it |
 | Tackle: dash into somebody | Sends monsters onto spikes and lit fuses flying | Friends fly as well, at night |
 | Kneel | No spread, deeper penetration, no kick from the minigun | You creep at half speed |
-| Climb | Walk at a rock: quickly over a kneeling friend, slowly alone. You shoot over everything | A crowd climbs after you |
+| Climb | Walk at a rock: quickly over a kneeling friend, slowly alone. You shoot over everything | So does the horde, given a few seconds |
 | Rage | Five seconds of endless, wilder fire | Friends in the way |
 | Ho ho ho | Monsters nearby leave the tree and come for you | They come for you |
 | Wipe | Blood in your eyes spoils your aim | Takes half a second |
@@ -134,12 +137,13 @@ comes along the routes marked by day. The game ends when the tree falls or every
 and you carry them off one at a time. Where one was taken, another appears in a second, until they run out. When
 everybody is ready, the next stage begins at once, with empty hands.
 
-The sleigh lands south of the tree and smashes the spruces, rocks and walls it hits. Nothing can be built where it stands
-until it leaves. The trigger also knocks down walls, rocks and spruces with empty hands, so nobody is walled in.
+The sleigh lands south of the tree and smashes the spruces and walls it hits; rocks never lie there. Nothing can be built where it stands
+until it leaves. The trigger also knocks down walls and spruces with empty hands, so nobody is walled in.
+Nothing breaks a rock.
 
 | Stage | From the sleigh | Use |
 |---|---|---|
-| 1 Dig | A shovel each | Dig pits and trenches, clear rocks, fill holes with snow |
+| 1 Dig | A shovel each | Dig pits and trenches, fill holes with snow |
 | 2 Spikes | One set at a time | Only into a pit |
 | 3 Walls | One palisade at a time | The horde goes round them, so you decide where it walks. One placed on the hurt tree repairs it |
 | 4 Lights | One string at a time | Onto a spruce, a rock or a palisade. Monsters passing within seven cells gather round it, fiddle with the bulbs for four seconds, and it blows up. Shoot it earlier if the party is big enough |
@@ -155,12 +159,14 @@ there is nothing to shoot yet. At nightfall the shovel goes away, and so does ev
 - Weapons come out by day only if something hostile crawls out of a present.
 - Red dots show the horde's routes. A yellow cross marks a block it would rather break.
 
-**Four plans that work.** With expert bots each of these lasts 15-30% more nights than guns alone:
+**Five plans that work.** With expert bots each of these lasts 20-35% more nights than guns alone:
 
 - **Castle:** a square of palisades round the tree with one way in, over the spikes. See below.
 - **Hedgehog:** a small closed ring, and spiked pits in front of it. They have to stand in them to chew.
 - **Ambush:** pits, palisades and lights right in front of the gates, and the guns behind them.
 - **Rovers:** no walls, pits all over the field, and nobody stands still.
+- **Long walls:** from boulder to boulder across the way of the horde, with a single hole in each, spiked, and all guns on it. If
+  the gates are far apart, each side gets its own wall and the team splits up.
 
 **The kill corridor.** In the open the horde spreads out and walks round pits and spikes. Palisades leave it
 no choice:
@@ -175,8 +181,9 @@ no choice:
 
 - Leave the gap open. If there is no way round, they chew through the wall.
 - One hole is enough for the whole horde. Your own bullets, fire and explosions make most of them.
-- Do not let the queue jam: five or more monsters pressed against a rock climb over it on each
-  other's backs.
+- Rocks and walls only slow them down. Climbing a rock takes a monster four seconds, so the horde prefers a detour of up to
+  about 60 cells. But when five or more are jammed against a rock or palisade, they trample their weakest, three of them
+  to death, and the rest walk up over the bodies.
 
 **Weapons.** You start with a pistol and three baubles, for the nights only. Everything else comes in presents.
 
@@ -197,7 +204,7 @@ no choice:
 |---|---|
 | Mittens | What you have without any of these. Shove a little |
 | Chainsaw | The mouth of the corridor; every kill refuels it. Fells trees and palisades, sets off lights |
-| Jackhammer | Opens pits at night too, right under their feet. Cracks ice and rock |
+| Jackhammer | Opens pits at night too, right under their feet. Cracks ice |
 | Leaf blower | Blows monsters onto spikes, sizzling lights back, and fire onwards |
 
 Baubles have a pocket of their own. Two more every morning.
@@ -305,7 +312,7 @@ The weights are read off a figure in the paper, and the genre criteria weigh the
 ![Quality measures by stage](release/quality.png)
 
 **The present rules** against the ones before them, with today's bots in the same worlds with 1–6 players (64 sessions each).
-Teams play all four plans. Scores move by about 0.02 from one set of worlds to the next, so the gain in score is within the noise,
+Teams play all five plans. Scores move by about 0.02 from one set of worlds to the next, so the gain in score is within the noise,
 while the shift from building to shooting is not. Nights have become easier to predict, which is the price.
 
 | | Before | Now |
@@ -319,18 +326,23 @@ while the shift from building to shooting is not. Nights have become easier to p
 | Minutes with 1 / 2 / 3 / 4 / 5 / 6 players | 8 / 7 / 8 / 8 / 11 / 9 | 13 / 13 / 15 / 13 / 14 / 13 |
 
 Shorter building stages, larger waves from the start and stronger spikes did that, with milder accidents and a horde that bites harder.
-The last three monsters melt 90 seconds after the last one came, and any number after three minutes, so those stuck behind
-rocks cannot stall the night.
+Monsters behind rocks climb out, and two that meet head-on in a narrow passage change places: no night stalled in 135 games.
 
-**Plans**, nights that four players last, 16 other worlds per number, standard error 0.2–0.6 (`go run ./tools/playtest`):
+Rocks that cannot be broken but climbed, trampling, and teams that also play the long walls came after that table. In the same 64
+worlds the score went from 0.579 to 0.571 (within the noise), action from 0.67 to 0.68, and games got shorter: 10 minutes on
+average instead of 13, and 7 instead of 13 for one player.
 
-| Bots | Castle | Hedgehog | Ambush | Rovers | Guns only |
-|---|---|---|---|---|---|
-| Beginners | 2.1 | 2.5 | 2.6 | 2.5 | 2.8 |
-| Average | 4.7 | 4.4 | 5.4 | 5.2 | 4.9 |
-| Expert | 9.2 | 9.6 | 8.4 | 9.1 | 7.3 |
+**Plans**, nights that four players last, 24 other worlds per number, standard error 0.1–0.5 (`go run ./tools/playtest`):
+
+| Bots | Castle | Hedgehog | Ambush | Rovers | Long walls | Guns only |
+|---|---|---|---|---|---|---|
+| Beginners | 2.5 | 2.5 | 2.4 | 2.6 | 2.8 | 2.9 |
+| Average | 4.6 | 4.2 | 5.3 | 5.2 | 5.0 | 5.1 |
+| Expert | 8.7 | 9.2 | 9.0 | 9.4 | 9.4 | 7.1 |
 
 Preparation pays for those who know how. For beginners and average bots it makes no clear difference.
+One wall per side beats one long ring with a single hole for everybody: 9.3 against 8.5 nights for experts, though that is
+within two standard errors.
 
 **A learned bot** was tried and dropped: a network with four neurons on top of the hand-written judgement of a step, trained with an
 evolution strategy on 225 close nights. In 216 pairs of new sessions it made no difference (+0.4 ± 0.3 nights, then -0.2 ± 0.3).

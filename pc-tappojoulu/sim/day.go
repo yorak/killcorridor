@@ -296,12 +296,12 @@ func (w *World) berthed(c int) bool {
 // plough smashes whatever is in the way of the landing sleigh, and fills the holes with it.
 func (w *World) plough() {
 	for c, t := range w.Map {
-		if t == Snow || t == Rubble || t == Border || t == Yule || t == Spawn || !w.under(c, w.Sleigh.X) {
+		if t == Snow || t == Rubble || t == Border || t == Yule || t == Rock || t == Spawn || !w.under(c, w.Sleigh.X) {
 			continue
 		}
 		x, y := XY(c)
 		switch t {
-		case Rock, Tree, Wood:
+		case Tree, Wood:
 			w.ev(EvBreak, x, y, -1, int(t))
 		case Parcel:
 			w.ev(EvBreak, x, y, -1, int(w.Under(c)))
@@ -397,7 +397,7 @@ const (
 	DoPlace
 	DoTake // a bundle from the ground, or something placed
 	DoDig
-	DoBreak // a wall, a rock or a tree
+	DoBreak // a wall or a tree
 	DoScoop // snow onto the shovel
 	DoDump
 	DoFill // a pit with it
@@ -412,7 +412,7 @@ func (w *World) Digs(p *Player) Deed {
 		return DoNothing
 	}
 	switch w.Map[c] {
-	case Rock, Tree, Wood:
+	case Tree, Wood:
 		return DoBreak
 	case Pit, Parcel, Spike:
 		return DoNothing
@@ -628,13 +628,13 @@ func (w *World) takeBack(p *Player, c int) {
 	w.dirty = true
 }
 
-// dig opens a pit or breaks a rock or a tree.
+// dig opens a pit or breaks a wall or a tree.
 func (w *World) dig(p *Player, c int) {
 	x, y := XY(c)
 	p.actCD = 12
 	t := w.Map[c]
 	switch t {
-	case Rock, Tree, Wood:
+	case Tree, Wood:
 		if w.HP[c] -= 30; w.HP[c] <= 0 {
 			w.Map[c], w.HP[c] = Snow, 0
 		}

@@ -36,9 +36,6 @@ const (
 // MaxHP of each tile; spikes count uses.
 var MaxHP = [22]int{Spike: 10, Rock: 120, Tree: 60, Wood: 60, Parcel: 20, Border: 9999}
 
-// stragglers is how long after the last spawn the last few monsters melt. All of them do after twice that.
-const stragglers = 90 * TPS
-
 type Phase int
 
 const (
@@ -248,6 +245,7 @@ type World struct {
 	spawnT    int
 	lastSpawn int // ticks since the last zombie of the night spawned
 	Spawners  [4]int
+	Ramp      [NC]uint8 // bodies trampled down in front of a rock or a palisade tonight
 	NSpawners int
 	Route     []int // daytime preview of the horde's route
 	Msg       string
@@ -359,6 +357,11 @@ func (w *World) gen() {
 	w.wall()
 	for range 15 {
 		w.walk(Rock, 5+w.rng.IntN(8))
+	}
+	for c, t := range w.Map { // nothing breaks them, so they must not be where the sleigh lands
+		if x, y := XY(c); t == Rock && math.Abs(x-SleighX) < 132 && y > SleighY-9 && y < SleighY+29 {
+			w.Map[c], w.HP[c] = Snow, 0
+		}
 	}
 	for range 4 {
 		w.walk(Water, 8+w.rng.IntN(10))
@@ -503,6 +506,7 @@ func (w *World) judge() {
 }
 
 func (w *World) startDay() {
+	w.Ramp = [NC]uint8{}
 	w.beginDay()
 	w.Survived++
 	w.roughen()
@@ -582,7 +586,7 @@ func (w *World) removeBundle(b *Bundle) {
 // damage wears a solid tile down. by is the player credited for what a parcel then blows up.
 func (w *World) damage(c, dmg, by int) {
 	t := w.Map[c]
-	if t < Solid || t == Border {
+	if t < Solid || t == Border || t == Rock {
 		return
 	}
 	if t == Yule {
@@ -630,7 +634,10 @@ func (w *World) mendTree(hp float64) { w.TreeHP = min(w.TreeMax, w.TreeHP+int(hp
 
 func (w *World) destroy(c, by int) {
 	t := w.Map[c]
-	w.Map[c], w.HP[c], w.Fire[c] = Rubble, 0, 0
+	w.Map[c], w.HP[c], w.Fire[c], w.Ramp[c] = Rubble, 0, 0, 0
+	if t == Parcel && w.Under(c) == Rock { // it takes more than that
+		w.Map[c] = Rock
+	}
 	w.dirty = true
 	x, y := XY(c)
 	w.ev(EvBreak, x, y, by, int(t))
@@ -794,12 +801,6 @@ func (w *World) Update(in []Input) {
 		w.updateSpawning()
 		w.updateNight()
 		w.updateSquads()
-		if w.ToSpawn == 0 && w.bosses == 0 && (w.lastSpawn > stragglers && len(w.Zombies) < 4 || w.lastSpawn > 2*stragglers) {
-			for _, z := range append([]*Zombie(nil), w.Zombies...) { // some got lost behind a rock, and nobody finds them
-				w.cause = ByFire
-				w.hurtZombie(z, z.HP, -1, false)
-			}
-		}
 		if w.ToSpawn == 0 && w.bosses == 0 && len(w.Zombies) == 0 && w.Alive() > 0 {
 			w.startDay()
 		}

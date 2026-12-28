@@ -90,7 +90,9 @@ func (g *game) updateOnline(joining []*device) {
 			return
 		}
 	case g.paused:
-		g.paused = g.updateMenu() && !key(ebiten.KeyP)
+		if g.paused = g.updateMenu() && !key(ebiten.KeyP); g.on == nil {
+			return
+		}
 	case g.lobby && key(ebiten.KeyEscape):
 		g.leave("")
 		return
@@ -298,9 +300,9 @@ func (g *game) drawRoom(dst *ebiten.Image, y float64) {
 		} else {
 			t += " "
 		}
-		s = "ROOM CODE: " + t + "     ENTER / START"
+		s = "ROOM CODE: " + t + "     ENTER / START: JOIN     ESC / " + padName(aRage) + ": CANCEL"
 		if len(*g.entry) == 0 {
-			s = "ROOM CODE: " + t + "     TYPE IT, OR USE THE D-PAD"
+			s = "ROOM CODE: " + t + "     TYPE IT, OR TURN THE LETTERS WITH THE D-PAD"
 		}
 	case o == nil:
 		s, c = g.notice, cRed
@@ -379,7 +381,7 @@ func (g *game) updateEntry() {
 	}
 	*g.entry = string(s)
 	for _, id := range ebiten.AppendGamepadIDs(nil) {
-		ok = ok || inpututil.IsStandardGamepadButtonJustPressed(id, ebiten.StandardGamepadButtonCenterRight)
+		ok = ok || padHit(id, ebiten.StandardGamepadButtonCenterRight)
 	}
 	switch {
 	case back || inpututil.IsKeyJustPressed(ebiten.KeyEscape):

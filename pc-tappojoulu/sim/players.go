@@ -485,7 +485,11 @@ const coverReach = 11
 func (w *World) Clear(p *Player, x, y float64) bool {
 	d := math.Hypot(x-p.X, y-p.Y)
 	for t := 0.0; t < d; t += 2 {
-		k := w.Map[At(p.X+(x-p.X)*t/d, p.Y+(y-p.Y)*t/d)]
+		c := At(p.X+(x-p.X)*t/d, p.Y+(y-p.Y)*t/d)
+		if c == At(x, y) { // it may stand on top of something
+			break
+		}
+		k := w.Map[c]
 		if k >= Solid && !(k == Wood && w.Rules.Punch > 0) && !(p.Up && k < Border) {
 			return false
 		}
@@ -550,7 +554,7 @@ fly:
 	for d := 0.0; d < reach && n < pierce; d++ {
 		x, y = p.X+c*d, p.Y+s*d
 		cell := At(x, y)
-		if t := w.Map[cell]; t >= Solid {
+		if t := w.Map[cell]; t >= Solid && w.Occ[cell] == nil {
 			if p.Up && t < Border { // over everybody's heads
 				continue
 			}
@@ -654,7 +658,9 @@ func (w *World) santaAt(x, y float64, not *Player) *Player {
 func (w *World) Sees(x0, y0, x1, y1 float64) bool {
 	d := math.Hypot(x1-x0, y1-y0)
 	for t := 0.0; t < d; t += 2 {
-		if w.Map[At(x0+(x1-x0)*t/d, y0+(y1-y0)*t/d)] >= Solid {
+		if c := At(x0+(x1-x0)*t/d, y0+(y1-y0)*t/d); c == At(x1, y1) {
+			break
+		} else if w.Map[c] >= Solid {
 			return false
 		}
 	}
@@ -856,5 +862,5 @@ func (w *World) CanPlace(kind uint8, c int) bool {
 // CanDig tells whether anything can be done to cell c with empty hands.
 func (w *World) CanDig(c int) bool {
 	t := w.Map[c]
-	return w.Phase == Day && t != Border && t != Yule && t != Spawn && t != Water && w.bundleAt(c) == nil
+	return w.Phase == Day && t != Border && t != Yule && t != Rock && t != Spawn && t != Water && w.bundleAt(c) == nil
 }

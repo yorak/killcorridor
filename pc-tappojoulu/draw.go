@@ -298,7 +298,11 @@ func (v *view) queueTiles(w *sim.World, frame int) {
 			hp = float64(w.HP[c]) / float64(m)
 		}
 		r := c*7 + c/sim.W*5
-		l := look{}
+		l := look{scale: 1}
+		if t == sim.Spike || t >= sim.Solid && t != sim.Border && t != sim.Yule {
+			dx, dy := l.settle(c, 1)
+			x, y = x+dx, y+dy
+		}
 		if w.Fire[c] > 0 && t >= sim.Solid {
 			l.char = f32(1 - 0.7*hp)
 		}
@@ -308,16 +312,18 @@ func (v *view) queueTiles(w *sim.World, frame int) {
 			sc.put(g.frame("spikes", r), x, y+2.5, y+1, l, 0)
 		case sim.Rock:
 			sc.put(g.frame("rock", r), x, y+2, y+2, l, 1)
+			v.queueRamp(w, c, x, y)
 		case sim.Wood:
 			n := "pale"
 			if hp < 0.6 {
 				n = "palebad"
 			}
 			sc.put(g.frame(n, r), x, y+1.2, y+2, l, 1)
+			v.queueRamp(w, c, x, y)
 		case sim.Parcel:
 			if k := w.Unwrapping(c); k >= 0 { // it rattles harder and harder
-				l.rot = 0.22 * math.Sin(v.clock*(18+22*k))
-				l.scale = 1 + 0.15*k
+				l.rot += 0.22 * math.Sin(v.clock*(18+22*k))
+				l.scale *= 1 + 0.15*k
 				v.marker(x, y, 8+16*(1-k), "ring", cGold, 0.9)
 			}
 			switch w.Under(c) {
@@ -337,7 +343,7 @@ func (v *view) queueTiles(w *sim.World, frame int) {
 				}
 			}
 		case sim.Tree:
-			l.scale = 0.74 + 0.12*float64(r%4)/3
+			l.scale *= 0.74 + 0.12*float64(r%4)/3
 			if behind(x, y, 17) {
 				l.alpha = 0.5
 			}
@@ -358,7 +364,7 @@ func (v *view) queueTiles(w *sim.World, frame int) {
 				n = "cane"
 			}
 			v.marker(x, y+1, 5, "ring", cGold, 0.7)
-			sc.put(g.frame(n, 0), x, y+1-bob, y+1, look{}, 0.8)
+			sc.put(g.frame(n, 0), x, y+1-bob, y+1, look{rot: 0.5 * jitter(c, 1)}, 0.8)
 		}
 	}
 }
@@ -377,6 +383,7 @@ func (v *view) queueThings(w *sim.World, frame int) {
 				}
 			} else {
 				l.scale = 1 + 0.03*math.Sin(v.clock*4+d.X)
+				l.rot = 0.18 * jitter(int(d.X), 2)
 			}
 			v.marker(d.X, d.Y+1, 9, "ring", cGold, 0.8)
 			sc.put(g.frame(n, int(d.X)%3), d.X, d.Y+3, d.Y+2, l, 1)
@@ -390,7 +397,7 @@ func (v *view) queueThings(w *sim.World, frame int) {
 			continue
 		}
 		v.marker(d.X, d.Y+1, 6, "ring", weaponColour(d.K), 0.8)
-		sc.put(g.frame("pickup", d.K), d.X, d.Y+1-bob, d.Y+1, look{}, 0.8)
+		sc.put(g.frame("pickup", d.K), d.X, d.Y+1-bob, d.Y+1, look{rot: 0.6 * jitter(int(d.X)*7+int(d.Y), 3)}, 0.8)
 	}
 	for _, t := range v.litter {
 		l := v.pieceLook(&t)
@@ -408,11 +415,11 @@ func (v *view) queueThings(w *sim.World, frame int) {
 				sc.put(g.frame("chute", 0), b.X+sway, y-4, d+0.1, look{}, 0)
 			}
 			v.marker(b.X, b.Y, 6, "soft", rgb{0.05, 0.05, 0.12}, 0.6)
-			v.bundle(b.Kind, b.X+sway, y, d, b.Fuse, 0)
+			v.bundle(b.Kind, int(b.X), b.X+sway, y, d, b.Fuse, 0)
 			continue
 		}
 		v.marker(b.X, b.Y, 6.5, "ring", cGold, 0.75)
-		v.bundle(b.Kind, b.X, y+1, d, b.Fuse, 1)
+		v.bundle(b.Kind, int(b.X), b.X, y+1, d, b.Fuse, 1)
 	}
 	for i, p := range w.Players {
 		if p.Dead && p.Flag >= 0 {
@@ -461,18 +468,42 @@ func (v *view) queueThings(w *sim.World, frame int) {
 	}
 }
 
+// jitter is a fixed random number in -1..1 for thing i; k picks another one.
+func jitter(i, k int) float64 {
+	h := uint32(i*31+k*1009+7) * 2654435761
+	h = (h ^ h>>15) * 2246822519
+	return float64(h>>12&1023)/511.5 - 1
+}
+
+// settle makes thing i lean, grow and stand off a little, so that no two in a row are alike.
+func (l *look) settle(i int, k float64) (dx, dy float64) {
+	l.rot = 0.07 * k * jitter(i, 5)
+	l.scale *= 1 + 0.06*k*jitter(i, 6)
+	return 0.7 * k * jitter(i, 7), 0.8 * k * jitter(i, 8)
+}
+
+// queueRamp shows the trampled in front of the rock or palisade at x, y that the others walk up on.
+func (v *view) queueRamp(w *sim.World, c int, x, y float64) {
+	for i := range int(w.Ramp[c]) {
+		k := c*3 + i
+		sc.put(v.g.frame("dead0", k), x+3*jitter(k, 1), y+5+1.5*float64(i%2), y+2.2+0.1*float64(i), look{scale: 0.9, blood: 0.6, rot: 0.4 * jitter(k, 2)}, 0.5)
+	}
+}
+
 // preview shows what c would look like with kind put there, in the colour of the player who carries it.
 func (v *view) preview(w *sim.World, c int, kind uint8, tint rgb) {
 	x, y := sim.XY(c)
 	r := c*7 + c/sim.W*5
-	l := look{tint: tint, all: 1, flash: 0.15, alpha: f32(0.82 + 0.12*math.Sin(v.clock*6))}
+	l := look{scale: 1, tint: tint, all: 1, flash: 0.15, alpha: f32(0.82 + 0.12*math.Sin(v.clock*6))}
+	dx, dy := l.settle(c, 1)
+	x, y = x+dx, y+dy
 	switch t := w.Map[c]; {
 	case kind == sim.KSpike:
 		sc.put(v.g.frame("spikes", r), x, y+2.5, y+1, l, 0)
 	case kind == sim.KWood && t < sim.Solid:
 		sc.put(v.g.frame("pale", r), x, y+1.2, y+2, l, 0)
 	case kind == sim.KParcel && t == sim.Tree:
-		l.scale = 0.74 + 0.12*float64(r%4)/3
+		l.scale *= 0.74 + 0.12*float64(r%4)/3
 		sc.put(v.g.frame("lit", r), x, y+2.5, y+2.1, l, 0)
 	case kind == sim.KParcel:
 		sc.put(v.g.frame("garland", r), x, y+2, y+2.1, l, 0)
@@ -480,13 +511,13 @@ func (v *view) preview(w *sim.World, c int, kind uint8, tint rgb) {
 }
 
 // bundle draws a loose or carried delivery.
-func (v *view) bundle(kind uint8, x, y, d float64, fuse int, shade f32) {
+func (v *view) bundle(kind uint8, i int, x, y, d float64, fuse int, shade f32) {
 	n := goodsSprites[kind]
-	l := look{scale: 0.9}
+	l := look{scale: 0.9, rot: 0.14 * jitter(i, 4)}
 	if fuse > 0 && fuse/4%2 == 0 {
 		l.flash = 0.55
 	}
-	sc.put(v.g.frame(n, 0), x, y, d, l, shade)
+	sc.put(v.g.frame(n, i), x, y, d, l, shade)
 }
 
 var goodsSprites = [5]string{sim.KWood: "logs", sim.KSpike: "stakes", sim.KParcel: "lights", sim.KPresent: "gift", sim.KShovel: "shovel"}
@@ -547,7 +578,7 @@ func (v *view) queueSanta(w *sim.World, p *sim.Player, frame int) {
 	sc.put(g.frame(n, d*7+f), x, y, order0, l, 1)
 	s, co := math.Sincos(p.Aim)
 	if p.Carry > 0 && !p.HasShovel() {
-		v.bundle(uint8(p.Carry-1), x+co, y-11-reachUp[body]+l.sink*0.8, order0+0.2, p.CarryFuse, 0)
+		v.bundle(uint8(p.Carry-1), p.Idx, x+co, y-11-reachUp[body]+l.sink*0.8, order0+0.2, p.CarryFuse, 0)
 		return
 	}
 	if p.LiftT > 0 { // ta-daa
@@ -643,13 +674,15 @@ func (v *view) queueZombie(w *sim.World, z *sim.Zombie) {
 	if t := w.Map[sim.At(z.X, z.Y)]; (t == sim.Pit || t == sim.Spike) && z.Type != sim.Boss {
 		l.sink = 3.5
 	}
-	if sim.At(z.X, z.Y) != z.Cell && w.Map[sim.At(z.X, z.Y)] == sim.Wood { // over the wall
-		y -= 8
+	d := y
+	if h := z.Height(w); h > 0 { // on a rock or a wall
+		y -= 8 * h
+		d += 6 * h
 	}
 	if z.Owner >= 0 {
 		v.marker(z.X, y, 6.5, "ring", suits[z.Owner], 0.95)
 	}
-	sc.put(v.g.frame([5]string{"z0", "z1", "z2", "z3", "z4"}[z.Type], sector(z.Look, 8)*8+f), z.X, y, y, l, 1)
+	sc.put(v.g.frame([5]string{"z0", "z1", "z2", "z3", "z4"}[z.Type], sector(z.Look, 8)*8+f), z.X, y, d, l, 1)
 }
 
 func (v *view) queueGhost(w *sim.World, p *sim.Player, frame int) {
@@ -739,12 +772,14 @@ func (v *view) queueSleigh(w *sim.World, frame int) {
 				continue
 			}
 			l := look{scale: 0.9}
+			k := i + 7*int(w.Stage) + 41*w.NightNo
+			dx, dy := l.settle(k, 1.5)
 			for _, p := range w.Players { // the one p would get
 				if do := w.Offer(p); (do == sim.DoShovel || do == sim.DoLoad) && w.BayNear(p) == i {
-					l.tint, l.all, l.scale = suits[p.Idx], 0.6, 1.05
+					l.tint, l.all, l.scale = suits[p.Idx], 0.6, l.scale*1.15
 				}
 			}
-			sc.put(v.g.frame(goodsSprites[kind], i), x, s.Y+8-5+sway(0), base+0.1+float64(i)*0.001, l, 0)
+			sc.put(v.g.frame(goodsSprites[kind], k), x+dx, s.Y+8-5+dy+sway(0), base+0.1+float64(i)*0.001, l, 0)
 		}
 		sc.put(v.g.frame("rail", left*6+n-1), s.X, s.Y+8+sway(0), base+0.2, look{alpha: alpha}, 0)
 	}

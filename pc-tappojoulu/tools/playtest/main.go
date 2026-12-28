@@ -96,6 +96,7 @@ func main() {
 	first := flag.Uint64("first", 5000, "first world")
 	set := flag.String("set", "", "rules to change, e.g. \"Stakes=12 WaveBase=30\"")
 	brief := flag.Bool("brief", false, "one line: four players only")
+	only := flag.String("only", "", "just this plan, e.g. line")
 	flag.Parse()
 	rules.Director = 0
 	tweak(*set)
@@ -114,6 +115,9 @@ func main() {
 				name := k.Style.String()
 				if s == sim.NStyles {
 					k.Plan, name = 0, "guns only"
+				}
+				if *only != "" && *only != name {
+					continue
 				}
 				rs := make([]result, *worlds)
 				var wg sync.WaitGroup

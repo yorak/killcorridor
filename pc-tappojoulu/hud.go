@@ -338,7 +338,13 @@ func (g *game) drawLobby(dst *ebiten.Image) {
 	fill(dst, 48, 660, screenW-96, 354, cPanel, 0.8)
 	g.drawHelp(dst, 672)
 	s := "F1 / SELECT: SETTINGS     F2: OPEN A ROOM     F3: JOIN A ROOM     ESC: QUIT     F11: FULL SCREEN"
-	if g.on != nil {
+	pads := len(ebiten.AppendGamepadIDs(nil)) > 0
+	if pads { // no need to get up and look for the keyboard
+		s = "SELECT: SETTINGS, QUIT     " + padName(aUse) + ": OPEN A ROOM     " + padName(aKneel) + ": JOIN A ROOM     " + padName(aRage) + ": STEP OUT"
+	}
+	if g.on != nil && pads {
+		s = "SELECT: SETTINGS, LEAVE THE ROOM"
+	} else if g.on != nil {
 		s = "F1 / SELECT: SETTINGS     ESC: LEAVE THE ROOM     F11: FULL SCREEN"
 	} else if g.best != (best{}) {
 		s = fmt.Sprintf("RECORD: %d NIGHTS, %d KILLS     ", g.best.Nights, g.best.Kills) + s
@@ -347,6 +353,16 @@ func (g *game) drawLobby(dst *ebiten.Image) {
 	if g.setup {
 		g.drawMenu(dst, 340)
 	}
+}
+
+// padName is what the button for a is called on the first pad.
+func padName(a action) string {
+	d := device{keys: -1}
+	for _, id := range ebiten.AppendGamepadIDs(nil) {
+		d.pad = id
+		break
+	}
+	return d.button(a)
 }
 
 func b2i(b bool) int {
