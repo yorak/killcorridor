@@ -111,6 +111,22 @@ u8 kdig[5];
 u16 day_t;
 u8 to_spawn, spawn_t, spawn_int, nspw;
 u8 duo; /* yö alkoi kaksinpelinä */
+/* vaikeus yön n mukaan, yksin- ja kaksinpeli erikseen (test/bal.py voi vaihtaa ajon aikana) */
+#define D_N0 0     /* hirviöitä N0 + n * NK */
+#define D_NK 1
+#define D_I0 2     /* syntyväli ruutuina I0 - n * IK, vähintään IMIN */
+#define D_IK 3
+#define D_IMIN 4
+#define D_HPK 5    /* lisäkestävyys n * HPK / 4 */
+#define D_S0 6     /* askelväli lyhenee (S0 + n * SK / 4) / 16, enintään puoleen */
+#define D_SK 7
+#define D_D0 8     /* vahinko x (D0 + n * DK / 4) / 4 */
+#define D_DK 9
+#define D_T 10     /* pahemmat lajit näin monta yötä aiemmin */
+#define D_PAIR 11  /* tästä yöstä alkaen syntyy myös pareja */
+u8 dif[2][12] = {{10, 8, 38, 5, 9, 3, 1, 2, 5, 2, 1, 3}, {18, 16, 18, 3, 3, 4, 3, 2, 6, 2, 2, 0}};
+u8 spike_dmg = 3;
+u8 zstp[4], zhpx, dmul; /* yön alussa lasketut: askelvälit, lisäkestävyys, vahinkokerroin neljäsosina */
 u16 SPC[4];
 u8 spord[4];
 
@@ -189,8 +205,14 @@ u16 sl_x, sl_t;
 
 /* valokuuset */
 #define NLIT 12
+#ifdef BOT
+#define litc ((u16 *)0xBDA0)
+#define litt ((u8 *)0xBDB8)
+#else
 u16 litc[NLIT];
-u8 litt[NLIT]; /* 0 vapaa, 255 virittämättä, muuten sytytysaika */
+u8 litt[NLIT];
+#endif
+/* litt: 0 vapaa, 255 virittämättä, muuten sytytysaika */
 u8 nlit; /* 0 = ei yhtään, ohita tarkistus */
 
 u8 flow_dirty, route_dirty, flow_isroute;
@@ -206,10 +228,22 @@ u8 waterA[8], litA[8];
 
 /* zombit */
 #define MAXZ 36
-u8 zt[MAXZ], zh[MAXZ], ztm[MAXZ], zch[MAXZ], zfr[MAXZ], zfc[MAXZ];
+u8 ztm[MAXZ];
 u16 zc[MAXZ];
-u8 zx[MAXZ], zy[MAXZ];
-u8 zr[MAXZ]; /* 1 = kulkee aamulla piirrettyä reittiä, 0 = jahtaa tonttuja */
+#ifdef BOT /* tilaa botille: C-pinon käyttämätöntä pohjaa */
+#define BZ(n) ((u8 *)0xBC80 + (n) * MAXZ)
+#define zt BZ(0)
+#define zh BZ(1)
+#define zch BZ(2)
+#define zfr BZ(3)
+#define zfc BZ(4)
+#define zx BZ(5)
+#define zy BZ(6)
+#define zr BZ(7)
+#else
+u8 zt[MAXZ], zh[MAXZ], zch[MAXZ], zfr[MAXZ], zfc[MAXZ], zx[MAXZ], zy[MAXZ], zr[MAXZ];
+#endif
+/* zr: 1 = kulkee aamulla piirrettyä reittiä, 0 = jahtaa tonttuja */
 u8 nz;
 u8 zlist[MAXZ];
 extern u8 zready[MAXZ], nready, zs_k, zs_cd, zs_r;
@@ -221,11 +255,16 @@ static const u8 ZHP[4] = {5, 3, 14, 6};
 static const u8 ZSTAG[4] = {6, 4, 3, 7};
 static const u8 ZCOL[4] = {8 + 4, 8 + 7, 8 + 3, 8 + 1};
 static const u8 ZDMG[4] = {5, 4, 9, 5};
-static const u8 ZWALL[4] = {5, 4, 14, 5};
+static const u8 ZWALL[4] = {8, 6, 24, 8};
 
 /* väliaikaiset merkit (jäljet, välähdykset) */
 #define NTMP 32
+#ifdef BOT
+#define tmpa ((u16 *)0xBC00)
+#define tmpb ((u16 *)0xBC40)
+#else
 u16 tmpa[NTMP], tmpb[NTMP];
+#endif
 u8 ntmpa, ntmpb, tcur;
 
 /* sisälmykset: spritet 2-4 */
@@ -238,8 +277,16 @@ u8 gnext;
 /* räjähdys (sprite 7) */
 u8 ex_t;
 #define NEXQ 12
+#ifdef BOT
+#define exq_c ((u16 *)0xBDC4)
+#define exq_t ((u8 *)0xBDDC)
+#define exq_r ((u8 *)0xBDE8)
+#define exq_o ((u8 *)0xBDF4)
+#else
 u16 exq_c[NEXQ];
-u8 exq_t[NEXQ], exq_r[NEXQ], exq_o[NEXQ], nexq; /* o = tekijä, r=1 lumiukko, r=3 valokuusi */
+u8 exq_t[NEXQ], exq_r[NEXQ], exq_o[NEXQ];
+#endif
+u8 nexq; /* o = tekijä, r=1 lumiukko, r=3 valokuusi */
 
 /* ketjutapot: lyhyin välein tulevat tapot kasvattavat ketjua, kynnykset käynnistävät hidastuksen */
 #define COMBO_GAP 25
@@ -259,6 +306,10 @@ s8 sd[3];
 
 /* ---------------- apurutiinit ---------------- */
 static const u8 VB[3] = {0, 7, 14};
+#ifdef BOT /* äänetön testikäännös: tila botille */
+#define sfx(v, wave, ad, f, d, len, pri)
+#define sfx_update()
+#else
 static void sfx(u8 v, u8 wave, u8 ad, u8 f, s8 d, u8 len, u8 pri) {
     static u8 *p;
     v = 0; /* musiikki käyttää ääniä 1-2 (ja 0:aa kun tehoste ei soi) */
@@ -285,6 +336,7 @@ static void sfx_update(void) {
         else { --slen[v]; sf[v] += sd[v]; p[1] = sf[v]; }
     }
 }
+#endif
 #define S_SHOT() sfx(0, 0x80, 0x06, 0x38, -6, 4, 1)
 #define S_HIT() sfx(1, 0x80, 0x05, 0x0c, 0, 3, 1)
 #define S_SPLAT() sfx(1, 0x80, 0x08, 0x09, -1, 8, 3)
@@ -528,6 +580,7 @@ static void msg(const char *s, u8 col, u8 t) {
     msg_t = t;
 }
 
+#define PSTART (11 * 40 + 20)
 /* ---------------- maailma ---------------- */
 static u8 near_center(u8 x, u8 y) {
     return x > 15 && x < 25 && y > 7 && y < 15;
@@ -557,7 +610,7 @@ static void clear_area(u16 c) {
         if (map[c + NOFF[k]] != T_BEDROCK) { map[c + NOFF[k]] = T_GRASS; hp[c + NOFF[k]] = 0; }
     }
 }
-static void gen_world(void) {
+static void gen_try(void) {
     static u16 c;
     static u8 x, y, i, j, k;
     for (c = 0; c < NC; ++c) {
@@ -585,6 +638,28 @@ static void gen_world(void) {
         j = rnd() % (i + 1);
         k = spord[i]; spord[i] = spord[j]; spord[j] = k;
     }
+}
+/* pääseekö jokaisesta luolasta tonttujen luo särkemättä mitään? Pelaaja ei voi rakentaa kiviä,
+   joten kerran riittää. Leviää pyyhkäisyinä edestakaisin; fl on tässä vaiheessa vielä vapaa */
+static u8 caves_open(void) {
+    static u16 c;
+    static u8 again, dir;
+    fl[PSTART] = 1;
+    dir = 0;
+    do {
+        again = 0;
+        for (c = 40; c < NC - 40; ++c) {
+            u16 n = dir ? NC - 1 - c : c;
+            if (!fl[n] && map[n] < 16 && (fl[n - 1] | fl[n + 1] | fl[n - 40] | fl[n + 40])) fl[n] = again = 1;
+        }
+        dir ^= 1;
+    } while (again);
+    for (dir = 0; dir < 4; ++dir) if (!fl[SPC[dir]]) return 0;
+    return 1;
+}
+static void gen_world(void) {
+    do gen_try(); while (!caves_open());
+    memset(fl, 0, NC);
 }
 
 /* ---------------- räjähdykset ---------------- */
@@ -698,7 +773,7 @@ static void hurt(u8 who, u8 d) {
     static Player *p;
     p = who ? &p2 : &pl;
     if (p->on != ALIVE || p->pinv) return;
-    if (duo) d += d >> 1;
+    d = (u8)((u16)(d * dmul) >> 2);
     p->php = p->php > d ? p->php - d : 0;
     p->pinv = 12;
     hud_dirty |= who ? H_HP << 3 : H_HP;
@@ -736,7 +811,7 @@ static void do_explode(u16 c, u8 r) {
             if (o) {
                 --o;
                 /* singko (r=2) kaataa krampuksen ja tontun, ei peikkoa eikä lumiukkoa */
-                k = r == 2 ? 5 : 10;
+                k = (r == 2 ? 5 : r == 3 ? 24 : 10) + zhpx; /* valot kaatavat peikonkin; pysyy yökohtaisen kestävyyden tahdissa */
                 if (zh[o] <= k) zkill(o, 1);
                 else { zh[o] -= k; zset_ch(o); draw(n); }
             }
@@ -870,7 +945,7 @@ static void zhurt(u8 i, u8 dmg) {
 static u8 ztype(void) {
     static u8 k, b, n;
     k = rnd() & 63;
-    n = duo ? night + 2 : night;
+    n = night + dif[duo][D_T];
     b = n < 3 ? 0 : n < 12 ? n + 2 : 14;
     if (k < b) return 2;
     if (n >= 2 && k < b + 8) return 3;
@@ -884,8 +959,7 @@ static void zspawn(u16 c, u8 t) {
     for (i = 0; i < MAXZ; ++i) if (zt[i] == 255) break;
     if (i == MAXZ) return;
     zt[i] = t;
-    zh[i] = ZHP[t];
-    if (duo) zh[i] += night >> 1; /* kaksinpelissä sitkeämpiä yö yöltä */
+    zh[i] = ZHP[t] + zhpx;
     zc[i] = c;
     zy[i] = (u8)(c / 40);
     zx[i] = (u8)(c - ROW[zy[i]]);
@@ -906,8 +980,7 @@ static void zstep(u8 i) {
     ++dbg_steps;
     c = zc[i];
     t = zt[i];
-    tm = ZSTEP[t];
-    if (duo) tm -= tm >> 2; /* kaksinpelissä kolmanneksen nopeampia */
+    tm = zstp[t];
     if (zr[i]) { /* tonttu lähellä tai reitti lopussa: jahtaamaan */
         d = closest(zx[i], zy[i]);
         if (route[c] < 2 || near_cell(d ? &p2 : &pl, zx[i], zy[i]) <= HUNT_R) zr[i] = 0;
@@ -942,7 +1015,12 @@ static void zstep(u8 i) {
         if (map[bn] == T_BEDROCK || occ[bn] || inpbox(bn)) { ztm[i] = tm; return; }
         r = map[bn] >= 16 ? 2 : 1;
     } else bn = zs_bn;
-    if (r == 3) { ztm[i] = (tm >> 1) + (rnd() & 3); return; }
+    if (r == 3) {
+        /* reittiläinen ja jahtaaja nokakkain odottaisivat toisiaan ikuisesti: reittiläinenkin jahtiin */
+        if (zs_r && occ[bn] && !zr[occ[bn] - 1]) zr[i] = 0;
+        ztm[i] = (tm >> 1) + (rnd() & 3);
+        return;
+    }
     if (r == 2) {
         /* hakkaa seinää */
         d = ZWALL[t];
@@ -975,7 +1053,7 @@ static void zstep(u8 i) {
         fl[bn] |= FL_BLOOD;
         if (hp[bn] <= 1) { map[bn] = T_PIT; hp[bn] = 0; flow_dirty = 1; }
         else --hp[bn];
-        zhurt(i, 2);
+        zhurt(i, spike_dmg);
     }
 }
 static void zombies_update(void) {
@@ -1356,7 +1434,6 @@ static void fall_player(void) {
     S_BOOM();
     shake = 20;
 }
-#define PSTART (11 * 40 + 20)
 
 /* ---------------- reki: tuo tavarat ylhäältä ---------------- */
 static const char *const SLMSG[5] = {
@@ -1544,6 +1621,9 @@ static void guns_melt(void) {
     }
 }
 static void start_night(void) {
+    static u8 *d;
+    static u8 k, n;
+    static u16 a;
     ++night;
     phase = 2;
     sleigh_off();
@@ -1552,12 +1632,18 @@ static void start_night(void) {
     pl.item = p2.item = I_NONE; /* yöllä käsissä on pyssy */
     pl.placing = p2.placing = 0;
     set_spawners(spawners_for(night));
-    to_spawn = 8 + night * 6;
-    if (to_spawn > 90) to_spawn = 90;
-    spawn_int = night * 4 < 32 ? 44 - night * 4 : 12;
-    /* kaksinpeli: tuplasti hirviöitä, yli tuplatahdilla, ja kovempaa sakkia (ztype) */
     duo = pl.on && p2.on;
-    if (duo) { to_spawn <<= 1; spawn_int = (spawn_int >> 1) - 2; }
+    d = dif[duo];
+    n = night > 20 ? 20 : night;
+    a = d[D_N0] + (u16)n * d[D_NK];
+    to_spawn = a > 200 ? 200 : a;
+    k = n * d[D_IK] + d[D_IMIN];
+    spawn_int = k < d[D_I0] ? d[D_I0] - (u8)(n * d[D_IK]) : d[D_IMIN];
+    zhpx = (u8)(n * d[D_HPK]) >> 2;
+    dmul = d[D_D0] + ((u8)(n * d[D_DK]) >> 2);
+    a = d[D_S0] + ((u8)(n * d[D_SK]) >> 2);
+    if (a > 8) a = 8;
+    for (k = 0; k < 4; ++k) zstp[k] = ZSTEP[k] - (u8)((u8)(ZSTEP[k] * (u8)a) >> 4);
     spawn_t = 60;
     fade_t = 32;
     fade_dir = 1;
@@ -1763,7 +1849,7 @@ static void game_update(void) {
             if (--spawn_t == 0) {
                 spawn_t = spawn_int + (rnd() & (duo ? 7 : 15));
                 zspawn(SPC[spord[rnd() % nspw]], ztype());
-                if ((duo || night >= 5) && (rnd() & 1) && to_spawn) zspawn(SPC[spord[rnd() % nspw]], ztype());
+                if (night >= dif[duo][D_PAIR] && (rnd() & 1) && to_spawn) zspawn(SPC[spord[rnd() % nspw]], ztype());
             }
         } else if (nz == 0 && !bt) start_day();
         if ((frame & 127) == 0 && nz) sfx(2, 0x10, 0x0a, 0x03 + (rnd() & 1), -0, 20, 0);
@@ -1939,8 +2025,10 @@ static void flow_step(u8 budget) {
     dbg_flow0 = dbg_frames;
     flow_start(a);
 }
+void stack_init(void);
 int main(void) {
     static u8 again;
+    stack_init();
     sys_init();
     again = 0;
     for (;;) {

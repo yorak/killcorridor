@@ -52,7 +52,16 @@ budget:     .byte 0
 ; lattioiden kulkukustannus (ruoho, kuoppa, piikkikuoppa, vesi, luola, raunio)
 costtab:    .byte 1,3,3,2,1,1,1,1,1,1,1,1,1,1,1,1
 
+; cc65 asettaa C-pinon MAINin loppuun ($9800) eli kasvamaan muuttujien päälle: siirretään vapaaseen muistiin.
+; Kutsutaan kerran mainin alussa, kun pinossa ei ole mitään säilytettävää.
+.export _stack_init
 .segment "CODE"
+_stack_init:
+        lda #<$C000
+        sta sp
+        lda #>$C000
+        sta sp+1
+        rts
 
 ; ---------------- raster-IRQ: kaksi jakoa ----------------
 ; rivi 68 (pelikentän 1. rivi = peruskallio peittää värinvaihdon): kentän tausta + vieritys
@@ -698,8 +707,13 @@ _zscan:
         bne @bl
         lda zbd
         cmp #255
-        bne @have
-        lda #4
+        beq @none
+        ldx _zs_r
+        beq @have
+        ; reitin vierellä ei alamäkeä (päivällä rakennettu este): muuten kulkisi edestakaisin ikuisesti
+        cmp _zs_cd
+        bcc @have
+@none:  lda #4
         ldx #0
         rts
 @attack:
@@ -736,6 +750,7 @@ _zscan:
         tax
         dec zcnt
         bne @al
+        jsr setbn               ; kuka tukkii (zby on yhä paras naapuri)
         lda #3
         ldx #0
         rts

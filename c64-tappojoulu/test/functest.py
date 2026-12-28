@@ -389,6 +389,30 @@ def route(port):
     check('hirviö kulkee piirrettyä reittiä loppuun', set(seen) <= p and len(set(seen)) >= len(p) - 3 and rt[seen[-1]] <= 2, (sorted(set(seen) - p), len(set(seen)), len(p)))
     check('piikit ja seinä reitillä osuivat', v.peek(HP + mid)[0] == 15 and v.peek(MAP + wall)[0] == RUBBLE, (v.peek(HP + mid), v.peek(MAP + wall)))
     check('perillä alkaa jahti', v.peek('zr')[0] == 0)
+    # reitin vierelle joutunut hirviö ja aamun jälkeen rakennettu este: ei saa jäädä kulkemaan edestakaisin
+    c = next(i for i in range(920) if 12 < rt[i] < 200 and not any(i + k in p for k in (-40, 40, -1, 1)) and i not in p)
+    for k in (-40, 40, -1, 1):
+        if rt[c + k] < rt[c] and v.peek(MAP + c + k)[0] < 16:
+            v.poke(MAP + c + k, BLOCK); v.poke(HP + c + k, 250)
+    hide(); one(v, c); v.wait_frames(20)
+    check('este reitin vierellä: jahtiin eikä edestakaisin', v.peek('zr')[0] == 0, c)
+    v.poke(MAP + 40, *([20] + [0] * 38 + [20]) * 21)
+    # reittiläinen ja jahtaaja nokakkain umpikäytävässä: kumpikaan ei saa jäädä odottamaan ikuisesti
+    def two(a, b):
+        one(v, a); v.poke(v.addr('zlist') + 1, 1); v.poke('nz', 2); v.poke(OCC + b, 2)
+        for n, x in (('zt', 0), ('zh', 5), ('ztm', 1), ('zx', b % 40), ('zy', b // 40), ('zr', 0)):
+            v.poke(v.addr(n) + 1, x)
+        v.poke(v.addr('zc') + 2, b & 255, b >> 8)
+    hide(); s = next(i for i in p if 8 < rt[i] < 250); t = next(s + k for k in (-40, 40, -1, 1) if s + k in p and rt[s + k] < rt[s])
+    m0 = v.peek(MAP, 920)
+    for q in (s, t):
+        for k in (-40, 40, -1, 1):
+            if q + k not in p and m0[q + k] != 20:
+                v.poke(MAP + q + k, 20)
+    two(s, t); v.poke('to_spawn', 200); v.poke('spawn_t', 250); v.wait_frames(60)
+    check('nokakkain: reittiläinenkin jahtiin', v.peek('zr')[0] == 0)
+    v.poke(OCC + v.peekw(v.addr('zc') + 2), 0)
+    v.poke(MAP, *m0)
     def alone(x, y, dx, dy, d, gun, name, hunts):
         """tonttu (x, y), hirviö siirtymän päässä paikallaan, laukaus suuntaan d"""
         v.setpl(0, 'gun', gun); v.setpl(0, 'heat', 0, 0, 0); stand(v, d, x, y)
@@ -411,7 +435,40 @@ def route(port):
     v.quit()
 
 
-T = dict(ports=ports, cargo=cargo, tools=tools, coop=coop, guns=guns, combo=combo, route=route)
+def flood(m):
+    seen, st = {460}, [460]
+    while st:
+        c = st.pop()
+        for k in (-40, 40, -1, 1):
+            if c + k not in seen and m[c + k] < 16:
+                seen.add(c + k); st.append(c + k)
+    return seen
+
+
+def boxin(port):
+    v = boot(port); maps = set()
+    sealed = 0; t0 = time.time()
+    while time.time() - t0 < 16:  # uusia kenttiä: kaikista luolista pääsee tontun luo ilman särkemistä
+        m = v.peek(MAP, 920); sp = v.peek('SPC', 8); see = flood(m); maps.add(bytes(m))
+        sealed += any(sp[2 * i] | sp[2 * i + 1] << 8 not in see for i in range(4))
+        v.poke('phase', 4); v.poke('day_t', 200, 0); v.joy(0); v.wait_frames(3)
+        v.joy(16); v.wait_frames(6); v.joy(0); v.wait_frames(3)
+    check('kivet eivät sulje luolia (%d kenttää)' % len(maps), not sealed and len(maps) > 8, sealed)
+    v.poke('dbg_mode', 2)
+    # pelaaja muuraa luolan umpeen kolminkertaisella seinällä: hirviöt tulevat silti
+    nosleigh(v); sp = v.peek('SPC', 8); s = [sp[2 * i] | sp[2 * i + 1] << 8 for i in range(4)][v.peek('spord')[0]]
+    m = v.peek(MAP, 920); box = [c for c in range(920) if m[c] < 16 and 0 < abs(c % 40 - s % 40) + abs(c // 40 - s // 40) <= 3 and c != s]
+    for c in box:
+        v.poke(MAP + c, BLOCK); v.poke(HP + c, 120)
+    v.wait_frames(150); v.poke('day_t', 2, 0); hit = False; t0 = time.time()
+    while time.time() - t0 < 30 and not hit:
+        v.wait_frames(50); hit = v.pl(0, 'php') < 100 or v.peek('phase')[0] == 3
+    check('muurattu luola: hirviöt murtautuvat tontun luo', hit, (len(box), sum(x == BLOCK for x in v.peek(MAP, 920)), 'vaihe/yö/elossa/tulossa', [v.peek(q)[0] for q in ('phase', 'night', 'nz', 'to_spawn')], 'päivää', v.peekw('day_t'), min(v.peek(HP + c)[0] for c in box)))
+    check('C-pino pysyy poissa muuttujista', v.peek(v.L['sp'] if 'sp' in v.L else 2, 2)[1] in (0xBF, 0xC0))
+    v.quit()
+
+
+T = dict(boxin=boxin, ports=ports, cargo=cargo, tools=tools, coop=coop, guns=guns, combo=combo, route=route)
 if __name__ == '__main__':
     if len(sys.argv) > 2 and sys.argv[1] == '-one':
         T[sys.argv[2]](6700 + list(T).index(sys.argv[2]))

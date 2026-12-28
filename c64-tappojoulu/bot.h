@@ -4,7 +4,7 @@
    Suunnitelma: puuseinäkehä kentän keskelle, aukko itään, piikit ja kuopat aamun reitille,
    valot reitin lähimpiin kuusiin. Yöllä seistään aukon linjalla. */
 #pragma codesize(push, 100) /* tila loppuu kesken, nopeus riittää */
-u8 bot_lvl;
+u8 bot_lvl, bot_lag; /* bot_lag 32: joka toinen 0,6 s pätkä menee ihmetellessä */
 u16 bot_stuck[2];
 /* $0400: BASICin vanha ruutumuisti */
 static u8 bdist0[NC];
@@ -13,7 +13,7 @@ static u16 bgoal[2] = {0xffff, 0xffff};
 static u8 bage[2], blast[2], bcnt[2];
 u16 bskip[2], bopc[2], btgt[2], bstand[2]; /* suunnitelma muistissa: kohde ja seisomaruutu */
 u8 bface[2], bitem[2], bwait[2];
-#define bq ((u16 *)0xB800) /* C-pinon käyttämätön pohja */
+#define bq ((u16 *)0xB800) /* 256 alkiota; $BA00-$BDFF: sys.s ja main.c, C-pino $C000:sta alas */
 static const u8 DIR3[9] = {5, 6, 7, 4, 255, 0, 3, 2, 1};
 static const u8 JB[8] = {8, 10, 2, 6, 4, 5, 1, 9};
 
@@ -253,8 +253,9 @@ static void bot_night(void) {
 /* kutsutaan joka toinen ruutu, pelaajat vuorotellen: kevyempi, ja reaktio on inhimillisempi */
 static void bot(void) {
     pl.joy = 0;
+    if ((u8)frame & bot_lag) return;
     if (bot_lvl == 2 || pl.on != ALIVE) return;
-    if (phase == 1) { if (!bot_lvl) bot_day(); else bnav(PSTART - 1 + pi); }
+    if (phase == 1) { if (!bot_lvl) bot_day(); else if (!bfetch()) bnav(PSTART - 1 + pi); }
     else if (phase == 2) bot_night();
 }
 #pragma codesize(pop)
