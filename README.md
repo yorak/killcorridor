@@ -7,7 +7,8 @@
 </p>
 
 <p align="center">
-  <a href="https://youtu.be/cbr_QmVvksQ"><img src="pc-tappojoulu/teaser/poster.jpg" width="80%" alt="Watch the Tappojoulu teaser, 1:38: six Santas defend a Christmas tree against the horde"></a>
+  <a href="https://youtu.be/cbr_QmVvksQ"><img src="pc-tappojoulu/teaser/poster.jpg" width="49%" alt="Watch the Tappojoulu PC teaser, 1:38: six Santas defend a Christmas tree against the horde"></a>
+  <a href="https://youtu.be/0wvFRSrYgQs"><img src="c64-tappojoulu/teaser/poster.jpg" width="49%" alt="Watch the Tappojoulu C64 teaser, 1:57: the gamer's solution to the RAM shortage, just use a C64"></a>
 </p>
 
 Games whipped up with Claude: a mashup of tower defense, 2D Minecraft and run-and-gun.
