@@ -1,8 +1,8 @@
 """Pelitestaus: bot.h pelaa oikeaa peliä pelkillä ohjainbiteillä, kunnes kuolee (tai yöraja).
-käyttö: bal.py <1p|2p> <build|shoot|idle> <siemenet> <portti> [yöraja] [alkuyö] [pyssy 0-3: pidä se, älä hae lahjoja]"""
-import sys
+käyttö: bal.py <1p|2p> <build|novice|shoot|nshoot|idle> <siemenet> <portti> [yöraja] [alkuyö] [pyssy 0-3: pidä se, älä hae lahjoja]"""
+import os, sys
 from vh import *
-LVL = dict(build=0, shoot=1, idle=2)
+LVL = dict(build=0, novice=0, shoot=1, nshoot=1, idle=2)  # n...: seisoo puolet ajasta
 
 
 def run(np, lvl, seed, port, limit=10, first=1, gun=None, secs=280):
@@ -10,10 +10,16 @@ def run(np, lvl, seed, port, limit=10, first=1, gun=None, secs=280):
     v.go(); time.sleep(2.5)
     v.start((16, 16) if np == 2 else (16, 0), seed)
     v.poke('bot_lvl', LVL[lvl])
+    v.poke('bot_lag', 32 if lvl[0] == 'n' else 0)
+    if os.environ.get('DIF'):  # vaikeustaulukon kokeilu: 18 lukua, piikkien vahinko ja kuopan tilavuus pilkuin
+        d = [int(x) for x in os.environ['DIF'].split(',')]
+        v.poke('dif', *d[:18]); v.poke('spike_dmg', *d[18:19])
+        if d[19:]: v.poke('spike_cap', d[19])
     v.poke('night', first - 1)
     if gun is not None:
         v.poke('bot_keep', 1); v.setpl(0, 'gun', gun); v.setpl(1, 'gun', gun)
     v.poke('dbg_mode', 2)
+    still = 0; lk = -1; jam = ''
     t0 = time.time(); log = {}; maxnz = 0; litmax = 0; walls = 0; f0 = v.frames(); c0 = cycles(v); fr = 0; lf = f0
     while time.time() - t0 < secs:
         v.go(); time.sleep(0.5)
@@ -22,6 +28,12 @@ def run(np, lvl, seed, port, limit=10, first=1, gun=None, secs=280):
         ph, night = v.peek('phase')[0], v.peek('night')[0]
         f = v.frames(); fr += (f - lf) & 0xFFFF; lf = f
         if ph >= 3 or night > limit:
+            break
+        k = v.peekw('kills') if ph == 2 else -1  # yö, jossa mikään ei kuole: joku on jumissa
+        still = still + 1 if k == lk and ph == 2 else 0; lk = k
+        if still > 40:
+            i = v.peek('zlist')[0]; c = v.peekw(v.addr('zc') + 2 * i); z = v.peek(0xBC80 + 7 * 36 + i)[0]
+            jam = 'JUMI hirviö %d ruutu %s jahti %d, lajeja %s, elossa %d, syntymättä %d' % (i, (c % 40, c // 40), 1 - z, v.peek(0xBC80 + i), v.peek('nz')[0], v.peek('to_spawn')[0])
             break
         maxnz = max(maxnz, v.peek('nz')[0])
         m = v.peek(MAP, 920)
@@ -34,7 +46,7 @@ def run(np, lvl, seed, port, limit=10, first=1, gun=None, secs=280):
     guns = [v.pl(p, 'gun') for p in range(np)]
     r = dict(guns=guns, combo=v.peek('dbg_bt', 5), end='kuoli' if ph >= 3 else 'elossa', night=v.peek('night')[0], kills=v.peekw('kills'), fps=round(fps, 1), maxnz=maxnz,
              walls=walls, lit=litmax, got=[got[1:5], got[6:10]][:np], put=[put[1:5], put[6:10]][:np],
-             stuck=v.peek('bot_stuck', 4)[::2], over=v.peekw('dbg_over'), ovf=v.peekw('dbg_ovfc'), dmg=[v.peekw(v.addr('dbg_dmg') + 2 * k) for k in range(5)], hp=log)
+             stuck=v.peek('bot_stuck', 4)[::2], over=v.peekw('dbg_over'), ovf=v.peekw('dbg_ovfc'), jam=jam, dmg=[v.peekw(v.addr('dbg_dmg') + 2 * k) for k in range(5)], hp=log)
     v.shot(SC + 'b_%dp_%s_%d_g%s.png' % (np, lvl, seed, gun))
     v.quit()
     return r

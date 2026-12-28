@@ -1,7 +1,7 @@
 # Tappojoulu (C64 Christmas edition)
 
 A Christmas edition of [Tappokäytävä C64](../c64-tappokaytava/), played with **joysticks only**, by
-one or two players. Santa flies in with his sleigh and brings the tools, the elves build and shoot,
+one or two players. Santa flies in with his sleigh and brings the tools, two more Santas build and shoot,
 and the Krampuses come at night in falling snow. The SID soundtrack is built on public-domain
 Christmas melodies.
 
@@ -9,18 +9,21 @@ Christmas melodies.
 |---|---|
 | ![Title screen with falling snow](screenshots/title.png) | ![Day: the sleigh has landed with wooden walls](screenshots/day.png) |
 | Title screen | Day: the sleigh has landed with wooden walls |
-| ![Night: Christmas lights blow up a spruce](screenshots/night.png) | ![A present and the guns that come out of them](screenshots/present.png) |
-| Night: Christmas lights blow up a spruce | A yellow present, and guns lying in the snow (purple) |
-| ![Red text JOULUDUO! over the field](screenshots/combo.png) | |
-| A combo by both players, in bullet time | |
+| ![Night 4: the horde comes along the route to the fort](screenshots/night.png) | ![A present and the guns that come out of them](screenshots/present.png) |
+| Night 4: the horde comes along the route to the fort | A yellow present, and guns lying in the snow (purple) |
+| ![Red text JOULUDUO! over the field](screenshots/combo.png) | ![Title screen in rally English](screenshots/title-rally.png) |
+| A combo by both players, in bullet time | The rally English version |
 
 `release/aaninayte.mp3` is a 46-second recording of the music: title → day → night while shooting.
 
 ## Run
 
 - **VICE:** open `release/tappojoulu.d64` in `x64sc`. See [Linux setup](#linux-setup).
+- **Rally English:** `release/tappojoulu-rally.d64` is the same game with its instructions in *rallienglanti*, the
+  English of Finnish rally and F1 drivers: Finnish sentences in English words, no articles ("now is night. krampus
+  come!"). Gun names and combo shouts stay in Finnish. The commands below work with either disk.
 - **Real C64:** `LOAD"*",8` then `RUN`. It has not been tested on real hardware.
-- **Joysticks:** port 2 is the green elf, port 1 the blue one. Fire starts the game. The other
+- **Joysticks:** port 2 is the green Santa, port 1 the blue one. Fire starts the game. The other
   player can join at any time by pressing fire. The game never reads the keyboard.
 
 ### Linux setup
@@ -70,12 +73,19 @@ JoyDevice1=3
 JoyDevice2=2
 ```
 
-| Elf | Move | Fire |
+| Santa | Move | Fire |
 |---|---|---|
 | Green (port 2) | W A S D | Space |
 | Blue (port 1) | Arrow keys | Right Ctrl |
 
 Set `ConfigVersion` to your VICE version if it differs. You can change the keys in VICE's joystick settings.
+
+## Story
+
+Same world as the [PC version](../pc-tappojoulu/): *"In a world of peace, one tree stands alone. But this year
+everyone is on the naughty list. He made a list. He checked it twice. And then he reloaded."* By day Santa parks
+his sleigh and hands out shovels, spikes, walls and explosive lights, and his presents hold the guns. By night
+hell gates open and the Krampuses come. The C64 has no tree to defend, ghosts or dark sleigh.
 
 ## How to play
 
@@ -86,53 +96,67 @@ Survive as many nights as you can. Your score is your kill count.
 | Stick | Move |
 | Fire by day | Use the item you carry on the cell in front: green icon if it works there, red if not. Holding fire keeps your facing. Guns don't fire by day |
 | Fire at night | Shoot. Holding fire keeps your facing, so you can back off while shooting |
-| Walk to the sleigh | Pick up one item. It replaces a different one you were carrying |
+| Walk over the sleigh bed | Pick up the item under you. It replaces a different one you were carrying |
 
 The icon beside your health bar shows what fire does right now: shovel, spikes, wooden wall or lights
 in yellow, or your gun. The gun is blue while holstered by day and white at night.
 
 By day the sleigh flies in from the top four times, always in this order, and waits 8–18 seconds. It
-shows two items at a time. Take one, place it and come back: a new one appears about a second later,
-or twice as fast with two players.
+carries two items at a time in its bed. Take one, place it and come back (you can't build where the bed stands):
+a new one appears about a second later, or twice as fast with two players.
 
 | Load | Use |
 |---|---|
 | Shovel (lapio) | Digs pits, which slow monsters down. Also removes rocks, walls and spikes. You keep it until the next sleigh lands |
-| Spikes (piikit) | On snow or in a pit. Hurts everything that steps on them, 16 times |
+| Spikes (piikit) | On snow or in a pit. One step kills a Krampus or an elf and hurts the rest. Three bodies fill the pit (it turns purple before the last one), and the rest walk over the heap. New spikes can go on top. A Grand Krampus tramples spikes flat |
 | Wooden wall (puuseinä) | Blocks the way until monsters break it |
 | Christmas lights (valot) | Only on a spruce. When a monster comes next to it, the fuse burns for about a second and the tree explodes. The tree is then spent |
 
-- **Day:** red dots show the monsters' route, and a red X marks a wall they would rather break than
-  walk around. Wall off the other sides and leave one long straight opening. Night falls after 68 seconds, and anything still in your hands is lost.
-- **Night:** guns overheat, so fire in bursts. Shooting a tree with lights sets it off at once. The lights never hurt the elves.
+- **Day:** at dawn, red dots show the route the monsters will take that night, from their caves to the
+  middle of the field. A red X marks something they will break through. The route doesn't change while
+  you build, so plan traps along it. Walls and traps left standing shape the next dawn's route.
+  Night falls after 68 seconds, and anything still in your hands is lost.
+- **Monsters** follow the route until they come within 6 cells of a player, are shot at (a near miss is
+  enough) or reach the end. Then they hunt the nearest player. In a crowd some walk beside the route.
+- **Night:** guns overheat, so fire in bursts. Shooting a tree with lights sets it off at once. The lights never hurt the players.
 - **Enemies:**
-  - Krampus: purple, horned.
-  - Evil elf: yellow, fast.
-  - Ice troll: tough, breaks walls fast.
-  - Evil snowman: explodes when killed, so kill it at range. The blast hurts you and breaks walls.
-- **Dawn** gives +40 hp, grows three new spruces and brings a fallen elf back with 50 hp. Monsters
+  - **Krampus:** purple, horned, tongue out. The basic horde.
+  - **Elf** (from night 2, or from night 1 with two players): small, green, red cap. Fast and weak.
+  - **Snowman:** top hat, red eyes, dynamite belt. Explodes when killed, so kill it at range. The blast hurts
+    you and breaks walls.
+  - **Troll:** a lump of blue ice. Tough and breaks walls fast.
+  - **Grand Krampus** (*Suurkrampus*, from night 5, or night 4 with two players): 2×2 cells, with long horns, a
+    chain and a stolen Santa hat. It rips out walls, trees and boulders in its way and throws the walls at you.
+    Ripping one out stuns it for a moment. Step aside when you see a wall coming; it stays standing where it
+    lands. Every hit makes the Grand Krampus flinch, so concentrated fire brings it down early, and so does one
+    spruce with lights. It turns yellow when half dead.
+- **Dawn** gives +40 hp, grows three new spruces and brings a fallen player back with 50 hp. Monsters
   sometimes drop a candy cane (+30 hp).
 - **Game over:** fire starts a new game with the same players. After 40 seconds the title returns.
 - **Combos:** kills in quick succession form a chain. The 3rd, 5th, 8th and 12th kill of a chain start
-  1.5 s of bullet time: monsters move at quarter speed, elves at half speed, guns fire at full speed and
+  1.5 s of bullet time: monsters move at quarter speed, players at half speed, guns fire at full speed and
   the music slows down. A big red message pops up, such as MASSAMURHA! or JOULURAUHA RIKOTTU!. If both
   players scored in a short chain, it is JOULUDUO!. After bullet time there is a 5 s break before the next.
-- **Two players:** twice as many monsters per night, arriving more than twice as fast. They are a third
-  faster, hit 1.5 times as hard, get tougher every other night, and the nasty types come two nights earlier.
+- **Difficulty:** each kind of monster is equally tough, fast and strong every night. Later nights bring more
+  of them, faster, with more of the nasty kinds. One- and two-player games have their own numbers (`dif` in
+  `main.c`): night 1 has 18 monsters for one player and 36 for two, and each later night adds 9 or 22.
+- **Boxing monsters in doesn't work:** they chew through wooden walls, and boulders never seal a cave (the
+  game checks each new field and draws another if they do).
 
 ### Presents and guns
 
-Each elf carries one gun. The first sleigh of the day leaves one present per elf beside it. Walk on a
-present to open it, and a gun drops next to it, off your path. Walk on the gun to swap it for yours;
-your old gun is gone. If you don't like it, just leave it there: guns still
-lying in the snow melt away at nightfall, but unopened presents stay. The gun's name is shown when it drops.
+Each player carries one gun. Every time Santa leaves, he throws a few presents into the snow: two, or
+three with two players, but never more than four unopened ones on the field. Walk on a present to open
+it, and a gun drops next to it, off your path. Its name is shown. Walk on the gun to swap it for yours;
+your old gun is gone. If you don't like it, just leave it there: guns still lying in the snow melt away
+at nightfall, but unopened presents stay.
 
 | Gun | Character |
 |---|---|
 | Pyssy | The starting gun. Long range, each bullet goes through 3 monsters |
 | Haulikko (shotgun) | Three rays with double damage, but short range |
 | Sarjatuli (machine gun) | Fires nearly twice as fast, each bullet goes through 2 |
-| Singko (rocket launcher) | Explodes on impact and overheats on every shot. Breaks your own walls, but doesn't hurt elves. Weak against trolls and snowmen |
+| Singko (rocket launcher) | Explodes on impact and overheats on every shot. Breaks your own walls, but doesn't hurt players. Weak against trolls and snowmen |
 
 A new game starts with the pyssy.
 
@@ -141,11 +165,17 @@ A new game starts with the pyssy.
 - **Controls:** no keyboard, no build menu and no resource counters. Tools come from the sleigh one at a time.
   Grenades, rage, stone walls, gift bombs and pause are gone.
 - **Two players:** `Player` structs `pl` and `p2` in `main.c`. All player code works on `pl`, and
-  `swap_pl` in `sys.s` swaps the two for player 2's turn. The path search starts from both elves.
+  `swap_pl` in `sys.s` swaps the two for player 2's turn. At night the path search starts from both players.
+- **Paths:** at dawn one search from the middle of the field gives the route, which is kept at `$C400`
+  for the night. At night a second search tracks the players for the monsters that hunt. Monsters go
+  through a wall only when walking around it costs more.
 - **Input:** the CIA 1 ports are set to inputs and the KERNAL keyboard scan is off, so port 1 reads
   cleanly.
 - **Graphics:**
-  - Elf sprites, Santa's sleigh and reindeer, and four new enemy types.
+  - Santa sprites, the sleigh and reindeer, and five new enemy types. In flight the sleigh
+    takes four sprites: two reindeer, front and bed. When it lands, the bed and its items turn into 3×3
+    characters, using codes that only the night's combo text needs otherwise. Flying presents borrow
+    a player's target-cell sprite.
   - Spruces with red baubles, snow-capped rocks and ice holes.
   - Grey snowfield by day, black snowy night.
   - Snowfall: the three floor characters are rewritten every 2–4 frames (`snow_step` in `sys.s`).
@@ -178,10 +208,13 @@ Requires cc65 (tested with 2.19) and Python 3.
 ```sh
 ./build.sh
 c1541 -format "tappojoulu,tj" d64 release/tappojoulu.d64 -write tk.prg "tappojoulu"
+c1541 -format "tappojoulu,tj" d64 release/tappojoulu-rally.d64 -write tkrally.prg "tappojoulu"
 ```
 
-`build.sh` generates `gfx.s` and `musicdata.s`, then builds `tk.prg` (release) and `tkbot.prg`
-(play-test bot). It fails if the program grows into the tables at `$9800`.
+`build.sh` generates `gfx.s` and `musicdata.s`, then builds `tk.prg` (release), `tkrally.prg`
+(rally English: `-DRALLY` picks the second text of every `TR(fi, en)` in `main.c`) and `tkbot.prg` (play-test bot). It fails if the program grows past `$9800`. The music player and its data (in the bot build, the bot)
+run from the RAM under the KERNAL, and the C stack grows down from `$C000`. The graphics load at `$9800` (`c64.cfg`)
+and are copied to video memory at startup, before the work tables take over that space.
 
 ## Tests
 
@@ -190,39 +223,32 @@ VICE requirements are the same as in the [base game](../c64-tappokaytava/README.
 
 | Command | What it checks |
 |---|---|
-| `python3 test/functest.py` | Real joystick ports, joining, no shooting by day, sleigh stock, every tool, reviving, restart, presents, guns, combos and bullet time |
+| `python3 test/functest.py` | Real joystick ports, joining, no shooting by day, sleigh stock, every tool, spikes filling up, the Grand Krampus, the route and when monsters leave it, boxed-in caves, reviving, restart, presents, guns, combos and bullet time |
 | `python3 test/songs.py` | Song switching: title → day → night (speed by night) → dawn → day → death |
 | `python3 test/music.py <title\|day\|night> [length in 0.25 s]` | SID register dump: notes, hard restarts, player CPU time |
 | `python3 test/stress.py <1\|2> [gun 0–3]` | Night 8 with fast spawning, one or two players: monster count, path delay, fps |
 | `python3 test/profile.py <1\|2>` | Sampling profiler under the same load |
-| `python3 test/screenshots.py` | Title, sleigh, day, lights, night and present screenshots |
+| `python3 test/screenshots.py` | Title, sleigh, day, lights, night and present screenshots. `rally`: the rally English title |
 | `python3 test/sound.py night 3 12` then `python3 test/pitch.py snd_night.wav 3.4 12 0.16 300 1000` | Records a WAV in real time and prints the dominant pitches (needs numpy) |
 | `python3 test/demo.py` | Records the demo to `demo.wav`. Convert it with `ffmpeg -ss 2.3 -i demo.wav -af loudnorm -ac 1 -b:a 128k demo.mp3` |
-| `python3 test/bal.py <1p\|2p> <build\|shoot\|idle> <seeds> <port> [last night] [first night] [gun 0–3]` | Bot plays until it dies. With a gun number it keeps that gun and ignores presents |
+| `python3 test/bal.py <1p\|2p> <build\|novice\|shoot\|nshoot\|idle> <seeds> <port> [last night] [first night] [gun 0–3]` | Bot plays until it dies. With a gun number it keeps that gun and ignores presents |
 
 The bot (`bot.h`, only in `tkbot.prg`) plays through the joystick bits alone. By day it fetches
-items one by one and builds a ring of wooden walls with one opening to the east, spikes and pits in front of it, and
-lights in the nearest spruces. It opens presents and swaps the pyssy for the first gun it finds. At night it lines up shots, backs off while firing, and flees when the
-gun is hot. `shoot` skips the building and `idle` does nothing.
+items one by one and builds a ring of wooden walls with one opening to the east, puts pits and
+spikes on the dawn route, and lights in spruces, preferably beside the route. It opens presents and
+swaps the pyssy for the first gun it finds. At night it lines up shots, backs off while firing, and
+flees when the gun is hot. `shoot` skips the building, `idle` does
+nothing, and `novice` and `nshoot` stand still half the time. The `DIF` environment variable tries out
+other difficulty numbers. The bot build has no sound.
 
-Results at release, as the night the last elf fell. In normal games the bot opens presents. They
-started from night 3 and were stopped after night 12:
+Results at release, as the night the last player fell. The bot starts from night 1 and opens presents:
 
-| Bot | Seeds 1, 2, 3 |
-|---|---|
-| 1 player, builds | 8, 12, 9 |
-| 2 players, build | 7, 7, 9 |
-| 2 players, only shoot | 7 (seed 1) |
+| Bot | 1 player, seeds 1–6 | 2 players, seeds 1–6 |
+|---|---|---|
+| Good builder | 6, 5, 7, 8, 6, 6 | 7, 6, 5, 5, 8, 7 |
+| Clumsy builder (`novice`) | 4, 6, 4, 3, 2, 3 | 4, 3, 4, 4, 5, 4 |
+| Only shoots (seeds 1–3) | 4, 3, 3 | 7, 5, 4 |
+| Only shoots, clumsy (`nshoot`, seeds 1–3) | 2, 2, 3 | 2, 3, 3 |
 
-One player who only shoots, with the gun fixed, from night 4 (measured before bullet time was
-added):
-
-| Gun | Seeds 1, 2, 3 |
-|---|---|
-| Pyssy | 7, 7 (seeds 1 and 2) |
-| Haulikko | 10, 10, 7 |
-| Sarjatuli | 7, 9, 9 |
-| Singko | 11, 12+, 6 |
-
-Under the heaviest load (night 8, fast spawning) one player gets about 50 fps with 36 monsters. Two
-players get 41–46 fps with 28, which is the cap in two-player games. Path updates lag up to about 2.4 s.
+Under the heaviest load (night 8, fast spawning, with several
+Grand Krampuses) one player gets about 42 fps with 36 monsters. Two players get about 38 fps with 28, which is the cap in two-player games. Path updates lag up to about 2.4 s.

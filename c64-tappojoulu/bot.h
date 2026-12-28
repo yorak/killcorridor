@@ -1,29 +1,33 @@
 /* Pelitestibotti (vain -DBOT, dbg_mode = 2). Ohjaa kumpaakin tonttua pelkillä ohjainbiteillä
    (pl.joy), eli pelaa samoilla säännöillä kuin ihminen.
    bot_lvl 0: rakentaa ja ampuu, 1: ampuu vain, 2: ei tee mitään
-   Suunnitelma: puuseinäkehä kentän keskelle, aukko itään, aukon eteen piikit ja kuopat,
+   Suunnitelma: puuseinäkehä kentän keskelle, aukko itään, piikit ja kuopat aamun reitille,
    valot reitin lähimpiin kuusiin. Yöllä seistään aukon linjalla. */
+/* botin koodi ajetaan KERNALin alta kuten julkaisun soitin (sys.s, c64.cfg) */
+#pragma code-name(push, "MUS")
+#pragma rodata-name(push, "MUS")
 #pragma codesize(push, 100) /* tila loppuu kesken, nopeus riittää */
-u8 bot_lvl;
+u8 bot_lvl, bot_lag; /* bot_lag 32: joka toinen 0,6 s pätkä menee ihmetellessä */
 u16 bot_stuck[2];
-/* $C400: vapaa kilo ruudun ja merkistön välissä, $0400: BASICin vanha ruutumuisti */
-static u8 *const bdist[2] = {(u8 *)0xC400, (u8 *)0x0400};
+/* $0400: BASICin vanha ruutumuisti */
+static u8 bdist0[NC];
+static u8 *const bdist[2] = {bdist0, (u8 *)0x0400};
 static u16 bgoal[2] = {0xffff, 0xffff};
 static u8 bage[2], blast[2], bcnt[2];
 u16 bskip[2], bopc[2], btgt[2], bstand[2]; /* suunnitelma muistissa: kohde ja seisomaruutu */
 u8 bface[2], bitem[2], bwait[2];
-#define bq ((u16 *)0xB800) /* C-pinon käyttämätön pohja */
+#define bq ((u16 *)0xB800) /* 256 alkiota; $BA00-$BDFF: sys.s ja main.c, C-pino $C000:sta alas */
 static const u8 DIR3[9] = {5, 6, 7, 4, 255, 0, 3, 2, 1};
 static const u8 JB[8] = {8, 10, 2, 6, 4, 5, 1, 9};
 
 #define CELL(x, y) ((y) * 40 + (x))
 /* kehän ruudut ilman kulmia (hirviöt eivät kulje vinottain) ja aukon jatkokäytävä */
 static const u16 BWALL[] = {
-    CELL(24, 10), CELL(24, 12), CELL(24, 9), CELL(24, 13),
-    CELL(23, 8), CELL(23, 14), CELL(22, 8), CELL(22, 14), CELL(21, 8), CELL(21, 14),
+    CELL(25, 10), CELL(25, 12), CELL(25, 9), CELL(25, 13),
+    CELL(24, 8), CELL(24, 14), CELL(23, 8), CELL(23, 14), CELL(22, 8), CELL(22, 14), CELL(21, 8), CELL(21, 14),
     CELL(20, 8), CELL(20, 14), CELL(19, 8), CELL(19, 14), CELL(18, 8), CELL(18, 14),
     CELL(17, 8), CELL(17, 14), CELL(16, 9), CELL(16, 13), CELL(16, 10), CELL(16, 12), CELL(16, 11),
-    CELL(25, 10), CELL(25, 12), CELL(26, 10), CELL(26, 12), CELL(27, 10), CELL(27, 12)};
+    CELL(26, 10), CELL(26, 12), CELL(27, 10), CELL(27, 12)};
 #define NWALL (sizeof(BWALL) / 2)
 
 static void bfs(u16 goal) {
@@ -145,20 +149,19 @@ static u16 bplan(void) { /* 0 = ei kohdetta */
     static u8 k, x, y, t, b, d;
     static u16 c, bc;
     switch (pl.item) {
-    case I_SHOVEL: /* kuoppajono aukon edessä: hidastaa tulilinjalla */
-        for (x = 25; x < 32; ++x) {
-            t = map[CELL(0, 11) + x];
-            if (DIGGABLE(t)) return CELL(0, 11) + x;
-            if (t >= 16) break;
-        }
-        break;
+    case I_SHOVEL: /* kuoppia ja piikkejä aamun reitille, tulilinjan päähän keskustasta */
     case I_SPIKE:
-        for (k = 0; k < 6; ++k) {
-            x = pi ? 29 - k : 24 + k;
-            t = map[CELL(0, 11) + x];
-            if (t == T_GRASS || t == T_RUBBLE || t == T_PIT) return CELL(0, 11) + x;
+        b = 255; bc = 0;
+        for (y = 4; y < 19; ++y) for (x = 7; x < 34; ++x) {
+            c = ROW[y] + x;
+            if (!(fl[c] & FL_PATH) || c == bskip[pi]) continue;
+            t = map[c];
+            d = route[c];
+            if (d < 7 || d > 18 || (t != T_GRASS && t != T_RUBBLE && (t != T_PIT || pl.item != I_SPIKE))) continue;
+            if (pi) d ^= 31;
+            if (d < b) { b = d; bc = c; }
         }
-        break;
+        return bc;
     case I_BLOCK:
         for (k = 0; k < NWALL; ++k) {
             c = BWALL[pi ? NWALL - 1 - k : k]; /* toinen aloittaa toisesta päästä */
@@ -166,12 +169,14 @@ static u16 bplan(void) { /* 0 = ei kohdetta */
         }
         break;
     case I_LIGHT:
-        b = 30; bc = 0;
+        b = 60; bc = 0;
         for (y = 2; y < 21; ++y) for (x = 18; x < 38; ++x) {
             c = ROW[y] + x;
             if (map[c] != T_TREE || c == bskip[pi]) continue;
             d = (x > 27 ? x - 27 : 27 - x) + (y > 11 ? y - 11 : 11 - y);
             if (pi) d ^= 1;
+            for (k = 0; k < 8; ++k) if (fl[c + DOFF[k]] & FL_PATH) break;
+            if (k == 8) d += 25; /* mieluiten reitin varrelta */
             if (d < b) { b = d; bc = c; }
         }
         return bc;
@@ -185,7 +190,8 @@ static u8 bfetch(void) {
     static u16 c;
     static u8 f;
     c = bgift[pi];
-    f = pl.gun ? FL_GIFT : FL_GIFT | FL_GUN;
+    if (pl.gun) return 0; /* yksi vaihto riittää */
+    f = FL_GIFT | FL_GUN;
     if (bot_keep || (!c && ((frame >> 1) & 31))) return 0;
     if (!c || !(fl[c] & f)) {
         bgift[pi] = 0;
@@ -203,7 +209,7 @@ static void bot_day(void) {
     blast[pi] = pl.item;
     if (pl.item && bwork()) return;
     if (bfetch()) return;
-    bnav(PSTART - 1 + pi);
+    bnav(CELL(22, 11) + (pi << 1)); /* reen lavan kohdalle */
 }
 static void bot_night(void) {
     static u8 i, bd, d, ax, ay, best, bdir, pxc, pyc, dd, s2, nd, nx, ny;
@@ -211,6 +217,22 @@ static void bot_night(void) {
     static u16 c;
     pxc = (u8)(pl.px >> 3);
     pyc = (u8)(pl.py >> 3);
+    /* seinä lentää kohti: sivuun, jos on tilaa (hidas novice ei ehdi) */
+    if (rk_on && !bot_lag && near_cell(&pl, (u8)(pr_c % 40), (u8)(pr_c / 40)) <= 1) {
+        bd = 0; bdir = 255;
+        for (i = 0; i < 4; ++i) {
+            c = pl.pc + NOFF[i];
+            if (map[c] >= 16 || occ[c] || map[c + NOFF[i]] >= 16 || occ[c + NOFF[i]]) continue;
+            c += NOFF[i];
+            d = (u8)(c / 40);
+            ax = (u8)(c - ROW[d]);
+            nx = (u8)(pr_c / 40);
+            ny = (u8)(pr_c - ROW[nx]);
+            ay = (d > nx ? d - nx : nx - d) + (ax > ny ? ax - ny : ny - ax);
+            if (ay > bd) { bd = ay; bdir = i; }
+        }
+        if (bdir != 255) { pl.joy = 1 << bdir; return; }
+    }
     bd = nd = 255;
     best = 255;
     for (i = 0; i < nz; ++i) {
@@ -250,8 +272,11 @@ static void bot_night(void) {
 /* kutsutaan joka toinen ruutu, pelaajat vuorotellen: kevyempi, ja reaktio on inhimillisempi */
 static void bot(void) {
     pl.joy = 0;
+    if ((u8)frame & bot_lag) return;
     if (bot_lvl == 2 || pl.on != ALIVE) return;
-    if (phase == 1) { if (!bot_lvl) bot_day(); else bnav(PSTART - 1 + pi); }
+    if (phase == 1) { if (!bot_lvl) bot_day(); else if (!bfetch()) bnav(PSTART - 1 + pi); }
     else if (phase == 2) bot_night();
 }
 #pragma codesize(pop)
+#pragma rodata-name(pop)
+#pragma code-name(pop)

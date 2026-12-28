@@ -10,6 +10,11 @@ def labels(path):
         p = line.split()
         if len(p) == 3 and p[0] == 'al':
             d[p[2].lstrip('.')] = int(p[1], 16)
+    # main.c:n taulukot C-pinon alla ovat makroja, joten niillä ei ole nimeä käännöksessä
+    for k, n in enumerate(('zt', 'zh', 'zch', 'zfr', 'zfc', 'zx', 'zy', 'zr')):
+        d.setdefault('_' + n, 0xBC80 + 36 * k)
+    for n, x in (('litc', 0xBDA0), ('litt', 0xBDB8), ('exq_c', 0xBDC4), ('exq_t', 0xBDDC), ('exq_r', 0xBDE8), ('exq_o', 0xBDF4)):
+        d.setdefault('_' + n, x)
     return d
 
 
