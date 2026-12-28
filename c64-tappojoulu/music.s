@@ -68,15 +68,22 @@ fbase:   .res 1
 ffloor:  .res 1
 flfo:    .res 1
 
-.segment "CODE"
+; soitin ja data ajetaan KERNALin alta ($E800-): kutsujan pitää vaihtaa ROM pois, keskeytykset kiinni
+.segment "MUS"
 
 ; ---------------- void __fastcall__ music_start(u8 song) ----------------
+.segment "CODE"
 _music_start:
         php
         sei
+        ldx #$35
+        stx 1
         jsr mstart
+        lda #$36
+        sta 1
         plp
         rts
+.segment "MUS"
 
 mstart:
         sta _music_song

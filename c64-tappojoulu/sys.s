@@ -21,14 +21,8 @@ DISTB = $B000
 INQA  = $B400
 ROUTEA = $C400                  ; aamun reittikenttä (route)
 
-.ifdef BOT                      ; tilaa botille: C-pinon käyttämätön pohja ($B800 on botin oma jono)
-qlo = $BA00
+qlo = $BA00                     ; vapaata muistia C-pinon alla ($B800 on botin jono)
 qhi = $BB00
-.else
-.segment "BSS"
-qlo:    .res 256
-qhi:    .res 256
-.endif
 
 .segment "DATA"
 _flow_cur:  .word DISTA
@@ -57,11 +51,17 @@ costtab:    .byte 1,3,3,2,1,1,1,1,1,1,1,1,1,1,1,1
 .export _stack_init
 .segment "CODE"
 _stack_init:
+        lda #<nmi               ; RESTORE-näppäin, kun ROM on poissa soittimen ajan
+        sta $fffa
+        lda #>nmi
+        sta $fffb
         lda #<$C000
         sta sp
         lda #>$C000
         sta sp+1
         rts
+
+nmi:    rti
 
 ; ---------------- raster-IRQ: kaksi jakoa ----------------
 ; rivi 68 (pelikentän 1. rivi = peruskallio peittää värinvaihdon): kentän tausta + vieritys
@@ -115,7 +115,11 @@ irq:
         lda #1
         sta _frame_flag
 .ifndef BOT
+        lda #$35                ; soitin on KERNALin alla
+        sta 1
         jsr _music_play
+        lda #$36
+        sta 1
 .endif
         jmp $ea81               ; ei $EA31: näppäimistöä ei lueta lainkaan
 

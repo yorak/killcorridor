@@ -378,14 +378,14 @@ def route(port):
         v.setpl(0, 'px', (far % 40 * 8 + 4) & 255, far % 40 * 8 >> 8, far // 40 * 8 + 4); v.setpl(0, 'php', 100)
     hide(); v.poke('day_t', 2, 0); v.wait_frames(60); v.poke('to_spawn', 200); v.poke('spawn_t', 250)
     check('yöllä reitti on piilossa', path_cells(v) == p and not any(v.peek(0xC050 + i)[0] == 69 for i in order[:8]))
-    one(v, order[0]); seen = []
+    one(v, order[0]); v.poke('zh', 50); seen = []  # kestää piikkiaskeleen
     for _ in range(400):
         v.wait_frames(6); v.poke('spawn_t', 250); hide()
         if not v.peek('nz')[0]:
             break
         if not v.peek('zr')[0]:  # jahti alkoi: askel on jo tontun suuntaan
             break
-        seen.append(v.peekw('zc')); v.poke('zh', 5)
+        seen.append(v.peekw('zc')); v.poke('zh', 50)
     check('hirviö kulkee piirrettyä reittiä loppuun', set(seen) <= p and len(set(seen)) >= len(p) - 3 and rt[seen[-1]] <= 2, (sorted(set(seen) - p), len(set(seen)), len(p)))
     check('piikit ja seinä reitillä osuivat', v.peek(HP + mid)[0] == 15 and v.peek(MAP + wall)[0] == RUBBLE, (v.peek(HP + mid), v.peek(MAP + wall)))
     check('perillä alkaa jahti', v.peek('zr')[0] == 0)
@@ -468,7 +468,70 @@ def boxin(port):
     v.quit()
 
 
-T = dict(boxin=boxin, ports=ports, cargo=cargo, tools=tools, coop=coop, guns=guns, combo=combo, route=route)
+def giant(port):
+    """Suurkrampus: 2x2 ruutua, repii seinät tieltään, heittää ne, kuolee valoihin."""
+    v = boot(port); clear(v); v.poke('spord', 1, 3, 0, 2)
+    D = v.addr('dif')
+    v.poke(D, 200, 0, 60, 0, 60, 0, 99, 1, 0)  # yö 1: yksi Suurkrampus
+    v.poke('day_t', 2, 0); v.wait_frames(30); v.poke('gi_t', 1); v.setpl(0, 'px', 60, 0, 92)
+    for _ in range(40):
+        v.wait_frames(10)
+        if v.peek('nz')[0]: break
+    v.poke('to_spawn', 200); v.poke('spawn_t', 250)
+    Z = lambda n: v.peek(n)[0]
+    c = v.peekw('zc'); o = v.peek(OCC, 920)
+    check('Suurkrampus syntyy 2x2 ruutuun', Z('zt') == 4 and [i for i in range(920) if o[i]] == [c, c + 1, c + 40, c + 41], (Z('zt'), c % 40, c // 40))
+    v.shot(SC + 'p_jatti1.png')
+    check('neljä eri merkkiä', [v.peek(0xC050 + c + q)[0] for q in (0, 1, 40, 41)] in ([141, 142, 143, 252], [141, 142, 253, 254]))
+    # seinä tielle (koko pystyrivi) ja kivi: Suurkrampus repii ne ja jatkaa
+    for y in range(1, 22):
+        v.poke(MAP + y * 40 + 30, BLOCK); v.poke(HP + y * 40 + 30, 120)
+    v.poke('flow_dirty', 1)
+    flew = False; hit = False; walls = 0; shot = False
+    for _ in range(300):
+        v.wait_frames(5); v.poke('spawn_t', 250)
+        if v.peek('rk_on')[0]:
+            flew = True
+            if not shot and v.peek('pr_t')[0] in range(8, 18): v.shot(SC + 'p_jatti2.png'); shot = True
+        if v.pl(0, 'php') < 100: hit = True
+        v.setpl(0, 'php', 100)
+        m = v.peek(MAP, 920); walls = sum(m[y * 40 + 30] != BLOCK for y in range(1, 22))
+        if v.peekw('zc') % 40 < 26 and flew and hit: break
+    check('Suurkrampus repi seinän ja tuli läpi', walls >= 2 and v.peekw('zc') % 40 < 29, (walls, v.peekw('zc') % 40))
+    check('Suurkrampus heitti seinän, osuma satutti', flew and hit)
+    v.wait_frames(40); v.poke('zh', 30)
+    c = v.peekw('zc'); o = v.peek(OCC, 920)
+    check('varaukset pysyvät 2x2 ruudussa', [i for i in range(920) if o[i]] == [c, c + 1, c + 40, c + 41], [i for i in range(920) if o[i]])
+    v.setpl(0, 'px', 60, 0, 92); v.poke('ztm', 200); k = v.peekw('kills')
+    v.poke('exq_c', (c + 80) & 255, (c + 80) >> 8)
+    v.poke('exq_t', 1); v.poke('exq_r', 3); v.poke('exq_o', 1); v.poke('nexq', 1); v.wait_frames(6)
+    check('valokuusen räjähdys kaataa Suurkrampuksen', v.peek('nz')[0] == 0 and v.peekw('kills') == k + 1 and not any(v.peek(OCC, 920)), v.peek('nz'))
+    # pieni hirviö tiellä: Suurkrampus tunkee ohi vaihtamalla paikkaa, varaukset pysyvät ehjinä
+    v.poke(MAP + 40, *([20] + [0] * 38 + [20]) * 21); v.setpl(0, 'php', 100); v.setpl(0, 'px', 28, 0, 92)
+    for i, (ty, c, tm) in enumerate(((4, 470, 1), (0, 469, 250), (0, 509, 250))):
+        for q, x in (('zt', ty), ('zh', 30), ('ztm', tm), ('zfc', 0), ('zr', 0), ('zlist', i), ('zx', c % 40), ('zy', c // 40)): v.poke(v.addr(q) + i, x)
+        v.poke(v.addr('zc') + 2 * i, c & 255, c >> 8); v.poke(OCC + c, i + 1)
+    v.poke(OCC + 471, 1); v.poke(OCC + 510, 1, 1); v.poke('nz', 3); v.poke('flow_dirty', 1); v.wait_frames(3)
+    o = v.peek(OCC, 920); got = sorted((i, x) for i, x in enumerate(o) if x)
+    check('Suurkrampus tunkee pienten ohi', got == [(469, 1), (470, 1), (471, 2), (509, 1), (510, 1), (511, 3)], got)
+    v.poke('nz', 0); v.poke(OCC, *[0] * 920); v.poke(v.addr('zt'), *[255] * 36)
+    # keskitetty tuli: pyssy kaataa Suurkrampuksen ennen kuin se ehtii iholle; suuliekki on lyhyt
+    v.poke('zt', 4); v.poke('zh', 30); v.poke('ztm', 1); v.poke('zfc', 0); v.poke('zr', 0); v.poke('zlist', 0); v.poke('zx', 20); v.poke('zy', 11)
+    v.poke(MAP + 40, *([20] + [0] * 38 + [20]) * 21); v.poke('dbg_cmd', 1)
+    v.poke('zc', 460 & 255, 460 >> 8); v.poke(OCC + 460, 1, 1); v.poke(OCC + 500, 1, 1); v.poke('nz', 1)
+    v.setpl(0, 'px', 68, 0, 92); v.setpl(0, 'php', 100); v.setpl(0, 'gun', 0); v.setpl(0, 'heat', 0, 0, 0)
+    v.joy(R); v.wait_frames(2); v.joy(F); n = 0; yel = run = 0
+    while v.peek('nz')[0] and n < 500:
+        k = 1 if n < 24 else 8
+        v.wait_frames(k); n += k; v.poke('spawn_t', 250)
+        run = run + 1 if k == 1 and v.peek(0xD027)[0] & 15 == 7 else 0; yel = max(yel, run)
+    v.joy(0)
+    check('keskitetty tuli kaataa Suurkrampuksen', n < 400 and v.pl(0, 'php') == 100, 'ruutuja %d, hp %d' % (n, v.pl(0, 'php')))
+    check('suuliekki korkeintaan 2 ruutua', 0 < yel <= 2, yel)
+    v.quit()
+
+
+T = dict(giant=giant, boxin=boxin, ports=ports, cargo=cargo, tools=tools, coop=coop, guns=guns, combo=combo, route=route)
 if __name__ == '__main__':
     if len(sys.argv) > 2 and sys.argv[1] == '-one':
         T[sys.argv[2]](6700 + list(T).index(sys.argv[2]))

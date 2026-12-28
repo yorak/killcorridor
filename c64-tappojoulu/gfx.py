@@ -91,14 +91,14 @@ ZOMB = {
     0: (["d..d", "dccd", ".cr.", ".crr", "cccc", ".cc.", ".cc.", "d..d"],
         ["d..d", "dccd", ".cr.", ".crr", "cccc", ".cc.", ".cc.", ".dd."]),
     # paha tonttu: punainen tonttulakki, nopea
-    1: (["..rr", ".rr.", ".rrr", ".cd.", "ccc.", ".dd.", "c..c", "d..d"],
-        ["..rr", ".rr.", ".rrr", ".cd.", "ccc.", ".dd.", ".cc.", ".dd."]),
+    1: (["..rr", ".rr.", ".rrr", ".cd.", "ccc.", ".rr.", "d..d", "r..r"],
+        ["..rr", ".rr.", ".rrr", ".cd.", "ccc.", ".rr.", ".dd.", ".rr."]),
     # jääpeikko: koko ruutu
     2: (["c..c", "cccc", "crcr", "cccc", "cddc", "cccc", "dccd", "c..c"],
         ["c..c", "cccc", "crcr", "cccc", "cddc", "cccc", "dccd", ".cc."]),
-    # paha lumiukko: silinteri, porkkananenä, räjähtää
-    3: ([".dd.", "dddd", ".dcr", ".cc.", "cdcc", "cccc", "cdcc", ".cc."],
-        [".dd.", "dddd", ".dcr", ".cc.", "ccdc", "cccc", "ccdc", ".cc."]),
+    # paha lumiukko: silinteri, punaiset silmät, dynamiittivyö
+    3: ([".dd.", "dddd", ".rcr", ".cc.", "cccc", "rdrr", "cccc", ".cc."],
+        [".dd.", "dddd", ".rcr", ".cc.", "cccc", "rrdr", "cccc", ".cc."]),
 }
 def wound(rows):
     rows = list(rows)
@@ -124,6 +124,14 @@ chars[137] = mc([".rc.", "c..r", "r..c", "c...", "r...", "c...", "r...", "...."]
 chars[138] = mc(["..r.", ".rc.", "rccr", "rccr", ".cr.", "rccr", ".rr.", "...."])  # tuli A
 chars[139] = mc([".r..", ".cr.", "rcc.", "rccr", "rcrr", ".cc.", "rccr", "...."])  # tuli B
 chars[140] = mc(["....", "....", ".cc.", ".cc.", "....", "....", "....", "...."])  # tuli: kipinä
+
+# ---------------- Suurkrampus 2x2 ruutua: sarvet, varastettu lakki, punainen naama, kieli, ketju ----------------
+GTOP = ["d..rr..d", "d.rrrr.d", "ddccccdd", ".dcrrcd.", ".rdrrdr.", "ccrrrrcc", "cccrrccc", "ccccrccc"]
+GLEG = [["cdccccdc", "ccdccdcc", "c.cddc.c", "c.cccc.c", "d.cccc.d", "..c..cc.", ".cc.....", ".dd....."],
+        ["cdccccdc", "ccdccdcc", "c.cddc.c", "c.cccc.c", "d.cccc.d", ".cc..c..", ".....cc.", ".....dd."]]
+for codes, art in (((141, 142), GTOP), ((143, 252), GLEG[0]), ((253, 254), GLEG[1])):
+    for k in (0, 1):
+        chars[codes[k]] = mc([r[4 * k:4 * k + 4] for r in art])
 
 # ---------------- tilarivin kuvat 16x8: 236 + 2 * tila ----------------
 HUDI = [
@@ -173,13 +181,13 @@ def spr(rows, hires=False):
         data += [(bits >> 16) & 255, (bits >> 8) & 255, bits & 255]
     return data + [0]
 
-# pelaajat ovat tonttuja: lakki ja takki omalla värillä, naama 'b', pyssy ja saappaat punaiset
-PR0 = ["s.....", ".sss..", "sssss.", "rrrrr.", ".bbbb.", ".bbbb.", "..bb..", ".ssrrr", ".ssbb.", ".rrrr.", ".ssss.", "..r.r.", ".rr.rr"]
-PR1 = ["s.....", ".sss..", "sssss.", "rrrrr.", ".bbbb.", ".bbbb.", "..bb..", ".ssrrr", ".ssbb.", ".rrrr.", ".ssss.", "..rr..", "..rrr."]
-PU0 = ["..s...", "..ss..", ".ssss.", ".rrrr.", ".ssss.", "..bb.r", ".ssssr", ".ssssb", ".rrrr.", ".ssss.", ".ssss.", ".r..r.", ".r..r."]
-PU1 = ["..s...", "..ss..", ".ssss.", ".rrrr.", ".ssss.", "..bb.r", ".ssssr", ".ssssb", ".rrrr.", ".ssss.", ".ssss.", "..rr..", "..rr.."]
-PD0 = ["...s..", "..ss..", ".ssss.", ".rrrr.", ".bbbb.", ".bbbb.", "..bb..", ".ssss.", ".srrs.", ".rrrr.", ".ssss.", ".r..r.", ".r..r."]
-PD1 = ["...s..", "..ss..", ".ssss.", ".rrrr.", ".bbbb.", ".bbbb.", "..bb..", ".ssss.", ".srrs.", ".rrrr.", ".ssss.", "..rr..", "..rr.."]
+# pelaajat ovat pukkeja: lakki ja takki omalla värillä, turkisreunus, tupsu ja parta 'b', pyssy ja saappaat punaiset
+PR0 = ["b.....", "bsss..", "sssss.", "bbbbb.", ".rrrr.", ".rbbrr", ".bbbb.", ".sbrrr", ".ssbb.", ".rrrr.", ".ssss.", "..r.r.", ".rr.rr"]
+PR1 = ["b.....", "bsss..", "sssss.", "bbbbb.", ".rrrr.", ".rbbrr", ".bbbb.", ".sbrrr", ".ssbb.", ".rrrr.", ".ssss.", "..rr..", "..rrr."]
+PU0 = ["..b...", "..ss..", ".ssss.", "bbbbbb", ".ssss.", "..bb.r", ".ssssr", ".ssssb", ".rrrr.", ".ssss.", ".ssss.", ".r..r.", ".r..r."]
+PU1 = ["..b...", "..ss..", ".ssss.", "bbbbbb", ".ssss.", "..bb.r", ".ssssr", ".ssssb", ".rrrr.", ".ssss.", ".ssss.", "..rr..", "..rr.."]
+PD0 = ["...b..", "..ss..", ".ssss.", "bbbbbb", ".rrrr.", ".brrb.", ".bbbb.", ".sbbs.", ".srrs.", ".rrrr.", ".ssss.", ".r..r.", ".r..r."]
+PD1 = ["...b..", "..ss..", ".ssss.", "bbbbbb", ".rrrr.", ".brrb.", ".bbbb.", ".sbbs.", ".srrs.", ".rrrr.", ".ssss.", "..rr..", "..rr.."]
 sprites = []
 sprites += [spr(PR0), spr(PR1), spr(mirror(PR0)), spr(mirror(PR1)), spr(PU0), spr(PU1), spr(PD0), spr(PD1)]  # 128-135
 sprites += [spr(["rr", "rs"]), spr([".r.", "rsr", ".b."]), spr(["sss", "rbr"]), spr(["rsr", "srs", "rsr"])]   # 136-139 sisuskalut
@@ -254,6 +262,8 @@ def bedchars(load, rows):
                 out.append(v)
     return out
 BEDCH = bedchars(None, (0, 1, 2)) + [b for l in LOAD for b in bedchars(l, (0, 1))]  # 72 + 4 x 48
+
+sprites.append(spr(ICONS[2], hires=True))  # 158 Suurkrampuksen heittämä seinä
 
 with open(sys.argv[1] if len(sys.argv) > 1 else 'gfx.s', 'w') as f:
     f.write('; generoitu gfx.py:llä\n.export _bedch, _gfx_chars, _gfx_sprites, _gfx_nsprites, _snowbase, _snowbuf\n.segment "RODATA"\n')

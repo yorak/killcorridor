@@ -3,6 +3,9 @@
    bot_lvl 0: rakentaa ja ampuu, 1: ampuu vain, 2: ei tee mitään
    Suunnitelma: puuseinäkehä kentän keskelle, aukko itään, piikit ja kuopat aamun reitille,
    valot reitin lähimpiin kuusiin. Yöllä seistään aukon linjalla. */
+/* botin koodi ajetaan KERNALin alta kuten julkaisun soitin (sys.s, c64.cfg) */
+#pragma code-name(push, "MUS")
+#pragma rodata-name(push, "MUS")
 #pragma codesize(push, 100) /* tila loppuu kesken, nopeus riittää */
 u8 bot_lvl, bot_lag; /* bot_lag 32: joka toinen 0,6 s pätkä menee ihmetellessä */
 u16 bot_stuck[2];
@@ -214,6 +217,22 @@ static void bot_night(void) {
     static u16 c;
     pxc = (u8)(pl.px >> 3);
     pyc = (u8)(pl.py >> 3);
+    /* seinä lentää kohti: sivuun, jos on tilaa (hidas novice ei ehdi) */
+    if (rk_on && !bot_lag && near_cell(&pl, (u8)(pr_c % 40), (u8)(pr_c / 40)) <= 1) {
+        bd = 0; bdir = 255;
+        for (i = 0; i < 4; ++i) {
+            c = pl.pc + NOFF[i];
+            if (map[c] >= 16 || occ[c] || map[c + NOFF[i]] >= 16 || occ[c + NOFF[i]]) continue;
+            c += NOFF[i];
+            d = (u8)(c / 40);
+            ax = (u8)(c - ROW[d]);
+            nx = (u8)(pr_c / 40);
+            ny = (u8)(pr_c - ROW[nx]);
+            ay = (d > nx ? d - nx : nx - d) + (ax > ny ? ax - ny : ny - ax);
+            if (ay > bd) { bd = ay; bdir = i; }
+        }
+        if (bdir != 255) { pl.joy = 1 << bdir; return; }
+    }
     bd = nd = 255;
     best = 255;
     for (i = 0; i < nz; ++i) {
@@ -259,3 +278,5 @@ static void bot(void) {
     else if (phase == 2) bot_night();
 }
 #pragma codesize(pop)
+#pragma rodata-name(pop)
+#pragma code-name(pop)
