@@ -700,6 +700,8 @@ func (b *Bot) fight(w *World, p *Player, in *Input) {
 
 	if t != nil {
 		b.prey = t.Cell
+	} else if w.ToSpawn == 0 && len(w.Zombies) > 0 && len(w.Zombies) < 4 { // go and look for the last ones
+		b.prey = w.Zombies[0].Cell
 	}
 	if hunt && t != nil && math.Hypot(t.X-p.X, t.Y-p.Y) > 30 {
 		b.walkTo(w, p, goal, in)

@@ -1535,3 +1535,32 @@ func TestDashTacklesMonsters(t *testing.T) {
 		t.Fatal("not tackled onto the spikes")
 	}
 }
+
+// One monster that nobody can find must not keep the night going forever.
+func TestLostStragglerDoesNotStallTheNight(t *testing.T) {
+	w := arena(1)
+	w.night()
+	z := zomb(t, w, 40, 5, 0)
+	for _, d := range [][2]int{{-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}} {
+		c := C(40+d[0], 5+d[1])
+		w.Map[c], w.HP[c] = Rock, 9999
+	}
+	w.ToSpawn, w.lastSpawn = 0, 0
+	run(w, stragglers-10, Input{})
+	if w.Phase != Night || z.Dead {
+		t.Fatal("the night ended too early")
+	}
+	run(w, 60, Input{})
+	if w.Phase != Day {
+		t.Fatalf("still night, %d left", len(w.Zombies))
+	}
+	w.night() // and many of them get a little longer
+	for i := range 6 {
+		zomb(t, w, 40+i, 5, 0).pin = 1 << 30
+	}
+	w.ToSpawn, w.lastSpawn = 0, 2*stragglers-30
+	run(w, 60, Input{})
+	if w.Phase != Day {
+		t.Fatalf("still night, %d left", len(w.Zombies))
+	}
+}

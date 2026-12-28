@@ -155,7 +155,7 @@ there is nothing to shoot yet. At nightfall the shovel goes away, and so does ev
 - Weapons come out by day only if something hostile crawls out of a present.
 - Red dots show the horde's routes. A yellow cross marks a block it would rather break.
 
-**Four plans that work.** With bots that know what they do, each of these lasts at least a third longer than guns alone:
+**Four plans that work.** With expert bots each of these lasts 15-30% more nights than guns alone:
 
 - **Castle:** a square of palisades round the tree with one way in, over the spikes. See below.
 - **Hedgehog:** a small closed ring, and spiked pits in front of it. They have to stand in them to chew.
@@ -304,33 +304,33 @@ The weights are read off a figure in the paper, and the genre criteria weigh the
 
 ![Quality measures by stage](release/quality.png)
 
-**The present rules** against the ones before them, with today's bots in the same 16 new worlds with 1–6 players (96 sessions each).
-Teams play all four plans. Numbers move by about 0.02 from one set of worlds to the next, so the gain in score is small,
-while the shift from building to shooting is not.
+**The present rules** against the ones before them, with today's bots in the same worlds with 1–6 players (64 sessions each).
+Teams play all four plans. Scores move by about 0.02 from one set of worlds to the next, so the gain in score is within the noise,
+while the shift from building to shooting is not. Nights have become easier to predict, which is the price.
 
 | | Before | Now |
 |---|---|---|
-| Score | 0.569 | 0.582 |
-| Action: share of the night with monsters close | 0.53 | 0.64 |
-| Uncertainty, 1 is best | -0.13 | -0.16 |
-| Night's share of the time | 35% | 40% |
-| Night spent dead | 23% | 17% |
+| Score | 0.565 | 0.579 |
+| Action: share of the night with monsters close | 0.54 | 0.67 |
+| Uncertainty, higher is better | -0.17 | -0.23 |
+| Night's share of the time | 36% | 38% |
+| Night spent dead | 21% | 18% |
 | Damage to Santas done by the horde, the rest being accidents | 25% | 42% |
-| Minutes with 1 / 2 / 3 / 4 / 5 / 6 players | 9 / 13 / 11 / 13 / 9 / 10 | 11 / 13 / 12 / 12 / 9 / 11 |
+| Minutes with 1 / 2 / 3 / 4 / 5 / 6 players | 8 / 7 / 8 / 8 / 11 / 9 | 13 / 13 / 15 / 13 / 14 / 13 |
 
 Shorter building stages, larger waves from the start and stronger spikes did that, with milder accidents and a horde that bites harder.
-The tree has less to lose, which is what teams without defences feel first.
+The last three monsters melt 90 seconds after the last one came, and any number after three minutes, so those stuck behind
+rocks cannot stall the night.
 
-**Plans**, nights that four players last, 16 new worlds per number, standard error 0.2–0.6 (`go run ./tools/playtest`):
+**Plans**, nights that four players last, 16 other worlds per number, standard error 0.2–0.6 (`go run ./tools/playtest`):
 
 | Bots | Castle | Hedgehog | Ambush | Rovers | Guns only |
 |---|---|---|---|---|---|
-| Beginners | 2.6 | 2.3 | 2.0 | 2.6 | 2.9 |
-| Average | 3.6 | 4.9 | 5.3 | 5.2 | 5.1 |
-| Expert | 8.7 | 9.0 | 9.6 | 9.2 | 6.5 |
+| Beginners | 2.1 | 2.5 | 2.6 | 2.5 | 2.8 |
+| Average | 4.7 | 4.4 | 5.4 | 5.2 | 4.9 |
+| Expert | 9.2 | 9.6 | 8.4 | 9.1 | 7.3 |
 
-Preparation pays for those who know how. For average bots it makes no difference, and their castles are worse than none: they get in each
-other's way in there.
+Preparation pays for those who know how. For beginners and average bots it makes no clear difference.
 
 **Limits**
 

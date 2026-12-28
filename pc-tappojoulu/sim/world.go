@@ -36,6 +36,9 @@ const (
 // MaxHP of each tile; spikes count uses.
 var MaxHP = [22]int{Spike: 10, Rock: 120, Tree: 60, Wood: 60, Parcel: 20, Border: 9999}
 
+// stragglers is how long after the last spawn the last few monsters melt. All of them do after twice that.
+const stragglers = 90 * TPS
+
 type Phase int
 
 const (
@@ -791,6 +794,12 @@ func (w *World) Update(in []Input) {
 		w.updateSpawning()
 		w.updateNight()
 		w.updateSquads()
+		if w.ToSpawn == 0 && w.bosses == 0 && (w.lastSpawn > stragglers && len(w.Zombies) < 4 || w.lastSpawn > 2*stragglers) {
+			for _, z := range append([]*Zombie(nil), w.Zombies...) { // some got lost behind a rock, and nobody finds them
+				w.cause = ByFire
+				w.hurtZombie(z, z.HP, -1, false)
+			}
+		}
 		if w.ToSpawn == 0 && w.bosses == 0 && len(w.Zombies) == 0 && w.Alive() > 0 {
 			w.startDay()
 		}
