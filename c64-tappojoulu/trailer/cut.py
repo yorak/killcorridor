@@ -602,11 +602,10 @@ def card(t, n):
     return (img * min(1, (n - t) / .3)).astype(np.uint8)
 
 
-ASK = 'LOAD"ANY MODERN GAME",8,1'
 
 
 def sting(t, n):
-    k = int(max(0, t - .5) * 14)
+    k = int(max(0, t - .5) * TYPING)
     lines = HELLO + [ASK[:k]]
     cur = (min(k, len(ASK)), 6)
     if t > 2.9:

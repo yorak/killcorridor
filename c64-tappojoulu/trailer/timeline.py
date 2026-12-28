@@ -24,6 +24,8 @@ EDITION = VELVET + 7.4
 CARD = EDITION + 5.6
 STING = CARD + 7.6
 END = STING + 5.6
+ASK = 'LOAD"GTA VI",8,1'  # typed in the last scene
+TYPING = len(ASK) / 1.75  # keys a second
 
 VOICE = [  # when, which line (voice/NAME.wav), how loud
     (SERVER + .5, "car", 1),

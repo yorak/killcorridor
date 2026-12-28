@@ -194,8 +194,8 @@ def main():
     orch += reverb(x, 2.4, .4)
     orch[int(STING * SR):] = 0
     put(chip, fade(song(STING - CARD), .002, .25), CARD, .85)
-    for k in range(25):
-        put(fx, key(), STING + .5 + k / 14 + r.uniform(-.015, .015), .5)
+    for k in range(len(ASK)):
+        put(fx, key(), STING + .5 + k / TYPING + r.uniform(-.015, .015), .5)
     put(fx, key(), STING + 2.45, .7)
     put(fx, drive(.4), STING + 2.5, .8)
     put(fx, beep(38, .5), STING + 2.9, .5)
