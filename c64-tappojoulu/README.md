@@ -11,14 +11,17 @@ Christmas melodies.
 | Title screen | Day: the sleigh has landed with wooden walls |
 | ![Night 4: the horde comes along the route to the fort](screenshots/night.png) | ![A present and the guns that come out of them](screenshots/present.png) |
 | Night 4: the horde comes along the route to the fort | A yellow present, and guns lying in the snow (purple) |
-| ![Red text JOULUDUO! over the field](screenshots/combo.png) | |
-| A combo by both players, in bullet time | |
+| ![Red text JOULUDUO! over the field](screenshots/combo.png) | ![Title screen in rally English](screenshots/title-rally.png) |
+| A combo by both players, in bullet time | The rally English version |
 
 `release/aaninayte.mp3` is a 46-second recording of the music: title → day → night while shooting.
 
 ## Run
 
 - **VICE:** open `release/tappojoulu.d64` in `x64sc`. See [Linux setup](#linux-setup).
+- **Rally English:** `release/tappojoulu-rally.d64` is the same game with its instructions in rally-driver
+  English ("in night we shoot, full gas!"). Gun names and combo shouts stay in Finnish. The commands below work with
+  either disk.
 - **Real C64:** `LOAD"*",8` then `RUN`. It has not been tested on real hardware.
 - **Joysticks:** port 2 is the green Santa, port 1 the blue one. Fire starts the game. The other
   player can join at any time by pressing fire. The game never reads the keyboard.
@@ -105,7 +108,7 @@ a new one appears about a second later, or twice as fast with two players.
 | Load | Use |
 |---|---|
 | Shovel (lapio) | Digs pits, which slow monsters down. Also removes rocks, walls and spikes. You keep it until the next sleigh lands |
-| Spikes (piikit) | On snow or in a pit. One step kills a Krampus or an elf and hurts the rest. Lasts 16 steps |
+| Spikes (piikit) | On snow or in a pit. One step kills a Krampus or an elf and hurts the rest. Three bodies fill the pit (it turns purple before the last one), and the rest walk over the heap. New spikes can go on top. A Grand Krampus tramples spikes flat |
 | Wooden wall (puuseinä) | Blocks the way until monsters break it |
 | Christmas lights (valot) | Only on a spruce. When a monster comes next to it, the fuse burns for about a second and the tree explodes. The tree is then spent |
 
@@ -122,7 +125,7 @@ a new one appears about a second later, or twice as fast with two players.
   - **Snowman:** top hat, red eyes, dynamite belt. Explodes when killed, so kill it at range. The blast hurts
     you and breaks walls.
   - **Troll:** a lump of blue ice. Tough and breaks walls fast.
-  - **Grand Krampus** (*Suurkrampus*, from night 3, or night 2 with two players): 2×2 cells, with long horns, a
+  - **Grand Krampus** (*Suurkrampus*, from night 5, or night 4 with two players): 2×2 cells, with long horns, a
     chain and a stolen Santa hat. It rips out walls, trees and boulders in its way and throws the walls at you.
     Ripping one out stuns it for a moment. Step aside when you see a wall coming; it stays standing where it
     lands. Every hit makes the Grand Krampus flinch, so concentrated fire brings it down early, and so does one
@@ -205,10 +208,11 @@ Requires cc65 (tested with 2.19) and Python 3.
 ```sh
 ./build.sh
 c1541 -format "tappojoulu,tj" d64 release/tappojoulu.d64 -write tk.prg "tappojoulu"
+c1541 -format "tappojoulu,tj" d64 release/tappojoulu-rally.d64 -write tkrally.prg "tappojoulu"
 ```
 
-`build.sh` generates `gfx.s` and `musicdata.s`, then builds `tk.prg` (release) and `tkbot.prg`
-(play-test bot). It fails if the program grows past `$9800`. The music player and its data (in the bot build, the bot)
+`build.sh` generates `gfx.s` and `musicdata.s`, then builds `tk.prg` (release), `tkrally.prg`
+(rally English: `-DRALLY` picks the second text of every `TR(fi, en)` in `main.c`) and `tkbot.prg` (play-test bot). It fails if the program grows past `$9800`. The music player and its data (in the bot build, the bot)
 run from the RAM under the KERNAL, and the C stack grows down from `$C000`. The graphics load at `$9800` (`c64.cfg`)
 and are copied to video memory at startup, before the work tables take over that space.
 
@@ -219,12 +223,12 @@ VICE requirements are the same as in the [base game](../c64-tappokaytava/README.
 
 | Command | What it checks |
 |---|---|
-| `python3 test/functest.py` | Real joystick ports, joining, no shooting by day, sleigh stock, every tool, the giant, the route and when monsters leave it, boxed-in caves, reviving, restart, presents, guns, combos and bullet time |
+| `python3 test/functest.py` | Real joystick ports, joining, no shooting by day, sleigh stock, every tool, spikes filling up, the Grand Krampus, the route and when monsters leave it, boxed-in caves, reviving, restart, presents, guns, combos and bullet time |
 | `python3 test/songs.py` | Song switching: title → day → night (speed by night) → dawn → day → death |
 | `python3 test/music.py <title\|day\|night> [length in 0.25 s]` | SID register dump: notes, hard restarts, player CPU time |
 | `python3 test/stress.py <1\|2> [gun 0–3]` | Night 8 with fast spawning, one or two players: monster count, path delay, fps |
 | `python3 test/profile.py <1\|2>` | Sampling profiler under the same load |
-| `python3 test/screenshots.py` | Title, sleigh, day, lights, night and present screenshots |
+| `python3 test/screenshots.py` | Title, sleigh, day, lights, night and present screenshots. `rally`: the rally English title |
 | `python3 test/sound.py night 3 12` then `python3 test/pitch.py snd_night.wav 3.4 12 0.16 300 1000` | Records a WAV in real time and prints the dominant pitches (needs numpy) |
 | `python3 test/demo.py` | Records the demo to `demo.wav`. Convert it with `ffmpeg -ss 2.3 -i demo.wav -af loudnorm -ac 1 -b:a 128k demo.mp3` |
 | `python3 test/bal.py <1p\|2p> <build\|novice\|shoot\|nshoot\|idle> <seeds> <port> [last night] [first night] [gun 0–3]` | Bot plays until it dies. With a gun number it keeps that gun and ignores presents |
@@ -239,11 +243,12 @@ other difficulty numbers. The bot build has no sound.
 
 Results at release, as the night the last player fell. The bot starts from night 1 and opens presents:
 
-| Bot | 1 player, seeds 1, 2, 3 | 2 players, seeds 1, 2, 3 |
+| Bot | 1 player, seeds 1–6 | 2 players, seeds 1–6 |
 |---|---|---|
-| Good builder | 5, 9, 4 | 4, 8, 8 |
-| Clumsy builder (`novice`) | 5, 4, 3 | 4, 4, 4 |
-| Only shoots | 5, 3, 6 | 5, 6, 5 |
+| Good builder | 6, 5, 7, 8, 6, 6 | 7, 6, 5, 5, 8, 7 |
+| Clumsy builder (`novice`) | 4, 6, 4, 3, 2, 3 | 4, 3, 4, 4, 5, 4 |
+| Only shoots (seeds 1–3) | 4, 3, 3 | 7, 5, 4 |
+| Only shoots, clumsy (`nshoot`, seeds 1–3) | 2, 2, 3 | 2, 3, 3 |
 
 Under the heaviest load (night 8, fast spawning, with several
 Grand Krampuses) one player gets about 42 fps with 36 monsters. Two players get about 38 fps with 28, which is the cap in two-player games. Path updates lag up to about 2.4 s.

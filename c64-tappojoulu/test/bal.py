@@ -11,9 +11,10 @@ def run(np, lvl, seed, port, limit=10, first=1, gun=None, secs=280):
     v.start((16, 16) if np == 2 else (16, 0), seed)
     v.poke('bot_lvl', LVL[lvl])
     v.poke('bot_lag', 32 if lvl[0] == 'n' else 0)
-    if os.environ.get('DIF'):  # vaikeustaulukon kokeilu: 18 lukua ja piikkien vahinko pilkuin
+    if os.environ.get('DIF'):  # vaikeustaulukon kokeilu: 18 lukua, piikkien vahinko ja kuopan tilavuus pilkuin
         d = [int(x) for x in os.environ['DIF'].split(',')]
         v.poke('dif', *d[:18]); v.poke('spike_dmg', *d[18:19])
+        if d[19:]: v.poke('spike_cap', d[19])
     v.poke('night', first - 1)
     if gun is not None:
         v.poke('bot_keep', 1); v.setpl(0, 'gun', gun); v.setpl(1, 'gun', gun)

@@ -368,7 +368,7 @@ def route(port):
     p = path_cells(v); rt = v.peek(0xC400, 920); s = v.peekw(v.addr('SPC') + 2 * v.peek('spord')[0])
     check('reitti portilta keskelle', len(p) >= 15 and 460 in p and rt[460] == 0, len(p))
     order = sorted(p, key=lambda i: -rt[i]); mid = order[len(order) // 3]
-    v.poke(MAP + mid, SPIKE); v.poke(HP + mid, 16)
+    v.poke(MAP + mid, SPIKE); v.poke(HP + mid, 3)
     wall = order[len(order) // 2]; v.poke(MAP + wall, BLOCK); v.poke(HP + wall, 6)
     v.setpl(0, 'px', 20, 0, 150)
     v.joy(U); v.wait_frames(30); v.joy(0); v.wait_frames(60)
@@ -378,16 +378,16 @@ def route(port):
         v.setpl(0, 'px', (far % 40 * 8 + 4) & 255, far % 40 * 8 >> 8, far // 40 * 8 + 4); v.setpl(0, 'php', 100)
     hide(); v.poke('day_t', 2, 0); v.wait_frames(60); v.poke('to_spawn', 200); v.poke('spawn_t', 250)
     check('yöllä reitti on piilossa', path_cells(v) == p and not any(v.peek(0xC050 + i)[0] == 69 for i in order[:8]))
-    one(v, order[0]); v.poke('zh', 50); seen = []  # kestää piikkiaskeleen
+    one(v, order[0]); v.poke('zh', 50); seen = []; hurt = False  # kestää piikkiaskeleen
     for _ in range(400):
         v.wait_frames(6); v.poke('spawn_t', 250); hide()
         if not v.peek('nz')[0]:
             break
         if not v.peek('zr')[0]:  # jahti alkoi: askel on jo tontun suuntaan
             break
-        seen.append(v.peekw('zc')); v.poke('zh', 50)
+        hurt |= v.peek('zh')[0] == 45; seen.append(v.peekw('zc')); v.poke('zh', 50)
     check('hirviö kulkee piirrettyä reittiä loppuun', set(seen) <= p and len(set(seen)) >= len(p) - 3 and rt[seen[-1]] <= 2, (sorted(set(seen) - p), len(set(seen)), len(p)))
-    check('piikit ja seinä reitillä osuivat', v.peek(HP + mid)[0] == 15 and v.peek(MAP + wall)[0] == RUBBLE, (v.peek(HP + mid), v.peek(MAP + wall)))
+    check('piikit ja seinä reitillä osuivat', v.peek(HP + mid)[0] == 3 and hurt and v.peek(MAP + wall)[0] == RUBBLE, (v.peek(HP + mid), v.peek(MAP + wall)))
     check('perillä alkaa jahti', v.peek('zr')[0] == 0)
     # reitin vierelle joutunut hirviö ja aamun jälkeen rakennettu este: ei saa jäädä kulkemaan edestakaisin
     c = next(i for i in range(920) if 12 < rt[i] < 200 and not any(i + k in p for k in (-40, 40, -1, 1)) and i not in p)
@@ -531,7 +531,33 @@ def giant(port):
     v.quit()
 
 
-T = dict(giant=giant, boxin=boxin, ports=ports, cargo=cargo, tools=tools, coop=coop, guns=guns, combo=combo, route=route)
+def spikes(port):
+    """Ruumiit täyttävät piikkikuopan: kolmen jälkeen siitä kävellään yli. Suurkrampus tallaa sen kerralla."""
+    v = boot(port); clear(v); v.wait_frames(90)
+    p = path_cells(v); rt = v.peek(0xC400, 920); order = sorted(p, key=lambda i: -rt[i])
+    prev, mid = order[len(order) // 3 - 1:len(order) // 3 + 1]
+    v.poke(MAP + mid, SPIKE); v.poke(HP + mid, 3)
+    far = 21 * 40 + 1 if order[0] % 40 > 20 or order[0] // 40 < 11 else 40 + 38
+    v.setpl(0, 'px', (far % 40 * 8 + 4) & 255, far % 40 * 8 >> 8, far // 40 * 8 + 4)
+    v.poke('day_t', 2, 0); v.wait_frames(60); v.poke('to_spawn', 200); v.poke('spawn_t', 250)
+    log = []
+    for i in range(4):
+        one(v, prev); v.wait_frames(12); v.poke('spawn_t', 250); v.setpl(0, 'php', 100)
+        log.append((v.peek('nz')[0], v.peek(MAP + mid)[0], v.peek(HP + mid)[0]))
+        v.wait_frames(20)
+        if i in (0, 1, 2): v.shot(SC + 'p_piikit%d.png' % i)
+    check('kolme ruumista täyttää piikit, neljäs kävelee yli', log == [(0, SPIKE, 2), (0, SPIKE, 1), (0, RUBBLE, 1), (1, RUBBLE, 1)], log)
+    v.sync(); v.poke(OCC, *[0] * 920); v.poke(v.addr('zt'), *[255] * 36); v.poke('nz', 0)
+    v.poke(MAP + 40, *([20] + [0] * 38 + [20]) * 21); ring = (430, 431, 469, 509, 472, 512, 550, 551)
+    for c in ring: v.poke(MAP + c, SPIKE); v.poke(HP + c, 3)
+    for q, x in (('zt', 4), ('zh', 30), ('ztm', 1), ('zfc', 0), ('zr', 0), ('zlist', 0), ('zx', 30), ('zy', 11)): v.poke(q, x)
+    v.poke('zc', 470 & 255, 470 >> 8); v.poke(OCC + 470, 1, 1); v.poke(OCC + 510, 1, 1); v.poke('nz', 1)
+    v.setpl(0, 'px', 28, 0, 92); v.setpl(0, 'php', 100); v.poke('flow_dirty', 1); v.wait_frames(6)
+    check('Suurkrampus tallaa piikit', sum(v.peek(MAP + c)[0] == RUBBLE for c in ring) == 2 and v.peek('zh')[0] == 20, (v.peek('zh'), v.peekw('zc')))
+    v.quit()
+
+
+T = dict(giant=giant,spikes=spikes,  boxin=boxin, ports=ports, cargo=cargo, tools=tools, coop=coop, guns=guns, combo=combo, route=route)
 if __name__ == '__main__':
     if len(sys.argv) > 2 and sys.argv[1] == '-one':
         T[sys.argv[2]](6700 + list(T).index(sys.argv[2]))

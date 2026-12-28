@@ -1,6 +1,7 @@
 """Ruutukaappaukset README:tä varten: otsikko, reki, linnake, valot, yö, lahja. Botti pelaa kaksinpeliä."""
+import sys
 from vh import *
-v = Vice(SC + 'tk.prg', port=6542)  # bottikäännöksessä ei ole logoa
+v = Vice(SC + ('tkrally.prg' if 'rally' in sys.argv else 'tk.prg'), port=6542 + ('rally' in sys.argv))  # rally: englanninkielinen. Bottikäännöksessä ei ole logoa
 v.go(); time.sleep(2.5)
 while True:  # "PAINA TULTA" vilkkuu
     seen = v.peek(0xC000 + 23 * 40 + 13)[0] == 16
@@ -10,6 +11,8 @@ while True:  # "PAINA TULTA" vilkkuu
         break
     v.go(); time.sleep(0.02)
 v.quit()
+if 'rally' in sys.argv:
+    sys.exit()
 v = Vice(SC + 'tkbot.prg', port=6541)
 v.go(); time.sleep(2.5)
 def until(cond, step=16, n=2000):
