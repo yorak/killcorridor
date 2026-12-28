@@ -71,9 +71,10 @@ func (w *World) Hash() uint32 {
 	num(w.Tick, w.T, int(w.Phase), int(w.Stage), w.Stock, w.NightNo, w.Kills, w.TreeHP, w.ToSpawn)
 	b = append(b, w.Map[:]...)
 	num(w.HP[:]...)
+	num(w.Sleigh.bays[:]...)
 	for _, p := range w.Players {
 		real(p.X, p.Y, p.Aim)
-		num(p.HP, p.Grenades, p.Fury, p.Carry, p.CarryN)
+		num(p.HP, p.Grenades, p.Fury, p.Carry, p.CarryN, bit(p.Snow))
 	}
 	for _, z := range w.Zombies {
 		real(z.X, z.Y)
@@ -81,6 +82,13 @@ func (w *World) Hash() uint32 {
 	}
 	h.Write(b)
 	return h.Sum32()
+}
+
+func bit(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // pow is math.Pow for x >= 0, but gives the same bits on every processor: math.Exp, which

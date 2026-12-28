@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand/v2"
+	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
@@ -97,23 +98,6 @@ func (g *game) Draw(screen *ebiten.Image) {
 		x, y := float64(sim.W*sim.Cell*2), hudH+float64(sim.H*sim.Cell*2)+48
 		fill(screen, x-82, y, 164, 14, rgb{}, 0.7)
 		fill(screen, x-80, y+2, 160*k, 10, c, 1)
-	}
-	if k := w.Stage.Goods(); w.Phase == sim.Day && w.Sleigh.Parked && (k >= 0 && w.Stock > 0 || w.Stage == sim.StageDig) {
-		n, bob := "logs", 8*math.Sin(v.clock*3)
-		num := fmt.Sprint(w.Stock)
-		switch {
-		case w.Stage == sim.StageDig:
-			n, num = "pickup", ""
-		case k == int(sim.KSpike):
-			n = "stakes"
-		case k == int(sim.KParcel):
-			n = "lights"
-		}
-		x, y := float64(sim.SleighX*4), hudH+float64(sim.SleighY*4)+70
-		fill(screen, x-62, y-46, 124, 64, cPanel, 0.5)
-		fill(screen, x-62, y-46, 124, 4, cGold, 1)
-		gx.icon(screen, n, sim.TShovel*b2i(n == "pickup"), x-26*float64(b2i(num != "")), y+4+bob*0.4, 1.1, look{})
-		gx.writeS(screen, num, x+30, y-40, 48, center, cGold, 1)
 	}
 	for _, z := range w.Zombies {
 		if z.Type == sim.Boss {
@@ -217,6 +201,22 @@ func (g *game) drawHUD(dst *ebiten.Image) {
 			hp = cRed
 		}
 		bar(14, 20, float64(p.HP)/100, v.hp[i]/100, hp)
+		gx.icon(dst, "head0", 0, x+230, 92, 0.6, look{})
+		gx.write(dst, fmt.Sprint(p.Kills), x+232, 90, 28, center, cWhite, 1)
+		if !w.Armed() && w.Stage != sim.StageGifts { // the one thing in hand
+			if p.Carry > 0 {
+				k := p.Carry - 1
+				gx.icon(dst, goodsSprites[k], 0, x+106, 98, 1.15, look{})
+				gx.write(dst, strings.TrimPrefix(goodsNames[k], "A "), x+138, 48, 34, left, cWhite, 1)
+			} else {
+				gx.write(dst, "EMPTY HANDS", x+78, 50, 32, left, cGrey, 1)
+			}
+			continue
+		}
+		if w.Armed() {
+			gx.icon(dst, "bauble", 0, x+206, 98, 0.8, look{})
+			gx.write(dst, fmt.Sprint(p.Grenades), x+206, 99, 20, center, cGold, 1)
+		}
 		rage := cPurple
 		k := float64(p.Fury) / 100
 		if p.RageT > 0 {
@@ -244,10 +244,10 @@ func (g *game) drawHUD(dst *ebiten.Image) {
 			fill(dst, x+76, 38, 170, 9, rgb{}, 0.6)
 		}
 		bar(58, 9, k, 0, rage)
-		for h := range p.Slots { // two guns, two tools; what is in hand is bigger
+		for h := range p.Slots { // two guns, two for the other hand; what is in hand is bigger
 			for k, it := range p.Slots[h] {
-				sx := x + 90 + float64(h*70+k*35)
-				if it.K < 0 {
+				sx := x + 86 + float64(h*62+k*31)
+				if it.K < 0 || it.K == sim.TMittens {
 					fill(dst, sx-3, 92, 6, 6, cGrey, 0.4)
 					continue
 				}
@@ -255,26 +255,20 @@ func (g *game) drawHUD(dst *ebiten.Image) {
 				if p.Sel[h] == k {
 					l.alpha, sc = 1, 1.45
 				}
-				if it.K == sim.TBaubles {
-					gx.icon(dst, "bauble", 0, sx, 100, sc*0.8, l)
-				} else {
-					gx.icon(dst, "pickup", it.K, sx, 96, sc*0.85, l)
-				}
+				gx.icon(dst, "pickup", it.K, sx, 96, sc*0.85, l)
 				n := it.N
-				if it.K == sim.TBaubles {
-					n = p.Grenades
-				}
 				if n >= 0 {
 					gx.write(dst, fmt.Sprint(n), sx, 99, 20, center, cGold, l.alpha)
 				}
 			}
 		}
-		gx.icon(dst, "head0", 0, x+230, 92, 0.6, look{})
-		gx.write(dst, fmt.Sprint(p.Kills), x+232, 90, 28, center, cWhite, 1)
 	}
 	x := screenW - 30.0
 	if w.Phase == sim.Day {
-		name := [sim.NStages]string{"DIG", "SPIKES", "PALISADES", "LIGHTS", "PRESENTS"}[w.Stage]
+		name := [sim.NStages]string{"DIG", "SPIKES", "WALLS", "LIGHTS", "PRESENTS"}[w.Stage]
+		if w.Stage != sim.StageDig && w.Stage.Goods() >= 0 {
+			name = fmt.Sprint(w.Stock, " ", name)
+		}
 		gx.write(dst, fmt.Sprintf("%s  %d:%02d", name, max(0, w.T)/3600, max(0, w.T)/60%60), x, 4, 50, right, cGreen, 1)
 		n := w.DayLeft()
 		gx.write(dst, fmt.Sprintf("NIGHT IN %d:%02d", max(0, n)/3600, max(0, n)/60%60), x, 54, 36, right, cGold, 1)
@@ -366,13 +360,13 @@ func (g *game) drawHelp(dst *ebiten.Image, y float64) {
 	rows := [][6]string{
 		{"", "PAD (PS / XBOX)", "WASD (+ MOUSE)", "ARROWS / NUMPAD", "IJKL"},
 		{"MOVE / AIM", "STICKS", "WASD / MOUSE", "ARROWS", "IJKL"},
-		{"GUN   (OTHER ONE*)", "R2   (R1)", "SPACE, LEFT   (1, WHEEL)", "R.CTRL, 0   (INS, 8)", "B   (O)"},
-		{"TOOL   (OTHER ONE*)", "L2   (L1)", "X, RIGHT   (2)", "HOME, 7   (N-/)", "Y   (8)"},
-		{"DIG, TAKE, PLACE, SWAP WEAPON", "SQUARE / X", "E", "R.SHIFT, 1", "H"},
+		{"GUN, BY DAY SHOVEL   (OTHER*)", "R2   (R1)", "SPACE, LEFT   (1, WHEEL)", "R.CTRL, 0   (INS, 8)", "B   (O)"},
+		{"MELEE   (OTHER ONE*)", "L2   (L1)", "X, RIGHT   (2)", "HOME, 7   (N-/)", "Y   (8)"},
+		{"TAKE, PLACE.  NIGHT: BAUBLE", "SQUARE / X", "E", "R.SHIFT, 1", "H"},
 		{"DASH      RAGE      KNEEL", "CROSS / A   CIRCLE / B   TRIANGLE / Y", "SHIFT      F      C", "END, 4   PGDN, 5   PGUP, 6", "N      M      U"},
 		{"RELOAD WHEN EMPTY", "WIGGLE THE AIM STICK", "R, OR SHAKE THE MOUSE", "\\, N-+", "COMMA"},
 		{"HO HO HO      WIPE FACE", "L3      R3", "Z      V", "BACKSPACE, 3      9", "T      7"},
-		{"READY      * HOLD: DROP", "START", "TAB", "DEL, N-ENTER", "6"},
+		{"READY      * HOLD: THROW AWAY", "START", "TAB", "DEL, N-ENTER", "6"},
 		{"SAVE THE CHRISTMAS TREE. PALISADES MAKE A CORRIDOR, SPIKES GO INTO PITS, LIGHTS ON SPRUCES AND WALLS DRAW A CROWD - AND BOOM."},
 	}
 	cols := [6]float64{80, 500, 900, 1260, 1640}

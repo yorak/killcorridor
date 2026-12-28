@@ -2,9 +2,9 @@ package sim
 
 import "math"
 
-// Everything a Santa can hold. Guns go under the right hand, tools under the left; each hand has
-// room for two. What matters is less how much a thing kills than what it does together with pits,
-// spikes, crates, ice, fire and presents.
+// Everything a Santa can hold. Guns go under the right hand, melee under the left; each hand has
+// room for two. The shovel is no weapon: it comes and goes with the sleigh. What matters is less how much a thing kills than what it does together with pits,
+// spikes, crates, ice, fire and presents. By day it stays on their backs, see Armed.
 const (
 	WPistol = iota
 	WRifle
@@ -16,8 +16,8 @@ const (
 	WHook     // pulls monsters over the spikes, friends out of trouble, you across a pit
 	WLights   // jumps from monster to monster: the tighter the queue, the better
 	WMinigun  // kicks you backwards unless you kneel
-	TShovel   // knocks back, digs by day
-	TBaubles  // to throw
+	TMittens  // what is left without a tool: shoves
+	TBaubles  // to throw; they have a pocket of their own
 	TChainsaw // for the mouth of the corridor; runs on kills
 	THammer   // opens a pit under their feet, at night too
 	TBlower   // moves monsters, presents, flames and friends
@@ -26,7 +26,7 @@ const (
 
 // WeaponNames as shown to players.
 var WeaponNames = [NWeapons]string{"PISTOL", "RIFLE", "SHOTGUN", "FLAMETHROWER", "ROCKETS", "NAIL GUN",
-	"FREEZER", "CANDY HOOK", "SPARK LIGHTS", "MINIGUN", "SHOVEL", "BAUBLES", "CHAINSAW", "JACKHAMMER", "LEAF BLOWER"}
+	"FREEZER", "CANDY HOOK", "SPARK LIGHTS", "MINIGUN", "MITTENS", "BAUBLES", "CHAINSAW", "JACKHAMMER", "LEAF BLOWER"}
 
 // weaponAmmo is what one holds when found. Absent: never runs out.
 var weaponAmmo = [NWeapons]int{WRifle: 170, WShotgun: 22, WFlamer: 260, WRocket: 6, WNailer: 90, WFreezer: 280, WHook: 30,
@@ -51,6 +51,9 @@ type Drop struct {
 	X, Y float64
 	K, N int
 	T    int // ticks until the present bursts open
+
+	X0, Y0 float64 // where it was thrown from
+	Fly    int     // ticks it is still in the air
 }
 
 const (
@@ -58,11 +61,11 @@ const (
 	Tools = 1
 
 	longPress = 24
-	grabReach = 14.0
+	grabReach = 9.0
 )
 
 func hand(k int) int {
-	if k >= TShovel {
+	if k >= TMittens {
 		return Tools
 	}
 	return Guns
@@ -120,7 +123,7 @@ func (w *World) reload(p *Player, in *Input, was Input) {
 	}
 	it := p.In(Guns)
 	m := Magazine[it.K]
-	if w.Rules.Reload == 0 || m == 0 || p.Carry > 0 || it.M >= m || it.N >= 0 && it.M >= it.N {
+	if !w.Armed() || w.Rules.Reload == 0 || m == 0 || p.Carry > 0 || it.M >= m || it.N >= 0 && it.M >= it.N {
 		p.wiggle, p.reloadT = 0, 0
 		return
 	}
@@ -179,9 +182,12 @@ func (p *Player) slot(k int) *Held {
 	return nil
 }
 
+// Has tells whether p has weapon k.
+func (p *Player) Has(k int) bool { return p.slot(k) != nil }
+
 // outfit is what every Santa starts with, and what the dead come back with.
 func (w *World) outfit(p *Player) {
-	p.Slots = [2][2]Held{{loaded(WPistol), nothing}, {loaded(TBaubles), nothing}}
+	p.Slots = [2][2]Held{{loaded(WPistol), nothing}, {loaded(TMittens), nothing}}
 	if w.Rules.Presents == 0 { // the old rules
 		p.Slots[Guns][0] = holding(WRifle, -1)
 	}
@@ -189,11 +195,11 @@ func (w *World) outfit(p *Player) {
 }
 
 // shoulder is one of the two buttons over the triggers: a tap swaps between the slots, holding it
-// swaps with the ground.
+// throws away what is in hand.
 func (w *World) shoulder(p *Player, h int, down bool) {
 	if down {
 		if p.hold[h]++; p.hold[h] == longPress {
-			w.trade(p, h)
+			w.throwAway(p, h)
 		}
 		return
 	}
@@ -210,66 +216,65 @@ func (w *World) selectSlot(p *Player, h, i int) {
 	w.ev(EvSwap, p.X, p.Y, p.Idx, p.In(h).K)
 }
 
-// Reachable is the weapon for hand h that p could pick up here, or nil.
-func (w *World) Reachable(p *Player, h int) *Drop {
-	var best *Drop
-	bd := grabReach
-	for _, d := range w.Drops {
-		if d.K < 0 || hand(d.K) != h {
-			continue
-		}
-		if s := p.Slots[h]; h == Tools && d.K != TBaubles && (s[0].K == d.K || s[1].K == d.K) {
-			continue // nobody needs two shovels
-		}
-		if r := math.Hypot(d.X-p.X, d.Y-p.Y); r < bd {
-			best, bd = d, r
-		}
-	}
-	return best
-}
+const throwTicks = 16
 
-func (w *World) trade(p *Player, h int) {
+// throwAway gets rid of what p has ready in hand h. The last gun stays.
+func (w *World) throwAway(p *Player, h int) {
 	other := 1 - p.Sel[h]
-	if d := w.Reachable(p, h); d != nil {
-		w.removeDrop(d)
-		if p.Slots[h][other].K < 0 {
-			p.Sel[h] = other
-		} else {
-			w.lay(p, h)
-		}
-		*p.In(h) = holding(d.K, d.N)
-		if d.K == TBaubles {
-			p.Grenades, p.In(h).N = min(9, p.Grenades+d.N), -1
-		}
-		p.fireLock = p.fireLock || h == Guns
-		p.Spin = 0
-		w.ev(EvWeapon, p.X, p.Y, p.Idx, d.K)
-		return
-	}
-	if p.Slots[h][other].K < 0 { // the last one stays
+	it, alone := *p.In(h), p.Slots[h][other].K < 0
+	if it.K == TMittens || alone && h == Guns {
 		w.ev(EvDeny, p.X, p.Y, p.Idx, 0)
 		return
 	}
-	w.lay(p, h)
+	s, c := math.Sincos(p.Aim)
+	d := w.addDrop(it, p.X+c*28, p.Y+s*28)
+	d.X0, d.Y0, d.Fly = p.X, p.Y, throwTicks
+	w.ev(EvThrow, p.X, p.Y, p.Idx, 0)
+	if alone {
+		*p.In(h) = loaded(TMittens)
+		return
+	}
 	*p.In(h) = nothing
 	w.selectSlot(p, h, other)
 }
 
-// lay puts what p has ready in hand h on the ground.
-func (w *World) lay(p *Player, h int) {
-	it := *p.In(h)
-	if it.K == TBaubles {
-		it.N, p.Grenades = p.Grenades, 0
+// roomFor is the slot of hand h that a new weapon goes into, or -1.
+func (p *Player) roomFor(h int) int {
+	for i, it := range p.Slots[h] {
+		if it.K == TMittens || it.K < 0 && p.In(h).K != TMittens {
+			return i
+		}
 	}
-	w.addDrop(it, p.X, p.Y)
+	return -1
+}
+
+// pickUp takes d if p has a free slot for it, or ammunition for a weapon p already has.
+func (w *World) pickUp(p *Player, d *Drop) bool {
+	h := hand(d.K)
+	if it := p.slot(d.K); it != nil {
+		if it.N <= 0 || d.N <= 0 || it.N >= 2*weaponAmmo[d.K] {
+			return false
+		}
+		it.N = min(2*weaponAmmo[d.K], it.N+d.N)
+		w.ev(EvPick, d.X, d.Y, p.Idx, 0)
+	} else if free := p.roomFor(h); free >= 0 {
+		p.Slots[h][free] = holding(d.K, d.N)
+		w.selectSlot(p, h, free)
+		w.ev(EvWeapon, p.X, p.Y, p.Idx, d.K)
+	} else {
+		return false
+	}
+	w.removeDrop(d)
+	return true
 }
 
 const maxDrops = 18
 
-func (w *World) addDrop(it Held, x, y float64) {
+func (w *World) addDrop(it Held, x, y float64) *Drop {
 	c := w.openNear(At(x, y), func(c int) bool { return w.Map[c] < Solid && w.Map[c] != Spawn && w.Map[c] != Water })
 	x, y = XY(c)
-	w.Drops = append(w.Drops, &Drop{X: x, Y: y, K: it.K, N: it.N})
+	drop := &Drop{X: x, Y: y, K: it.K, N: it.N}
+	w.Drops = append(w.Drops, drop)
 	for i, d := range w.Drops { // sweep up what has been lying about the longest
 		if len(w.Drops) <= maxDrops {
 			break
@@ -279,6 +284,7 @@ func (w *World) addDrop(it Held, x, y float64) {
 			break
 		}
 	}
+	return drop
 }
 
 func (w *World) removeDrop(d *Drop) {
@@ -328,21 +334,14 @@ func (w *World) updateDrops() {
 			}
 			continue
 		}
-		for _, p := range w.Players { // more for a weapon one already has
-			it := p.slot(d.K)
-			if p.Dead || it == nil || math.Hypot(p.X-d.X, p.Y-d.Y) > 9 {
-				continue
+		if d.Fly > 0 {
+			d.Fly--
+			continue
+		}
+		for _, p := range w.Players {
+			if !p.Dead && p.LiftT == 0 && math.Hypot(p.X-d.X, p.Y-d.Y) < grabReach && w.pickUp(p, d) {
+				break
 			}
-			if d.K == TBaubles && p.Grenades < 9 {
-				p.Grenades = min(9, p.Grenades+d.N)
-			} else if it.N > 0 && d.N > 0 && it.N < 2*weaponAmmo[d.K] {
-				it.N = min(2*weaponAmmo[d.K], it.N+d.N)
-			} else {
-				continue
-			}
-			w.removeDrop(d)
-			w.ev(EvPick, d.X, d.Y, p.Idx, 1)
-			break
 		}
 	}
 }
@@ -416,7 +415,7 @@ func (w *World) receive(p *Player) {
 	h := hand(k)
 	if it := p.slot(k); it != nil {
 		it.N = min(2*weaponAmmo[k], it.N+p.lift.N)
-	} else if free := 1 - p.Sel[h]; p.Slots[h][free].K < 0 {
+	} else if free := p.roomFor(h); free >= 0 {
 		p.Slots[h][free] = p.lift
 		w.selectSlot(p, h, free)
 	} else {
@@ -446,7 +445,7 @@ func (w *World) spend(p *Player, h, n int) {
 	if o := 1 - p.Sel[h]; p.Slots[h][o].K >= 0 {
 		w.selectSlot(p, h, o)
 	} else {
-		*it = loaded([2]int{WPistol, TShovel}[h]) // there is always one more in the sack
+		*it = loaded([2]int{WPistol, TMittens}[h]) // there is always one more in the sack
 	}
 	p.fireLock = p.fireLock || h == Guns
 }
@@ -716,7 +715,7 @@ func containsZ(zs []*Zombie, z *Zombie) bool {
 // tool uses what p has in the left hand, except the baubles, which are thrown.
 func (w *World) tool(p *Player, pressed bool) {
 	switch p.Tool() {
-	case TShovel:
+	case TMittens:
 		w.swing(p, pressed)
 	case TChainsaw:
 		w.saw(p)

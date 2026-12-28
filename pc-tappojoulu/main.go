@@ -214,7 +214,7 @@ func (g *game) Update() error {
 	for i, d := range g.devs {
 		p, t := g.w.Players[i], &g.tips[i]
 		t.think(g.w, p, d)
-		if do := g.w.Offer(p); do != sim.DoNothing && in[i].Use {
+		if s, _ := prompt(g.w, p, d); s != "" && (in[i].Use || in[i].Fire) {
 			t.busy++
 		}
 	}

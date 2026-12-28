@@ -121,6 +121,46 @@ func ring(c v3, R, rx, r float64) func(v3) float64 { // lies flat; rx stretches 
 		return math.Hypot(a, q.z) - r
 	}
 }
+
+// tube is a cylinder along x with flat ends.
+func tube(x0, x1, y, z, r float64) func(v3) float64 { return cone(x0, x1, y, z, r, r) }
+
+func cone(x0, x1, y, z, r0, r1 float64) func(v3) float64 {
+	return func(p v3) float64 {
+		t := clamp((p.x-x0)/(x1-x0), 0, 1)
+		return math.Max(math.Hypot(p.y-y, p.z-z)-(r0+(r1-r0)*t), math.Max(x0-p.x, p.x-x1))
+	}
+}
+
+// poly is the distance to a polygon in the plane.
+func poly(pts [][2]float64, x, y float64) float64 {
+	d, s := math.Inf(1), 1.0
+	for i, a := range pts {
+		b := pts[(i+len(pts)-1)%len(pts)]
+		ex, ey, wx, wy := b[0]-a[0], b[1]-a[1], x-a[0], y-a[1]
+		t := clamp((wx*ex+wy*ey)/(ex*ex+ey*ey), 0, 1)
+		d = math.Min(d, math.Hypot(wx-ex*t, wy-ey*t))
+		if c1, c2, c3 := y >= a[1], y < b[1], ex*wy > ey*wx; c1 && c2 && c3 || !c1 && !c2 && !c3 {
+			s = -s
+		}
+	}
+	return s * d
+}
+
+func slab(d, e, r float64) float64 { // a flat shape at distance d, e above its face
+	d, e = d+r, e+r
+	return math.Min(math.Max(d, e), 0) + math.Hypot(math.Max(d, 0), math.Max(e, 0)) - r
+}
+
+// side is a profile (x, z) as thick as 2*h, with edges rounded by r; plate lies flat instead (x, y).
+func side(h, r float64, pts ...[2]float64) func(v3) float64 {
+	return func(p v3) float64 { return slab(poly(pts, p.x, p.z), math.Abs(p.y)-h, r) }
+}
+
+func plate(z, h, r float64, pts ...[2]float64) func(v3) float64 {
+	return func(p v3) float64 { return slab(poly(pts, p.x, p.y), math.Abs(p.z-z)-h, r) }
+}
+
 func at(c v3, rz, ry float64, f func(v3) float64) func(v3) float64 {
 	return func(p v3) float64 { return f(rotY(rotZ(p.sub(c), -rz), -ry)) }
 }
@@ -166,6 +206,7 @@ type frame struct {
 type view struct {
 	heading float64
 	lie     float64 // rotate the model down onto its back by this angle
+	roll    float64 // lean the top away from the camera, to show the side
 	lift    float64
 	scale   float64
 	size    int // half size of the canvas, pixels
@@ -181,6 +222,9 @@ func render(name string, m *model, vw view) *frame {
 	dir := v(0, -tilt, -1).norm()
 	local := func(p v3) v3 {
 		p.z -= vw.lift
+		if vw.roll != 0 {
+			p = rotX(p, -vw.roll)
+		}
 		p = rotZ(p, -vw.heading)
 		if vw.lie != 0 {
 			p = rotY(p, vw.lie)

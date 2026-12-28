@@ -13,7 +13,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
+	"strings"
 	"sync"
 )
 
@@ -119,7 +121,10 @@ func main() {
 			}
 		}
 		for k := range 15 {
-			add(fmt.Sprintf("gun%d", k), d, func() *model { return weapon(k) }, view{heading: d16(d), size: 48, lift: 7})
+			add(fmt.Sprintf("gun%d", k), d, func() *model { return weapon(k) }, view{heading: d16(d), roll: 0.5 * math.Abs(math.Cos(d16(d))), size: 72, lift: 7, scale: 1.12})
+		}
+		for f := range 2 {
+			add("spade", d*2+f, func() *model { return spade(f) }, view{heading: d16(d), size: 72, lift: 6.5})
 		}
 	}
 	zs := []func(ph, b float64) *model{func(p, b float64) *model { return krampus(p, b, false) }, elf, troll, snowman,
@@ -156,6 +161,9 @@ func main() {
 	for i := range 6 {
 		add("rock", i, func() *model { return rock(i) }, view{size: 52})
 	}
+	for i := range 8 {
+		add("boulder", i, func() *model { return boulder(i) }, view{size: 88})
+	}
 	for i := range 3 {
 		add("gift", i, func() *model { return gift(i, false) }, view{size: 64, heading: 0.12 * float64(i-1)})
 		add("torn", i, func() *model { return gift(i, true) }, view{size: 64, heading: 0.12 * float64(i-1)})
@@ -165,15 +173,20 @@ func main() {
 		add("palebad", i, func() *model { return palisade(i, true) }, view{size: 52})
 		add("garland", i, func() *model { return garland(i) }, view{size: 52, heading: float64(i)})
 	}
-	add("logs", 0, logs, view{size: 52, heading: -0.35})
+	add("logs", 0, panel, view{size: 60, heading: -0.12})
+	add("shovel", 0, shovelUp, view{size: 72})
 	add("yule", 0, func() *model { return spruce(1, true) }, view{heading: 1, size: 100})
-	add("stakes", 0, spikeBundle, view{size: 44, heading: -0.35})
+	add("stakes", 0, stakes, view{size: 60, heading: 0.3})
 	for i := range 5 {
 		add("paper", i, func() *model { return paper(i) }, view{size: 32, heading: float64(i)})
 	}
-	add("lights", 0, lights, view{size: 44})
+	add("lights", 0, lights, view{size: 60})
 	for k := range 15 {
-		add("pickup", k, func() *model { return weapon(k) }, view{heading: -0.5, size: 52, lift: 2.5, scale: 1.15})
+		roll := 0.6
+		if k == 10 { // it is the blade one knows it by
+			roll = 1.25
+		}
+		add("pickup", k, func() *model { return weapon(k) }, view{heading: -0.35, roll: roll, size: 72, lift: 2.5, scale: 1.15})
 	}
 	add("firework", 0, firework, view{size: 44})
 	add("bauble", 0, bauble, view{size: 40})
@@ -183,11 +196,14 @@ func main() {
 	add("flag", 0, flagpole, view{size: 76})
 	for s := range 2 {
 		h := float64(s) * math.Pi
-		add("sleigh", s, func() *model { return sleigh(false) }, view{heading: h, size: 116})
-		add("evil", s, func() *model { return sleigh(true) }, view{heading: h, size: 116})
+		for n := 1; n <= 6; n++ {
+			add("sleigh", s*6+n-1, func() *model { return sleigh(n, false) }, view{heading: h, size: 270})
+			add("rail", s*6+n-1, func() *model { return rail(n, 1-2*float64(s)) }, view{heading: h, size: 270})
+		}
+		add("evil", s, func() *model { return sleigh(2, true) }, view{heading: h, size: 270})
 		for f := range 6 {
-			add("deer", s*6+f, func() *model { return deer(float64(f)/6, false) }, view{heading: h, size: 80})
-			add("hell", s*6+f, func() *model { return deer(float64(f)/6, true) }, view{heading: h, size: 80})
+			add("deer", s*6+f, func() *model { return deer(float64(f)/6, false) }, view{heading: h, size: 100})
+			add("hell", s*6+f, func() *model { return deer(float64(f)/6, true) }, view{heading: h, size: 100})
 		}
 	}
 	gs := gibs()
@@ -228,6 +244,11 @@ func main() {
 			n := fbm(v(x*2.6+float64(i)*7, y*2.6, 5))
 			return 0, smooth(1, 0.1, d+(n-0.5)*0.9) * 0.9, v(1, 1, 1)
 		})
+	}
+
+	if len(os.Args) > 2 { // for a look at some of them only
+		want := strings.Split(os.Args[2], ",")
+		jobs = slices.DeleteFunc(jobs, func(j job) bool { return !slices.Contains(want, filepath.Dir(j.name)) })
 	}
 
 	// render on all cores

@@ -28,13 +28,13 @@ func (w *World) moves(p *Player, in Input, was Input) {
 	}
 	w.shoulder(p, Guns, in.Next)
 	w.shoulder(p, Tools, in.Next2)
-	p.Kneel = in.Kneel && p.DashT == 0 && p.Carry == 0 && !p.Up && p.stuck == 0
+	p.Kneel = in.Kneel && p.DashT == 0 && (p.Carry == 0 || p.HasShovel()) && !p.Up && p.stuck == 0
 	if in.Dash && !was.Dash && p.dashCD == 0 && !p.Kneel {
 		a := p.Aim
 		if p.Moving {
 			a = math.Atan2(in.MY, in.MX)
 		}
-		p.trench = in.Use && w.Phase == Day && p.Carry == 0 && p.HasShovel() && w.Offer(p) != DoLoad
+		p.trench = p.digging && w.Phase == Day && p.HasShovel()
 		if p.trench { // a straight one
 			a = math.Round(a/(math.Pi/2)) * math.Pi / 2
 		}
@@ -171,7 +171,7 @@ func (w *World) climb(p *Player, in Input) {
 	}
 	x, y := p.atX, p.atY
 	p.atX, p.atY = p.X, p.Y
-	if !p.Moving || p.Carry > 0 || p.DashT > 0 {
+	if !p.Moving || p.Carry > 0 && !p.HasShovel() || p.DashT > 0 {
 		p.climbT = 0
 		return
 	}

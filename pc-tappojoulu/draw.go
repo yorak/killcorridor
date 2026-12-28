@@ -1,10 +1,11 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"math/rand/v2"
-	"sort"
+	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
@@ -17,7 +18,8 @@ type item struct {
 	f     frame
 	x, y  float64
 	l     look
-	x2    float64 // a rope from x to x2 instead of a sprite
+	x2    float64 // a rope from (x, y) to (x2, y2) instead of a sprite
+	y2    float64
 	rope  bool
 	shade f32 // strength of its shadow
 }
@@ -49,15 +51,28 @@ func (v *view) marker(x, y, r float64, name string, c rgb, a f32) {
 
 func (v *view) lit(x, y, r float64, c rgb, shadow bool, beam float64) {
 	S := v.b.S
-	x0, y0, x1, y1 := f32((x-r)*S), f32((y-r-16)*S), f32((x+r)*S), f32((y+r)*S)
+	x0, y0, x1, y1 := -r, -r-16, r, r
+	if beam > 0 { // no more than the box round the beam: the shader has nothing to do beside it
+		x0, y0, x1, y1 = 0, 0, 0, 0
+		for i := -8; i <= 8; i++ {
+			s, c := math.Sincos(beam - 10 + float64(i)/8*0.65)
+			x0, y0, x1, y1 = min(x0, c*r), min(y0, s*r), max(x1, c*r), max(y1, s*r)
+		}
+		x0, y0, x1, y1 = x0-2, max(y0-34, -r-16), x1+2, y1+2 // what stands up is lit where its foot is
+	}
+	// and nothing beyond the edge of the picture
+	x0, y0, x1, y1 = max(0, x+x0)*S, max(0, y+y0)*S, min(pw, x+x1)*S, min(ph, y+y1)*S
+	if x0 >= x1 || y0 >= y1 {
+		return
+	}
 	a := f32(0)
 	if shadow {
 		a = 1
 	}
-	sc.lights.push([4][2]f32{{x0, y0}, {x1, y0}, {x0, y1}, {x1, y1}}, [4][2]f32{}, [4]f32{c.r, c.g, c.b, a}, [4]f32{f32(x), f32(y), f32(r), f32(beam)})
+	sc.lights.push([4][2]f32{{f32(x0), f32(y0)}, {f32(x1), f32(y0)}, {f32(x0), f32(y1)}, {f32(x1), f32(y1)}}, [4][2]f32{}, [4]f32{c.r, c.g, c.b, a}, [4]f32{f32(x), f32(y), f32(r), f32(beam)})
 }
 
-// paintGround refreshes the snowfield after digging or building.
+// paintGround refreshes the snowfield after digging or building: all of it, or only round the cells in v.dug.
 func (v *view) paintGround(w *sim.World) {
 	b := v.b
 	set := func(p []byte, c, ch int) { p[c*4+ch] = 255 }
@@ -92,8 +107,21 @@ func (v *view) paintGround(w *sim.World) {
 	b.mapB.WritePixels(b.pixB)
 	b.occ.WritePixels(b.pixO)
 	for i, dst := range []*ebiten.Image{b.groundA, b.groundN} {
-		v.g.full(dst, "ground", map[string]any{"Scale": f32(b.S), "Mode": f32(i)}, b.mapA, b.mapB)
+		un := map[string]any{"Scale": f32(b.S), "Mode": f32(i)}
+		if v.ground || len(v.dug) > 40 {
+			v.g.full(dst, "ground", un, b.mapA, b.mapB)
+			continue
+		}
+		var q batch
+		for _, c := range v.dug {
+			x, y := sim.XY(c)
+			const far = 24 // the edges of a hole wobble, and one sees its back wall
+			x0, y0, x1, y1 := f32(max(0, x-far)*b.S), f32(max(0, y-far)*b.S), f32(min(pw, x+far)*b.S), f32(min(ph, y+far)*b.S)
+			q.push([4][2]f32{{x0, y0}, {x1, y0}, {x0, y1}, {x1, y1}}, [4][2]f32{}, [4]f32{}, [4]f32{})
+		}
+		q.draw(dst, v.g.sh["ground"], b.mapA, b.mapB, ebiten.BlendCopy, un)
 	}
+	v.ground, v.dug = false, v.dug[:0]
 }
 
 func (v *view) paintDecals() {
@@ -138,8 +166,7 @@ func (v *view) paintDecals() {
 // drawWorld renders the battlefield into v.b.final.
 func (v *view) drawWorld(w *sim.World, frame int) {
 	b, g, S := v.b, v.g, v.b.S
-	if v.ground {
-		v.ground = false
+	if v.ground || len(v.dug) > 0 {
 		v.paintGround(w)
 	}
 	v.paintDecals()
@@ -178,11 +205,11 @@ func (v *view) drawWorld(w *sim.World, frame int) {
 		v.marker(x, y, 2.2, "dot", rgb{1, 0.12, 0.1}, 0.35+0.45*pulse)
 	}
 
-	sort.SliceStable(sc.items, func(i, j int) bool { return sc.items[i].d < sc.items[j].d })
+	slices.SortStableFunc(sc.items, func(a, b item) int { return cmp.Compare(a.d, b.d) })
 	for i := range sc.items {
 		it := &sc.items[i]
 		if it.rope {
-			sc.body.streak(g.frame("dot", 0), it.x, it.y, it.x2, it.y, 0.8, S, rgb{0.35, 0.05, 0.05}, 1)
+			sc.body.streak(g.frame("dot", 0), it.x, it.y, it.x2, it.y2, 0.7, S, rgb{0.2, 0.07, 0.03}, 1)
 			continue
 		}
 		if it.l.tint == (rgb{}) {
@@ -309,19 +336,20 @@ func (v *view) queueTiles(w *sim.World, frame int) {
 					sc.add.sprite(g.frame("soft", 0), x+4*math.Sin(float64(i)*2.3), y-3-float64(i)*3.2, v.b.S, look{tint: bulbs[(i+r)%4], alpha: f32(a) * 0.7, scale: 0.12})
 				}
 			}
-		case sim.Tree, sim.Border:
-			n := "tree"
+		case sim.Tree:
 			l.scale = 0.74 + 0.12*float64(r%4)/3
-			if t == sim.Border {
-				n = "pine"
-				if c/sim.W >= sim.H-1 {
-					l.scale = 0.42
-				}
-			}
-			if t == sim.Tree && behind(x, y, 17) {
+			if behind(x, y, 17) {
 				l.alpha = 0.5
 			}
-			sc.put(g.frame(n, r), x, y+2.5, y+2, l, 1)
+			sc.put(g.frame("tree", r), x, y+2.5, y+2, l, 1)
+		case sim.Border: // no two boulders alike, and none in line
+			h := uint32(c)*2654435761 ^ uint32(c)<<13
+			f := func(k uint) float64 { return float64(h>>k&63)/63 - 0.5 }
+			l.scale = 0.95 + 0.5*f(3)
+			if c/sim.W >= sim.H-2 { // they stand between us and the snow
+				l.scale *= 0.8
+			}
+			sc.put(g.frame("boulder", int(h>>9&7)), x+3*f(15), y+2.5+2*f(21), y+2+2*f(21), l, 1)
 		}
 		if k := w.Pick[c]; k != 0 {
 			bob := math.Sin(v.clock*3+float64(c)) * 0.8
@@ -355,6 +383,12 @@ func (v *view) queueThings(w *sim.World, frame int) {
 			continue
 		}
 		bob := math.Sin(v.clock*3+float64(i)) * 0.8
+		if d.Fly > 0 { // thrown away
+			t := 1 - float64(d.Fly)/16
+			x, y := d.X0+(d.X-d.X0)*t, d.Y0+(d.Y-d.Y0)*t
+			sc.put(g.frame("pickup", d.K), x, y+1-50*t*(1-t), y+4, look{rot: t * 2 * math.Pi}, 0.6)
+			continue
+		}
 		v.marker(d.X, d.Y+1, 6, "ring", weaponColour(d.K), 0.8)
 		sc.put(g.frame("pickup", d.K), d.X, d.Y+1-bob, d.Y+1, look{}, 0.8)
 	}
@@ -397,10 +431,14 @@ func (v *view) queueThings(w *sim.World, frame int) {
 			c := p.Target()
 			ok := false
 			switch do := w.Offer(p); do {
-			case sim.DoPlace, sim.DoTake, sim.DoDig, sim.DoBreak, sim.DoFill, sim.DoMend:
+			case sim.DoPlace, sim.DoTake, sim.DoFill, sim.DoMend:
 				ok = true
 			}
+			ok = ok || w.Digs(p) != sim.DoNothing
 			x, y := sim.XY(c)
+			if p.Carry > 0 && w.CanPlace(uint8(p.Carry-1), c) {
+				v.preview(w, c, uint8(p.Carry-1), suits[p.Idx])
+			}
 			a := f32(0.28)
 			if ok {
 				a = 0.95
@@ -423,27 +461,39 @@ func (v *view) queueThings(w *sim.World, frame int) {
 	}
 }
 
+// preview shows what c would look like with kind put there, in the colour of the player who carries it.
+func (v *view) preview(w *sim.World, c int, kind uint8, tint rgb) {
+	x, y := sim.XY(c)
+	r := c*7 + c/sim.W*5
+	l := look{tint: tint, all: 1, flash: 0.15, alpha: f32(0.82 + 0.12*math.Sin(v.clock*6))}
+	switch t := w.Map[c]; {
+	case kind == sim.KSpike:
+		sc.put(v.g.frame("spikes", r), x, y+2.5, y+1, l, 0)
+	case kind == sim.KWood && t < sim.Solid:
+		sc.put(v.g.frame("pale", r), x, y+1.2, y+2, l, 0)
+	case kind == sim.KParcel && t == sim.Tree:
+		l.scale = 0.74 + 0.12*float64(r%4)/3
+		sc.put(v.g.frame("lit", r), x, y+2.5, y+2.1, l, 0)
+	case kind == sim.KParcel:
+		sc.put(v.g.frame("garland", r), x, y+2, y+2.1, l, 0)
+	}
+}
+
 // bundle draws a loose or carried delivery.
 func (v *view) bundle(kind uint8, x, y, d float64, fuse int, shade f32) {
-	n := "logs"
+	n := goodsSprites[kind]
 	l := look{scale: 0.9}
-	switch {
-	case kind == sim.KSpike:
-		n = "stakes"
-	case kind == sim.KParcel:
-		n = "lights"
-	case kind == sim.KPresent:
-		n = "gift"
-	}
 	if fuse > 0 && fuse/4%2 == 0 {
 		l.flash = 0.55
 	}
 	sc.put(v.g.frame(n, 0), x, y, d, l, shade)
 }
 
+var goodsSprites = [5]string{sim.KWood: "logs", sim.KSpike: "stakes", sim.KParcel: "lights", sim.KPresent: "gift", sim.KShovel: "shovel"}
+
 // weaponColour tells guns and tools apart.
 func weaponColour(k int) rgb {
-	if k >= sim.TShovel {
+	if k >= sim.TMittens {
 		return cIce
 	}
 	return cGold
@@ -457,7 +507,7 @@ func (v *view) queueSanta(w *sim.World, p *sim.Player, frame int) {
 	x, y := p.X, p.Y+3
 	d := sector(p.Aim, 16)
 	n := santaNames[body]
-	if p.Carry > 0 || p.LiftT > 0 {
+	if p.Carry > 0 && !p.HasShovel() || p.LiftT > 0 {
 		n = carryNames[body]
 	}
 	f := 6
@@ -496,7 +546,7 @@ func (v *view) queueSanta(w *sim.World, p *sim.Player, frame int) {
 	}
 	sc.put(g.frame(n, d*7+f), x, y, order0, l, 1)
 	s, co := math.Sincos(p.Aim)
-	if p.Carry > 0 {
+	if p.Carry > 0 && !p.HasShovel() {
 		v.bundle(uint8(p.Carry-1), x+co, y-11-reachUp[body]+l.sink*0.8, order0+0.2, p.CarryFuse, 0)
 		return
 	}
@@ -515,6 +565,17 @@ func (v *view) queueSanta(w *sim.World, p *sim.Player, frame int) {
 	if s < -0.2 {
 		order = -0.1
 	}
+	if p.Shovelling() && !w.Armed() {
+		f, reach := 0, 3.0
+		if p.Heaving() {
+			f, reach = 1, 1.5
+		}
+		sc.put(g.frame("spade", d*2+f), x+co*reach, y+s*reach, order0+order, look{sink: l.sink}, 0)
+		return
+	}
+	if !w.Armed() && (w.Stage != sim.StageGifts || p.Shovelling()) { // empty hands
+		return
+	}
 	gl := look{sink: l.sink}
 	if p.Overheat {
 		gl = look{sink: l.sink, tint: rgb{3.5, 0.9, 0.5}, all: 1}
@@ -524,8 +585,7 @@ func (v *view) queueSanta(w *sim.World, p *sim.Player, frame int) {
 		k = 2.4
 	}
 	if p.SwingT > 0 {
-		d = (d + 16 - 4 + (10-p.SwingT)*8/10) % 16
-		sc.put(g.frame("gun10", d), x+co*5, y+s*5, order0+order, look{sink: l.sink}, 0)
+		sc.under.streak(g.frame("ring", 0), x+co*7-5, y+s*7, x+co*7+5, y+s*7, 8, v.b.S, cSnow, f32(p.SwingT)/14)
 		return
 	}
 	if t := p.Tool(); p.ToolT > 0 && t > sim.TBaubles {
@@ -600,58 +660,100 @@ func (v *view) queueGhost(w *sim.World, p *sim.Player, frame int) {
 	sc.put(v.g.frame("ghost", 0), p.X, p.Y-6+bob, p.Y+600, look{tint: c, alpha: 0.78}, 0)
 }
 
+// The team: pairs of reindeer in front of the sleigh, the traces of each pair reaching the one behind it.
+const (
+	pairGap  = 21.0
+	pairSide = 4.5 // half the way between the two of a pair
+)
+
 func (v *view) queueSleigh(w *sim.World, frame int) {
 	s := &w.Sleigh
-	left, alpha := 0, f32(1)
-	for _, p := range w.Players { // do not hide anybody
-		if dx := (p.X - s.X) * s.Dir; !p.Dead && dx > -18 && dx < 84 && p.Y < s.Y+6 && p.Y > s.Y-16 {
-			alpha = 0.6
-		}
+	body, beast, n, pairs, left := "sleigh", "deer", w.Bays(), w.Pairs(), 0
+	if s.Evil {
+		body, beast, n = "evil", "hell", 2
 	}
 	if s.Dir < 0 {
 		left = 1
 	}
-	body, beast := "sleigh", "deer"
-	if s.Evil {
-		body, beast = "evil", "hell"
-	}
-	at := func(n string, i int, off, bob, d float64) {
-		x := s.X + off*s.Dir
-		ground, sway := s.Y+44, math.Sin(float64(frame)/9+bob)*2
-		if !s.Evil {
-			ground = sim.SleighY + 6
-			sway *= math.Min(1, (sim.SleighY-s.Y)/12)
+	half := float64(n)*5.5 + 1               // of the bed
+	first := half + 32                       // where the last pair walks
+	landed := !s.Evil && s.Y > sim.SleighY-1 // among the others
+	// hides tells whether what stands from x0 to x1 in front of the seat has a Santa behind it.
+	hides := func(x0, x1, y float64) f32 {
+		for _, p := range w.Players {
+			if dx := (p.X - s.X) * s.Dir; landed && !p.Dead && dx > x0 && dx < x1 && p.Y+3 < y && p.Y+3 > y-9 {
+				return 0.72
+			}
 		}
-		if s.Y > sim.SleighY-1 { // it stands among the others
-			sc.put(v.g.frame(n, i), x, s.Y+8, s.Y+7+d*0.01, look{alpha: alpha}, 1)
-			return
-		}
-		v.marker(x, ground, 10, "soft", rgb{0.03, 0.03, 0.08}, 0.5)
-		sc.put(v.g.frame(n, i), x, s.Y+8+sway, 1000+d, look{}, 0)
+		return 1
 	}
-	if s.Parked {
-		for k := range 3 {
-			at(beast, left*6+(frame/70+k*5)%2, 34+float64(k)*19, 0, float64(k)*0.1)
-		}
-		at(body, left, 0, 0, 1)
-		return
-	}
-	team := 4
+	alpha := hides(-half-7, half+18, s.Y+7)
+	base, ground := s.Y+7, s.Y+44
 	if !s.Evil {
-		team = 3
+		ground = sim.SleighY + 6
 	}
-	for k := range team {
-		off := 34 + float64(k)*19
-		at(beast, left*6+(frame/4+k*2)%6, off, float64(k)/2, float64(k)*0.1)
-		sc.items = append(sc.items, item{d: 999, rope: true, x: s.X + (off-22)*s.Dir, x2: s.X + (off+4)*s.Dir, y: s.Y})
+	if !landed {
+		base = 1000
 	}
-	at(body, left, 0, 0, 1)
-	if rand.IntN(2) == 0 {
+	sway := func(phase float64) float64 {
+		if landed {
+			return 0
+		}
+		k := 2.0
+		if !s.Evil {
+			k *= math.Min(1, (sim.SleighY-s.Y)/12)
+		}
+		return k * math.Sin(float64(frame)/9+phase)
+	}
+	at := func(n string, i int, off, dy, phase, d float64, a f32, shade f32) {
+		x := s.X + off*s.Dir
+		if !landed {
+			v.marker(x, ground+dy, 10, "soft", rgb{0.03, 0.03, 0.08}, 0.4)
+			shade = 0
+		}
+		sc.put(v.g.frame(n, i), x, s.Y+8+dy+sway(phase), base+d, look{alpha: a}, shade)
+	}
+	for k := range pairs {
+		off := first + float64(k)*pairGap
+		for i, dy := range [2]float64{-pairSide, pairSide} {
+			f := (frame/4 + k*2 + i*3) % 6
+			if s.Parked {
+				f = (frame/70 + k*5 + i*3) % 2
+			}
+			at(beast, left*6+f, off, dy, float64(k)/2, dy+float64(pairs-k)*0.01, hides(off-13, off+13, s.Y+7+dy), 1)
+		}
+	}
+	for _, dy := range [2]float64{-pairSide, pairSide} { // the reins run from the hands of the driver to the leaders
+		x, y := s.X+(half+7)*s.Dir, s.Y+8+sway(0)-12
+		for k := range pairs {
+			x2, y2 := s.X+(first+float64(k)*pairGap+5)*s.Dir, s.Y+8+dy+sway(float64(k)/2)-11.5
+			sc.items = append(sc.items, item{d: base + dy + 0.05, rope: true, x: x, y: y, x2: x2, y2: y2})
+			x, y = x2, y2
+		}
+	}
+	at(body, left*b2i(!s.Evil)*6+left*b2i(s.Evil)+(n-1)*b2i(!s.Evil), 0, 0, 0, 0, alpha, 1)
+	if !s.Evil {
+		for i := range n {
+			x, _, kind := w.Bay(i)
+			if kind < 0 {
+				continue
+			}
+			l := look{scale: 0.9}
+			for _, p := range w.Players { // the one p would get
+				if do := w.Offer(p); (do == sim.DoShovel || do == sim.DoLoad) && w.BayNear(p) == i {
+					l.tint, l.all, l.scale = suits[p.Idx], 0.6, 1.05
+				}
+			}
+			sc.put(v.g.frame(goodsSprites[kind], i), x, s.Y+8-5+sway(0), base+0.1+float64(i)*0.001, l, 0)
+		}
+		sc.put(v.g.frame("rail", left*6+n-1), s.X, s.Y+8+sway(0), base+0.2, look{alpha: alpha}, 0)
+	}
+	if !s.Parked && rand.IntN(2) == 0 {
 		c := cGold
 		if s.Evil {
 			c = rgb{1, 0.2, 0.05}
 		}
-		v.sparks(s.X-14*s.Dir, s.Y+6, 2, 1, 0.8, c)
+		v.sparks(s.X-(half+4)*s.Dir, s.Y+6, 2, 1, 0.8, c)
 	}
 }
 

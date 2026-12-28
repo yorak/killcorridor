@@ -2,7 +2,6 @@
 # Builds release/ for Linux (needs gcc, X11, GL and ALSA headers) and Windows (cross-compiled, needs nothing extra).
 set -e
 cd "$(dirname "$0")"
-python3 tools/gen.py && gofmt -w data_gen.go
 mkdir -p release
 rm -f release/tappojoulu-linux-x64.tar.gz release/tappojoulu-windows-x64.zip
 T=$(mktemp -d)

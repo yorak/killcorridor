@@ -1,7 +1,6 @@
 package main
 
 import (
-	"strings"
 	"testing"
 
 	"tappojoulu/sim"
@@ -31,15 +30,13 @@ func TestTipsAreNotRepeatedForEver(t *testing.T) {
 	var tp tips
 	told := 0
 	for w.Tick = 0; w.Tick < 60*sim.TPS; w.Tick++ {
+		p.Burn = 60
 		was := tp.cur
 		if tp.think(w, p, d); tp.cur != "" && tp.cur != was {
 			told++
-			if !strings.Contains(tp.cur, "SHOVEL") {
-				t.Fatalf("first advice is %q", tp.cur)
-			}
 		}
 	}
-	if told != tipTimes {
+	if told != 1 {
 		t.Fatalf("told %d times", told)
 	}
 }

@@ -40,6 +40,9 @@ func Fragment(dst vec4, src vec2, color vec4, custom vec4) vec4 {
 			c := imageSrc1UnsafeAt(o + clamp((p+st*(float(i)+j))/8, vec2(0.5), vec2(59.5, 29.5))).r
 			in = min(in, c)
 			lit = min(lit, 1-(c-in)*0.93)
+			if lit < 0.0701 { // darker it does not get
+				break
+			}
 		}
 	}
 	return vec4(color.rgb*att*diff*lit*0.5, 0)

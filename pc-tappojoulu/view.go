@@ -108,9 +108,10 @@ type view struct {
 	litter  []particle // paper and splinters: gone by nightfall, unlike the blood
 	tidy    float64    // how much of it is still to be seen
 	tiles   [sim.NC]uint8
-	ground  bool // repaint the snowfield
-	wipe    bool // clear the decals
-	thaw    bool // cover most of the blood with new snow
+	ground  bool  // repaint the snowfield
+	dug     []int // or only round these cells
+	wipe    bool  // clear the decals
+	thaw    bool  // cover most of the blood with new snow
 	cleared []int
 	shake   float64
 	night   float64
@@ -328,6 +329,12 @@ func (v *view) say(s string) { v.banner, v.bannerT = s, 0 }
 func (v *view) consume(g *game, quiet bool) {
 	v.show(g, g.w.Events, quiet)
 	v.step(g.w)
+	if w := g.w; !quiet && w.Tick%15 == 0 {
+		song, heat := conduct(w)
+		if g.snd.heat(heat); w.Phase == sim.Night { // the boss brings its own tune
+			g.snd.play(song)
+		}
+	}
 }
 
 func (v *view) show(g *game, events []sim.Event, quiet bool) {
@@ -415,6 +422,13 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			}
 			snd("impale")
 		case sim.EvBreak:
+			if e.Who < 0 && w.Sleigh.On && !w.Sleigh.Evil && w.Phase == sim.Day { // the sleigh went through it
+				v.shake = math.Min(9, v.shake+2)
+				for range 4 {
+					v.piece(map[bool]string{true: "stone", false: "splinter"}[uint8(e.N) == sim.Rock], x, y, w.Sleigh.Dir, 0, 2.6, false)
+				}
+				v.puff(pDust, x, y, 2, 1.6, 10, cSnow, 34)
+			}
 			switch uint8(e.N) {
 			case sim.Wood:
 				for range 9 {
@@ -627,7 +641,6 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			}
 			v.lamp(x, y, 190, c.mul(2.4), 34)
 		case sim.EvStage:
-			v.pop(pw/2, 26, 76, [sim.NStages]string{"DIG!", "SPIKES!", "PALISADES!", "LIGHTS!", "PRESENTS!"}[e.N], cGold)
 			v.sparks(x, y, 10, 20, 2, cGold)
 			snd("tadaa")
 		case sim.EvFade:
@@ -675,13 +688,7 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			snd("flag")
 		case sim.EvNight:
 			if !quiet {
-				g.snd.play(songNight)
-				if e.N >= 5 {
-					g.snd.setSpeed(3)
-				}
-				if e.N >= 9 {
-					g.snd.setSpeed(2)
-				}
+				g.snd.play(nightSong(e.N))
 			}
 			v.say(fmt.Sprintf("NIGHT %d", e.N))
 			v.dusk = w.Tick
@@ -728,7 +735,7 @@ func (v *view) step(w *sim.World) {
 	for c, t := range w.Map {
 		if o := v.tiles[c]; t != o {
 			v.tiles[c] = t
-			v.ground = true
+			v.dug = append(v.dug, c)
 			if t != sim.Rubble && t < sim.Solid && t != sim.Spike && o != sim.Spike {
 				v.cleared = append(v.cleared, c)
 			}

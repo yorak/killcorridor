@@ -50,6 +50,7 @@ const (
 	KSpike
 	KParcel
 	KPresent // a big one: turns into a Drop when it lands
+	KShovel
 )
 
 var KindTile = [3]uint8{Wood, Spike, Parcel}
@@ -83,7 +84,8 @@ type Sleigh struct {
 	X, Y   float64
 	Dir    float64
 	drops  []Bundle
-	gone   bool // on its way out
+	gone   bool            // on its way out
+	bays   [MaxPlayers]int // of the row in the sleigh: 0 full, else ticks until it is again, -1 for good
 }
 
 type Grenade struct {
@@ -299,7 +301,7 @@ func NewWith(seed uint64, r Rules) *World {
 	w.roughen()
 	w.setSpawners()
 	w.dirty = true
-	w.say("PROTECT THE CHRISTMAS TREE! FETCH A SHOVEL FROM THE SLEIGH AND DIG PITS", 7*TPS)
+	w.say("TAKE A SHOVEL AND DIG PITS", 7*TPS)
 	return w
 }
 
@@ -311,7 +313,7 @@ func (w *World) walk(tile uint8, n int) {
 		x, y = 2+w.rng.IntN(W-4), 2+w.rng.IntN(H-4)
 	}
 	for ; n > 0; n-- {
-		if !nearCenter(x, y) {
+		if !nearCenter(x, y) && w.Map[C(x, y)] != Border {
 			w.Map[C(x, y)] = tile
 			w.HP[C(x, y)] = MaxHP[tile]
 		}
@@ -328,13 +330,30 @@ func (w *World) walk(tile uint8, n int) {
 	}
 }
 
+// wall piles boulders up round the battlefield, here one deep and there three.
+func (w *World) wall() {
+	side := func(n int, at func(i, d int) int) {
+		deep := w.rng.IntN(3)
+		for i := range n {
+			switch w.rng.IntN(5) {
+			case 0:
+				deep = min(2, deep+1)
+			case 1, 2:
+				deep = max(0, deep-1)
+			}
+			for d := range deep + 1 {
+				w.Map[at(i, d)] = Border
+			}
+		}
+	}
+	side(W, func(i, d int) int { return C(i, d) })
+	side(W, func(i, d int) int { return C(i, H-1-d) })
+	side(H, func(i, d int) int { return C(d, i) })
+	side(H, func(i, d int) int { return C(W-1-d, i) })
+}
+
 func (w *World) gen() {
-	for x := range W {
-		w.Map[C(x, 0)], w.Map[C(x, H-1)] = Border, Border
-	}
-	for y := range H {
-		w.Map[C(0, y)], w.Map[C(W-1, y)] = Border, Border
-	}
+	w.wall()
 	for range 15 {
 		w.walk(Rock, 5+w.rng.IntN(8))
 	}
@@ -362,7 +381,14 @@ func (w *World) gen() {
 	w.rng.Shuffle(4, func(i, j int) {
 		w.Spawners[i], w.Spawners[j] = w.Spawners[j], w.Spawners[i]
 	})
-	for _, s := range w.Spawners {
+	for _, s := range w.Spawners { // a breach in the wall
+		for y := max(1, s/W-2); y <= min(H-2, s/W+2); y++ {
+			for x := max(1, s%W-2); x <= min(W-2, s%W+2); x++ {
+				if w.Map[C(x, y)] == Border {
+					w.Map[C(x, y)] = Snow
+				}
+			}
+		}
 		for _, d := range [5]int{0, 1, -1, W, -W} {
 			if w.Map[s+d] != Border {
 				w.Map[s+d], w.HP[s+d] = Snow, 0
@@ -494,9 +520,9 @@ func (w *World) startDay() {
 		}
 	}
 	if back {
-		w.say("MORNING! THE FALLEN RETURN - WITHOUT THEIR SHOVELS", 3*TPS)
+		w.say("MORNING! THE FALLEN RETURN", 3*TPS)
 	} else {
-		w.say("MORNING! WOUNDS HEAL, +2 BAUBLES. HERE COMES THE SLEIGH", 3*TPS)
+		w.say("MORNING! WOUNDS HEAL, +2 BAUBLES", 3*TPS)
 	}
 	w.ev(EvDawn, 0, 0, 0, 0)
 }

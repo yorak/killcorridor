@@ -6,53 +6,9 @@ import (
 	"sync"
 )
 
-// A small three-voice SID-like synthesizer. The music player is a port of ../c64-tappojoulu/music.s
-// and plays the same data. Sound effects get voices of their own here, so they never cut the music.
+// The sound: effects, the choir of the lobby and the band, mixed.
 
 const sampleRate = 48000
-
-type instrument struct {
-	ad, sr, pw, pwm byte
-	wt              [][2]byte
-}
-
-type song struct {
-	speed, next int
-	order       [3][]byte
-}
-
-const (
-	songTitle = iota
-	songDay
-	songNight
-	songDawn
-	songDeath
-)
-
-var (
-	attackMs = [16]float64{2, 8, 16, 24, 38, 56, 68, 80, 100, 250, 500, 800, 1000, 3000, 5000, 8000}
-)
-
-type voice struct {
-	on             bool
-	order, pat     []byte
-	opos, ppos     int
-	dur, length    int
-	ins, note      int
-	trans          int
-	wt             int // -1 = stopped
-	ctrl           byte
-	freq, phase    float64
-	duty           float64
-	env            float64
-	attacking      bool
-	att, dec, rel  float64
-	sus            float64
-	lfsr           uint32
-	noise          float64
-	pan            float64
-	noiseCountdown float64
-}
 
 type sfxVoice struct {
 	s        sfxDef
@@ -121,24 +77,20 @@ var sfxDefs = map[string]sfxDef{
 }
 
 type synth struct {
-	choir     choir
-	solo      float64 // how far the music has stepped back for the choir
-	mu        sync.Mutex
-	v         [3]voice
-	cur       int
-	speed     int
-	tick      int
-	frameLeft float64
-	sfx       []*sfxVoice
-	lastSfx   map[string]int
-	now       int // samples produced
-	musicVol  float64
-	sfxVol    float64
-	duck      float64
+	choir    choir
+	solo     float64 // how far the music has stepped back for the choir
+	mu       sync.Mutex
+	band     band
+	sfx      []*sfxVoice
+	lastSfx  map[string]int
+	now      int // samples produced
+	musicVol float64
+	sfxVol   float64
+	duck     float64
 }
 
 func newSynth() *synth {
-	return &synth{cur: -1, musicVol: 0.5, sfxVol: 1, lastSfx: map[string]int{}}
+	return &synth{band: band{cur: -1}, musicVol: 0.5, sfxVol: 1, lastSfx: map[string]int{}}
 }
 
 // volumes sets how loud things are; the factory settings are what everything is mixed for.
@@ -152,25 +104,16 @@ func (s *synth) volumes(v settings) {
 func (s *synth) play(n int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.cur != n {
-		s.start(n)
+	if s.band.cur != n {
+		s.band.start(n)
 	}
 }
 
-func (s *synth) setSpeed(n int) {
+// heat tells the band how high things are running; the tunes of score.go say what that means.
+func (s *synth) heat(n int) {
 	s.mu.Lock()
-	s.speed = n
+	s.band.heat = n
 	s.mu.Unlock()
-}
-
-func (s *synth) start(n int) {
-	s.cur = n
-	s.speed = songs[n].speed
-	s.tick = 0
-	for i := range s.v {
-		s.v[i] = voice{on: true, order: songs[n].order[i], dur: 1, length: 4, wt: -1, lfsr: 0x7ffff8, env: s.v[i].env * 0.5,
-			rel: 0.0005, pan: []float64{0, -0.18, 0.18}[i]}
-	}
 }
 
 // effect plays a sound; x is its place on the screen, -1..1.
@@ -193,172 +136,6 @@ func (s *synth) effect(name string, x float64) {
 		s.sfx = append(s.sfx, &sfxVoice{s: sfxDefs["sub"], vol: sfxDefs["sub"].vol})
 		s.duck = 1
 	}
-}
-
-func (s *synth) nextPattern(v *voice) bool {
-	for range 100 {
-		if v.opos >= len(v.order) {
-			break
-		}
-		b := v.order[v.opos]
-		switch {
-		case b == 0xff:
-			v.on = false
-			v.wt = -1
-			v.ctrl &^= 1
-			return false
-		case b == 0xfe:
-			v.opos = int(v.order[v.opos+1])
-		case b >= 0xc0:
-			v.trans = int(b) - 0xd0
-			v.opos++
-		default:
-			v.pat, v.ppos = patterns[b], 0
-			v.opos++
-			return true
-		}
-	}
-	v.on = false
-	return false
-}
-
-func (s *synth) step(v *voice) {
-	if !v.on {
-		return
-	}
-	if v.dur--; v.dur > 0 {
-		return
-	}
-	for {
-		if v.ppos >= len(v.pat) || v.pat[v.ppos] == 0xff {
-			if !s.nextPattern(v) {
-				return
-			}
-			continue
-		}
-		b := v.pat[v.ppos]
-		v.ppos++
-		switch {
-		case b >= 0xc0:
-			v.ins = int(b & 0x3f)
-		case b >= 0x80:
-			v.length = int(b & 0x3f)
-		case b == 0x60:
-			v.dur = v.length
-			v.wt = -1
-			v.ctrl &^= 1
-			return
-		case b == 0x61:
-			v.dur = v.length
-			return
-		default:
-			v.note = int(b) + v.trans
-			v.dur = v.length
-			in := &instruments[v.ins]
-			v.wt = 0
-			v.duty = float64(in.pw) / 16
-			v.attacking = true
-			rate := func(ms float64) float64 { return 1 / (ms / 1000 * sampleRate) }
-			v.att = rate(attackMs[in.ad>>4])
-			v.dec = rate(attackMs[in.ad&15] * 3)
-			v.rel = rate(attackMs[in.sr&15] * 3)
-			v.sus = float64(in.sr>>4) / 15
-			return
-		}
-	}
-}
-
-// frame runs once per 1/50 s like the C64 raster interrupt.
-func (s *synth) frame() {
-	if s.cur < 0 {
-		return
-	}
-	if s.tick--; s.tick < 0 {
-		s.tick = s.speed - 1
-		for i := range s.v {
-			s.step(&s.v[i])
-		}
-	}
-	for i := range s.v {
-		v := &s.v[i]
-		if !v.on {
-			continue
-		}
-		in := &instruments[v.ins]
-		for v.wt >= 0 {
-			e := in.wt[v.wt]
-			if e[0] == 0xff {
-				v.wt = int(e[1])
-				continue
-			}
-			if e[0] == 0xfe {
-				v.wt = -1
-				break
-			}
-			n := v.note + int(e[1])
-			if e[1]&0x80 != 0 {
-				n = int(e[1] & 0x7f)
-			}
-			v.ctrl = e[0]
-			v.freq = 16.3516 * math.Pow(2, float64(min(n, 94))/12)
-			v.wt++
-			break
-		}
-		if in.pwm != 0 {
-			if v.duty += float64(in.pwm) / 4096; v.duty >= 14.0/16 {
-				v.duty = 2.0 / 16
-			}
-		}
-	}
-	if !s.v[1].on && songs[s.cur].next != 255 {
-		s.start(songs[s.cur].next)
-	}
-}
-
-func (v *voice) sample() float64 {
-	if v.ctrl&1 != 0 {
-		if v.attacking {
-			if v.env += v.att; v.env >= 1 {
-				v.env, v.attacking = 1, false
-			}
-		} else if v.env > v.sus {
-			v.env -= (v.env - v.sus + 0.02) * v.dec * 3
-		}
-	} else {
-		v.env -= (v.env + 0.02) * v.rel * 3
-	}
-	if v.env <= 0 {
-		v.env = 0
-		return 0
-	}
-	dt := v.freq / sampleRate
-	v.phase += dt
-	if v.phase >= 1 {
-		v.phase -= math.Floor(v.phase)
-	}
-	var o float64
-	switch {
-	case v.ctrl&0x80 != 0:
-		// the SID clocks its noise register 16 times per oscillator cycle
-		if v.noiseCountdown -= dt * 16; v.noiseCountdown <= 0 {
-			v.noiseCountdown += 1
-			if v.noiseCountdown < 0 {
-				v.noiseCountdown = 0
-			}
-			v.noise = nextNoise(&v.lfsr)
-		}
-		o = v.noise * 0.7
-	case v.ctrl&0x40 != 0:
-		o = -1
-		if v.phase < v.duty {
-			o = 1
-		}
-		o += blep(v.phase, dt) - blep(math.Mod(v.phase+1-v.duty, 1), dt)
-		o *= 0.6
-	case v.ctrl&0x20 != 0:
-		o = (2*v.phase - 1 - blep(v.phase, dt)) * 0.8
-	}
-	return o * v.env
 }
 
 func nextNoise(r *uint32) float64 {
@@ -425,22 +202,17 @@ func (f *sfxVoice) sample() (o float64, done bool) {
 }
 
 func (s *synth) next() (l, r float64) {
-	if s.frameLeft--; s.frameLeft <= 0 {
-		s.frameLeft += sampleRate / 50
-		s.frame()
-	}
 	s.now++
 	quiet := 0.0
 	if len(s.choir.voices) > 0 {
 		quiet = 1
 	}
 	s.solo += (quiet - s.solo) * 0.0001
-	m := s.musicVol * 0.42 * (1 - 0.6*s.duck) * (1 - s.solo)
+	m := s.musicVol * 0.9 * (1 - 0.6*s.duck) * (1 - s.solo)
 	s.duck *= 0.99994
-	for i := range s.v {
-		o := s.v[i].sample() * m
-		l += o * (1 - s.v[i].pan)
-		r += o * (1 + s.v[i].pan)
+	if m > 0.0005 { // nobody hears it anyway
+		bl, br := s.band.next()
+		l, r = bl*m, br*m
 	}
 	cl, cr := s.choir.next()
 	sung := 0.84 * s.musicVol

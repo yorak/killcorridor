@@ -12,7 +12,7 @@ func arena(n int) *World {
 	w := New(1)
 	w.Rules.TreeHP = 0
 	for c := range NC {
-		if w.Map[c] != Border {
+		if x, y := c%W, c/W; x > 0 && y > 0 && x < W-1 && y < H-1 {
 			w.Map[c], w.HP[c], w.Pick[c] = Snow, 0, 0
 		}
 	}
@@ -20,7 +20,7 @@ func arena(n int) *World {
 	for i := range n {
 		p := w.AddPlayer()
 		w.put(p, 20+4*i, 15)
-		p.Slots = [2][2]Held{{holding(WRifle, -1), nothing}, {loaded(TShovel), loaded(TBaubles)}}
+		p.Slots = [2][2]Held{{holding(WRifle, -1), nothing}, {loaded(TMittens), nothing}}
 	}
 	w.Sleigh, w.T = Sleigh{}, 1<<20 // a day without Santa
 	w.dirty = true
@@ -55,7 +55,8 @@ func TestFriendlyFireKillsAndTurnsIntoGhost(t *testing.T) {
 	if early := (&World{Rules: w.Rules}).mishap(); early >= w.mishap() {
 		t.Fatalf("accidents hurt %v at first and %v later", early, w.mishap())
 	}
-	run(w, 60*20, Input{Fire: true, AX: 1})
+	w.Map[C(29, 15)], w.HP[C(29, 15)] = Rock, 99 // or they get pushed out of range
+	run(w, 60*30, Input{Fire: true, AX: 1})
 	if w.Players[0].FF == 0 || !w.Players[1].Dead {
 		t.Fatalf("friend survived: ff=%d hp=%d", w.Players[0].FF, w.Players[1].HP)
 	}
@@ -124,6 +125,7 @@ func TestOrdersCannotStallNight(t *testing.T) {
 
 func TestShootingDestroysPlacedBlocks(t *testing.T) {
 	w := arena(1)
+	w.night()
 	c := C(24, 15)
 	w.Map[c], w.HP[c] = Wood, MaxHP[Wood]
 	for range 20 {
@@ -147,6 +149,7 @@ func TestShootingDestroysPlacedBlocks(t *testing.T) {
 func (w *World) park(p *Player, s Stage) {
 	w.Stage, w.Stock, w.T = s, w.stock(s), 1<<20
 	w.Sleigh = Sleigh{On: true, Parked: true, Dir: 1, X: SleighX, Y: SleighY}
+	w.fillBays()
 	c := At(SleighX, SleighY)
 	w.put(p, c%W, c/W)
 }
@@ -155,27 +158,26 @@ func TestDigStakeAndDrop(t *testing.T) {
 	w := arena(1)
 	p := w.Players[0]
 	use, no := Input{Use: true, AX: 1}, Input{}
-	run(w, 1, use)
-	if w.Map[C(21, 15)] != Pit {
+	p.Carry, p.CarryN = int(KShovel)+1, 1
+	dig := Input{Fire: true, AX: 1}
+	run(w, 100, dig)
+	if w.Map[C(21, 15)] != Pit || !p.Snow {
 		t.Fatal("no pit")
 	}
+	run(w, 20, no)
 	run(w, 100, use)
-	if w.Map[C(21, 15)] != Pit {
-		t.Fatal("filled without a new press")
+	if w.Map[C(21, 15)] != Snow || p.Snow {
+		t.Fatal("cannot put the snow back")
 	}
 	run(w, 20, no)
-	run(w, fillTicks-5, use)
-	run(w, 1, no)
-	if w.Map[C(21, 15)] != Pit {
-		t.Fatal("filled by a short press")
-	}
-	run(w, fillTicks+1, use)
-	if w.Map[C(21, 15)] != Snow {
-		t.Fatal("cannot fill a pit")
+	run(w, 30, use)
+	if w.Map[C(21, 15)] != Snow || !p.Snow {
+		t.Fatal("cannot take snow from the ground")
 	}
 	run(w, 20, no)
-	run(w, 1, use)
+	run(w, 1, dig)
 	run(w, 20, no)
+	p.Carry = 0
 	w.Bundles = []*Bundle{{Kind: KSpike, N: 3, X: p.X, Y: p.Y}}
 	run(w, 30, use)
 	if p.Carry != int(KSpike)+1 || p.CarryN != 3 {
@@ -192,50 +194,175 @@ func TestDigStakeAndDrop(t *testing.T) {
 		t.Fatal("spikes not in the pit")
 	}
 	run(w, 1, no)
-	run(w, 1, Input{Fire: true}) // drops the bundle instead of shooting
-	if p.Carry != 0 || len(w.Bundles) != 1 || w.Bundles[0].N != 2 {
-		t.Fatal("not dropped")
-	}
-	p.Slots[Tools][0] = nothing
-	w.Bundles = nil
+	w.Stage, w.T = StageSpikes, 1 // the next stage begins with empty hands
 	run(w, 1, no)
-	run(w, 3, Input{Use: true, AY: -1})
+	if p.Carry != 0 || w.Stage != StageWalls {
+		t.Fatal("still carries spikes")
+	}
+	run(w, 3, Input{Use: true, Fire: true, AY: -1})
 	if w.Map[C(20, 14)] != Snow {
 		t.Fatal("dug with bare hands")
 	}
 }
 
-func TestSleighServesOneThingAtATime(t *testing.T) {
-	w := arena(1)
+func TestSleighServesARowOneThingAtATime(t *testing.T) {
+	w := arena(3)
 	p := w.Players[0]
-	p.Slots[Tools] = [2]Held{loaded(TBaubles), nothing}
 	use, no := Input{Use: true}, Input{}
+	row := func() (n int) {
+		for i := range w.Bays() {
+			if _, _, k := w.Bay(i); k == w.Stage.Goods() {
+				n++
+			}
+		}
+		return
+	}
 	w.park(p, StageDig)
+	if row() != 3 {
+		t.Fatalf("%d shovels for three", row())
+	}
 	run(w, 1, use)
-	if !p.HasShovel() || p.Tool() != TShovel || p.slot(TBaubles) == nil {
-		t.Fatalf("holds %v", p.Slots)
+	if !p.HasShovel() || row() != 2 {
+		t.Fatalf("carries %d, %d left", p.Carry, row())
 	}
 	run(w, 1, no)
-	for s, kind := range map[Stage]uint8{StageSpikes: KSpike, StageWalls: KWood} {
+	for _, s := range []Stage{StageSpikes, StageWalls, StageLights} {
+		p.Carry, p.CarryN = 0, 0
 		w.park(p, s)
+		kind := s.Goods()
 		n := w.Stock
-		run(w, 1, use)
-		if p.Carry != int(kind)+1 || p.CarryN != 1 || w.Stock != n-1 {
+		run(w, 60, use) // however long it is held
+		if p.Carry != kind+1 || p.CarryN != 1 || w.Stock != n-1 {
 			t.Fatalf("stage %d: carries %d of %d", s, p.CarryN, p.Carry-1)
 		}
-		run(w, 1, no)
+		run(w, restock, no)
+		if row() != 3 {
+			t.Fatalf("stage %d: nothing took its place", s)
+		}
 		p.Aim = 0
 		w.Map[p.Target()] = Water // nowhere to put it
-		run(w, 200, use)
-		if p.CarryN != Armful[kind] || w.Stock != n-Armful[kind] {
-			t.Fatalf("stage %d: %d in a full armful, %d of %d left", s, p.CarryN, w.Stock, n)
-		}
-		run(w, 1, no)
 		run(w, 1, use)
 		if p.Carry != 0 || w.Stock != n {
 			t.Fatalf("stage %d: not returned", s)
 		}
 		run(w, 1, no)
+		for i := 0; w.Stock > 0; i++ {
+			if i > 100 {
+				t.Fatal("never empty")
+			}
+			p.Carry = 0
+			for i := range w.Bays() {
+				if x, y, k := w.Bay(i); k >= 0 {
+					p.X, p.Y = x, y+4
+				}
+			}
+			run(w, 1, use)
+			run(w, restock, no)
+			if row() != min(3, w.Stock) {
+				t.Fatalf("stage %d: %d in the row, %d in all", s, row(), w.Stock)
+			}
+		}
+		p.Carry = 0
+	}
+}
+
+func TestNoWeaponsByDay(t *testing.T) {
+	w := arena(1)
+	p := w.Players[0]
+	x, y := XY(C(30, 15))
+	run(w, 60, Input{Fire: true, AX: 1, Grenade: true, Next: true, Alt: true})
+	if len(w.Grenades) > 0 || p.In(Guns).M != Magazine[WRifle] || p.Gun() != WRifle {
+		t.Fatal("armed by day")
+	}
+	p.Carry, p.CarryN = int(KShovel)+1, 1
+	run(w, 1, Input{})
+	run(w, 1, Input{Fire: true, AX: 1})
+	if w.Map[C(21, 15)] != Pit {
+		t.Fatal("the big button does not dig")
+	}
+	z := w.SpawnZombie(At(x, y), Troll) // out of a present
+	hp := z.HP
+	p.Carry = 0
+	run(w, 1, Input{})
+	run(w, 60, Input{Fire: true, AX: 1})
+	if z.HP == hp {
+		t.Fatal("no way to defend oneself")
+	}
+}
+
+func TestSleighPloughsItsWay(t *testing.T) {
+	for seed := range uint64(20) {
+		w := New(seed)
+		for range 1 + seed%6 {
+			w.AddPlayer()
+		}
+		x, y := XY(At(SleighX, SleighY))
+		broken := 0
+		for i, k := range []uint8{Wood, Rock, Tree, Pit, Spike, Parcel, Water} {
+			c := At(x+float64(i-3)*Cell, y)
+			w.Map[c], w.HP[c] = k, max(1, MaxHP[k])
+		}
+		for !w.Sleigh.Parked {
+			w.Update(nil)
+			for _, e := range w.Events {
+				if e.Kind == EvBreak {
+					broken++
+				}
+			}
+		}
+		w.Update(nil)
+		for c, k := range w.Map {
+			if w.berthed(c) && k != Snow && k != Rubble && k != Border {
+				t.Fatalf("seed %d: tile %d under the sleigh", seed, k)
+			}
+		}
+		if broken < 5 {
+			t.Fatal("nothing splintered")
+		}
+		p := w.Players[0]
+		p.Carry = int(KWood) + 1
+		if w.CanPlace(KWood, At(SleighX, SleighY+10)) {
+			t.Fatal("a wall through the sleigh")
+		}
+	}
+}
+
+// TestWalledInByDay: there is always a way to the shovels.
+func TestWalledInByDay(t *testing.T) {
+	for _, k := range []uint8{Wood, Rock, Tree} {
+		w := arena(1)
+		c := C(21, 15)
+		w.Map[c], w.HP[c] = k, MaxHP[k]
+		run(w, 60, Input{Fire: true, AX: 1})
+		if w.Map[c] != Snow {
+			t.Fatalf("tile %d still stands, or there is a pit: %d", k, w.Map[c])
+		}
+	}
+}
+
+func TestRaggedWallLeavesTheGatesOpen(t *testing.T) {
+	for seed := range uint64(60) {
+		w := New(seed)
+		deep := 0
+		for c, k := range w.Map {
+			x, y := c%W, c/W
+			if edge := min(x, y, W-1-x, H-1-y); k == Border && edge > 0 {
+				deep++
+			} else if k != Border && edge == 0 {
+				t.Fatal("a hole in the wall")
+			}
+		}
+		if deep < 40 {
+			t.Fatalf("seed %d: not ragged, %d", seed, deep)
+		}
+		var f Field
+		w.toTree = true
+		w.solve(&f, YuleCells[:])
+		for _, s := range w.Spawners {
+			if f[s] >= inf {
+				t.Fatalf("seed %d: gate %d is walled up", seed, s)
+			}
+		}
 	}
 }
 
@@ -264,10 +391,14 @@ func TestDayGoesThroughItsStages(t *testing.T) {
 	if d := w.Tick - first; d < -60 || d > 60 || len(w.Drops)+len(w.Bundles) > 0 {
 		t.Fatalf("%d ticks off, %d things left lying about", d, len(w.Drops)+len(w.Bundles))
 	}
-	w.NightNo = 1
-	second := w.stageTime(StageWalls)
-	w.NightNo = 2
-	if third := w.stageTime(StageWalls); second <= third || first <= 5*third {
+	day := func(n int) (t int) {
+		w.NightNo = n
+		for s := range NStages {
+			t += w.stageTime(s)
+		}
+		return
+	}
+	if second, third := day(1), day(2); second <= third || first-flight <= second {
 		t.Fatal("the first days are not longer")
 	}
 }
@@ -288,8 +419,9 @@ func TestFirstNightsAreGentle(t *testing.T) {
 
 func TestTrench(t *testing.T) {
 	w := arena(1)
-	run(w, 1, Input{Use: true, AX: 1})
-	run(w, 14, Input{Use: true, Dash: true, MX: 1, MY: 0.2})
+	w.Players[0].Carry = int(KShovel) + 1
+	run(w, 1, Input{Fire: true, AX: 1})
+	run(w, 14, Input{Fire: true, Dash: true, MX: 1, MY: 0.2})
 	n := 0
 	for x := 20; x < 26; x++ {
 		if w.Map[C(x, 15)] == Pit {
@@ -532,7 +664,7 @@ func TestSpikesHurtSantasToo(t *testing.T) {
 	p := w.Players[0]
 	w.Map[C(22, 15)], w.HP[C(22, 15)] = Spike, 10
 	run(w, 120, Input{MX: 1})
-	if p.HP != 100-int(34*w.mishap()+0.5) || p.Blood == 0 || w.HP[C(22, 15)] != 9 {
+	if p.HP != 100-int(w.Rules.Thorns*w.mishap()+0.5) || p.Blood == 0 || w.HP[C(22, 15)] != 9 {
 		t.Fatalf("hp %d blood %.2f", p.HP, p.Blood)
 	}
 }
@@ -564,6 +696,7 @@ func TestShotgunShovesZombieOntoSpikes(t *testing.T) {
 
 func TestShotCarrierHoldsLitParcel(t *testing.T) {
 	w := arena(2)
+	w.night()
 	q := w.Players[1]
 	q.Carry, q.CarryN = int(KParcel)+1, 1
 	run(w, 1, Input{Fire: true, AX: 1})
@@ -609,11 +742,14 @@ func TestFireCharsAWallButLeavesItStanding(t *testing.T) {
 }
 
 // field is open snow with the Christmas tree in the middle, one gate in the west and a Santa in the far corner.
-func field() *World {
-	w := New(5)
+func field() *World { return fieldOf(5) }
+
+func fieldOf(seed uint64) *World {
+	w := New(seed)
 	w.put(w.AddPlayer(), 55, 26)
 	for c := range NC {
-		if t := w.Map[c]; t != Border && t != Yule {
+		x, y := c%W, c/W
+		if x > 0 && y > 0 && x < W-1 && y < H-1 && w.Map[c] != Yule {
 			w.Map[c], w.HP[c], w.Pick[c] = Snow, 0, 0
 		}
 	}
@@ -692,14 +828,19 @@ func TestCratesDriveTheHordeOntoTheSpikes(t *testing.T) {
 }
 
 func TestHordeFansOutInTheOpen(t *testing.T) {
-	w := field()
-	run(w, 30)
-	n := map[int]bool{}
-	for _, way := range w.Ways {
-		n[way[len(way)/2]] = true
+	ways, different := 0, 0
+	for seed := range uint64(16) { // where the snow is rough is a matter of luck
+		w := fieldOf(seed)
+		run(w, 30)
+		n := map[int]bool{}
+		for _, way := range w.Ways {
+			n[way[len(way)/2]] = true
+		}
+		ways += len(w.Ways)
+		different += len(n)
 	}
-	if len(n) < 3 {
-		t.Fatalf("%d ways, %d different", len(w.Ways), len(n))
+	if ways < 60 || different < 35 {
+		t.Fatalf("%d ways, %d different", ways, different)
 	}
 }
 
@@ -916,59 +1057,63 @@ func TestShovelOnlyHits(t *testing.T) {
 	}
 }
 
-func TestUseSwapsTheWeaponInHand(t *testing.T) {
+func TestTwoGunsAndTwoForTheOtherHand(t *testing.T) {
 	w := arena(1)
 	w.night()
 	p := w.Players[0]
-	p.Slots[Guns][1] = loaded(WPistol)
-	w.Drops = []*Drop{{X: p.X + 5, Y: p.Y, K: WShotgun, N: 9}}
-	if w.Offer(p) != DoWeapon {
-		t.Fatal("not offered")
-	}
-	run(w, 30, Input{Use: true})
-	if p.Gun() != WShotgun || p.slot(WPistol) == nil || len(w.Drops) != 1 || w.Drops[0].K != WRifle {
-		t.Fatalf("holds %v", p.Slots)
-	}
-	w.Drops = append(w.Drops[:0], &Drop{X: p.X, Y: p.Y, K: TChainsaw, N: 100})
-	run(w, 1, Input{})
-	run(w, 1, Input{Use: true})
-	if p.Tool() != TChainsaw || p.slot(TBaubles) == nil {
-		t.Fatalf("holds %v", p.Slots)
-	}
-}
-
-func TestTwoSlotsPerHand(t *testing.T) {
-	w := arena(1)
-	p := w.Players[0]
-	hold := func(n int, in Input) { run(w, n, in); run(w, 1, Input{}) }
+	hold := func(n int, in Input) { in.AX = 1; run(w, n, in); run(w, 1, Input{AX: 1}) }
 	lay := func(k int) { w.Drops = append(w.Drops, &Drop{X: p.X, Y: p.Y, K: k, N: weaponAmmo[k]}) }
 	lay(WShotgun)
-	hold(longPress, Input{Next: true})
-	if p.Gun() != WShotgun || p.slot(WRifle) == nil || len(w.Drops) != 0 {
+	run(w, 2, Input{})
+	if p.Gun() != WShotgun || !p.Has(WRifle) || len(w.Drops) != 0 {
 		t.Fatalf("holds %v, %d on the ground", p.Slots, len(w.Drops))
+	}
+	lay(WRocket)
+	run(w, 2, Input{})
+	if p.Has(WRocket) || len(w.Drops) != 1 {
+		t.Fatal("three guns")
 	}
 	hold(3, Input{Next: true}) // a tap
 	if p.Gun() != WRifle {
 		t.Fatal("no swap")
 	}
-	lay(WRocket)
-	hold(longPress, Input{Next: true}) // both full: the rifle has to go
-	if p.Gun() != WRocket || p.slot(WRifle) != nil || len(w.Drops) != 1 || w.Drops[0].K != WRifle {
+	hold(longPress+5, Input{Next: true}) // the rifle flies, and there is room for the rockets
+	if p.Gun() != WRocket || p.Has(WRifle) || len(w.Drops) != 1 || w.Drops[0].K != WRifle || w.Drops[0].X < p.X+15 {
+		t.Fatalf("holds %v, %v", p.Slots, w.Drops)
+	}
+	run(w, 60, Input{})
+	hold(longPress+30, Input{Next: true})
+	hold(longPress+30, Input{Next: true}) // the last gun stays
+	if p.Gun() != WShotgun {
 		t.Fatalf("holds %v", p.Slots)
 	}
 	w.Drops = nil
-	hold(longPress, Input{Next: true}) // nothing there: drop it
-	if p.Gun() != WShotgun || len(w.Drops) != 1 || w.Drops[0].K != WRocket {
+	lay(TChainsaw)
+	run(w, 2, Input{})
+	lay(TBlower)
+	run(w, 2, Input{})
+	lay(THammer)
+	run(w, 2, Input{})
+	if !p.Has(TChainsaw) || p.Tool() != TBlower || p.Has(TMittens) || len(w.Drops) != 1 {
 		t.Fatalf("holds %v", p.Slots)
 	}
 	w.Drops = nil
-	hold(longPress, Input{Next: true})
-	if p.Gun() != WShotgun || len(w.Drops) != 0 {
-		t.Fatal("empty hands")
+	hold(longPress+30, Input{Next2: true})
+	hold(longPress+30, Input{Next2: true})
+	if p.Tool() != TMittens || len(w.Drops) != 2 {
+		t.Fatalf("holds %v, %d on the ground", p.Slots, len(w.Drops))
 	}
-	hold(3, Input{Next2: true})
-	run(w, 1, Input{Alt: true})
-	if p.Tool() != TBaubles || len(w.Grenades) != 1 {
+	w.Phase, w.T, w.Stage = Day, 1, StageGifts
+	for w.Phase == Day {
+		run(w, 1, Input{})
+	}
+	if len(w.Drops) != 0 {
+		t.Fatal("weapons left lying about at nightfall")
+	}
+	w.Drops = nil
+	n := p.Grenades
+	run(w, 5, Input{Use: true, AX: 1})
+	if len(w.Grenades) != 1 || p.Grenades != n-1 {
 		t.Fatal("no bauble in the air")
 	}
 }

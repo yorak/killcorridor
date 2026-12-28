@@ -205,7 +205,7 @@ func (g *game) updateOnline(joining []*device) {
 			continue
 		}
 		g.tips[i].think(g.w, p, g.devs[i])
-		if g.w.Offer(p) != sim.DoNothing && loc.In[seats[i].Local].Use {
+		if s, _ := prompt(g.w, p, g.devs[i]); s != "" && (loc.In[seats[i].Local].Use || loc.In[seats[i].Local].Fire) {
 			g.tips[i].busy++
 		}
 	}
@@ -240,7 +240,7 @@ func (g *game) enter(w *sim.World) {
 	g.w = w
 	g.v.reset(w)
 	if w.Phase == sim.Night {
-		g.snd.play(songNight)
+		g.snd.play(nightSong(w.NightNo))
 	} else {
 		g.snd.play(songDay)
 	}
