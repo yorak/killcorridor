@@ -86,13 +86,13 @@ Survive as many nights as you can. Your score is your kill count.
 | Stick | Move |
 | Fire by day | Use the item you carry on the cell in front: green icon if it works there, red if not. Holding fire keeps your facing. Guns don't fire by day |
 | Fire at night | Shoot. Holding fire keeps your facing, so you can back off while shooting |
-| Walk to the sleigh | Pick up one item. It replaces a different one you were carrying |
+| Walk over the sleigh bed | Pick up the item under you. It replaces a different one you were carrying |
 
 The icon beside your health bar shows what fire does right now: shovel, spikes, wooden wall or lights
 in yellow, or your gun. The gun is blue while holstered by day and white at night.
 
 By day the sleigh flies in from the top four times, always in this order, and waits 8–18 seconds. It
-shows two items at a time. Take one, place it and come back: a new one appears about a second later,
+carries two items at a time in its bed. Take one, place it and come back: a new one appears about a second later,
 or twice as fast with two players.
 
 | Load | Use |
@@ -102,8 +102,12 @@ or twice as fast with two players.
 | Wooden wall (puuseinä) | Blocks the way until monsters break it |
 | Christmas lights (valot) | Only on a spruce. When a monster comes next to it, the fuse burns for about a second and the tree explodes. The tree is then spent |
 
-- **Day:** red dots show the monsters' route, and a red X marks a wall they would rather break than
-  walk around. Wall off the other sides and leave one long straight opening. Night falls after 68 seconds, and anything still in your hands is lost.
+- **Day:** at dawn, red dots show the route the monsters will take that night, from their caves to the
+  middle of the field. A red X marks something they will break through. The route doesn't change while
+  you build, so plan traps along it. Walls and traps left standing shape the next dawn's route.
+  Night falls after 68 seconds, and anything still in your hands is lost.
+- **Monsters** follow the route until they come within 6 cells of an elf, are shot at (a near miss is
+  enough) or reach the end. Then they hunt the nearest elf. In a crowd some walk beside the route.
 - **Night:** guns overheat, so fire in bursts. Shooting a tree with lights sets it off at once. The lights never hurt the elves.
 - **Enemies:**
   - Krampus: purple, horned.
@@ -122,10 +126,11 @@ or twice as fast with two players.
 
 ### Presents and guns
 
-Each elf carries one gun. The first sleigh of the day leaves one present per elf beside it. Walk on a
-present to open it, and a gun drops next to it, off your path. Walk on the gun to swap it for yours;
-your old gun is gone. If you don't like it, just leave it there: guns still
-lying in the snow melt away at nightfall, but unopened presents stay. The gun's name is shown when it drops.
+Each elf carries one gun. Every time Santa leaves, he throws a few presents into the snow: two, or
+three with two players, but never more than four unopened ones on the field. Walk on a present to open
+it, and a gun drops next to it, off your path. Its name is shown. Walk on the gun to swap it for yours;
+your old gun is gone. If you don't like it, just leave it there: guns still lying in the snow melt away
+at nightfall, but unopened presents stay.
 
 | Gun | Character |
 |---|---|
@@ -141,11 +146,15 @@ A new game starts with the pyssy.
 - **Controls:** no keyboard, no build menu and no resource counters. Tools come from the sleigh one at a time.
   Grenades, rage, stone walls, gift bombs and pause are gone.
 - **Two players:** `Player` structs `pl` and `p2` in `main.c`. All player code works on `pl`, and
-  `swap_pl` in `sys.s` swaps the two for player 2's turn. The path search starts from both elves.
+  `swap_pl` in `sys.s` swaps the two for player 2's turn. At night the path search starts from both elves.
+- **Paths:** at dawn one search from the middle of the field gives the route, which is kept at `$C400`
+  for the night. At night a second search tracks the elves for the monsters that hunt. Monsters go
+  through a wall only when walking around it costs more.
 - **Input:** the CIA 1 ports are set to inputs and the KERNAL keyboard scan is off, so port 1 reads
   cleanly.
 - **Graphics:**
-  - Elf sprites, Santa's sleigh and reindeer, and four new enemy types.
+  - Elf sprites, Santa's sleigh and reindeer, and four new enemy types. The sleigh is four sprites:
+    reindeer, front, bed, and the items on top of the bed.
   - Spruces with red baubles, snow-capped rocks and ice holes.
   - Grey snowfield by day, black snowy night.
   - Snowfall: the three floor characters are rewritten every 2–4 frames (`snow_step` in `sys.s`).
@@ -181,7 +190,8 @@ c1541 -format "tappojoulu,tj" d64 release/tappojoulu.d64 -write tk.prg "tappojou
 ```
 
 `build.sh` generates `gfx.s` and `musicdata.s`, then builds `tk.prg` (release) and `tkbot.prg`
-(play-test bot). It fails if the program grows into the tables at `$9800`.
+(play-test bot). It fails if the program grows past `$9800`. The graphics load at `$9800` (`c64.cfg`)
+and are copied to video memory at startup, before the work tables take over that space.
 
 ## Tests
 
@@ -190,7 +200,7 @@ VICE requirements are the same as in the [base game](../c64-tappokaytava/README.
 
 | Command | What it checks |
 |---|---|
-| `python3 test/functest.py` | Real joystick ports, joining, no shooting by day, sleigh stock, every tool, reviving, restart, presents, guns, combos and bullet time |
+| `python3 test/functest.py` | Real joystick ports, joining, no shooting by day, sleigh stock, every tool, the route and when monsters leave it, reviving, restart, presents, guns, combos and bullet time |
 | `python3 test/songs.py` | Song switching: title → day → night (speed by night) → dawn → day → death |
 | `python3 test/music.py <title\|day\|night> [length in 0.25 s]` | SID register dump: notes, hard restarts, player CPU time |
 | `python3 test/stress.py <1\|2> [gun 0–3]` | Night 8 with fast spawning, one or two players: monster count, path delay, fps |
@@ -201,21 +211,23 @@ VICE requirements are the same as in the [base game](../c64-tappokaytava/README.
 | `python3 test/bal.py <1p\|2p> <build\|shoot\|idle> <seeds> <port> [last night] [first night] [gun 0–3]` | Bot plays until it dies. With a gun number it keeps that gun and ignores presents |
 
 The bot (`bot.h`, only in `tkbot.prg`) plays through the joystick bits alone. By day it fetches
-items one by one and builds a ring of wooden walls with one opening to the east, spikes and pits in front of it, and
-lights in the nearest spruces. It opens presents and swaps the pyssy for the first gun it finds. At night it lines up shots, backs off while firing, and flees when the
-gun is hot. `shoot` skips the building and `idle` does nothing.
+items one by one and builds a ring of wooden walls with one opening to the east, puts pits and
+spikes on the dawn route, and lights in spruces, preferably beside the route. It opens presents and
+swaps the pyssy for the first gun it finds. At night it lines up shots, backs off while firing, and
+flees when the gun is hot. `shoot` skips the building and `idle` does nothing.
 
 Results at release, as the night the last elf fell. In normal games the bot opens presents. They
 started from night 3 and were stopped after night 12:
 
 | Bot | Seeds 1, 2, 3 |
 |---|---|
-| 1 player, builds | 8, 12, 9 |
-| 2 players, build | 7, 7, 9 |
-| 2 players, only shoot | 7 (seed 1) |
+| 1 player, builds | 12+, 7+ (out of time), 11 |
+| 1 player, only shoots | 7 (seed 1) |
+| 2 players, build | 8, 8, 8 |
+| 2 players, only shoot | 6 (seed 1) |
 
-One player who only shoots, with the gun fixed, from night 4 (measured before bullet time was
-added):
+One player who only shoots, with the gun fixed, from night 4 (measured before bullet time and
+the fixed route were added):
 
 | Gun | Seeds 1, 2, 3 |
 |---|---|
@@ -224,5 +236,5 @@ added):
 | Sarjatuli | 7, 9, 9 |
 | Singko | 11, 12+, 6 |
 
-Under the heaviest load (night 8, fast spawning) one player gets about 50 fps with 36 monsters. Two
-players get 41–46 fps with 28, which is the cap in two-player games. Path updates lag up to about 2.4 s.
+Under the heaviest load (night 8, fast spawning) one player gets about 49 fps with 36 monsters. Two
+players get about 42 fps with 28, which is the cap in two-player games. Path updates lag up to about 2.4 s.

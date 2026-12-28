@@ -3,10 +3,10 @@ set -e
 cd "$(dirname "$0")"
 python3 gfx.py gfx.s >/dev/null
 python3 music.py musicdata.s 2>/dev/null
-cl65 -t c64 -g -Oirs -o tk.prg -Ln tk.lbl -m tk.map -Wl -D,__HIMEM__=0xC000 main.c sys.s gfx.s music.s musicdata.s
-cl65 -t c64 -g -Oirs -DBOT --asm-define BOT -o tkbot.prg -Ln tkbot.lbl -Wl -D,__HIMEM__=0xC000 main.c sys.s gfx.s
+cl65 -t c64 -C c64.cfg -g -Oirs -o tk.prg -Ln tk.lbl -m tk.map -Wl -D,__HIMEM__=0xC000 main.c sys.s gfx.s music.s musicdata.s
+cl65 -t c64 -C c64.cfg -g -Oirs -DBOT --asm-define BOT -o tkbot.prg -Ln tkbot.lbl -Wl -D,__HIMEM__=0xC000 main.c sys.s gfx.s
 rm -f *.o
-# ohjelma ei saa yltää taulukoihin osoitteessa $9800 (linkkeri ei tätä vahdi)
+# ohjelma ei saa yltää taulukoihin osoitteessa $9800 (sinne latautuu grafiikka)
 for f in tk tkbot; do
   python3 - $f.lbl <<'PY'
 import sys

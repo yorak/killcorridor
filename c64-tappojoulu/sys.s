@@ -19,16 +19,11 @@ TVA   = $A800
 DISTA = $AC00
 DISTB = $B000
 INQA  = $B400
+ROUTEA = $C400                  ; aamun reittikenttä (route)
 
 .segment "BSS"
-.ifdef BOT                      ; tilaa botille: spritet on jo kopioitu
-.import _gfx_sprites
-qlo = _gfx_sprites+400
-qhi = _gfx_sprites+656
-.else
 qlo:    .res 256
 qhi:    .res 256
-.endif
 
 .segment "DATA"
 _flow_cur:  .word DISTA
@@ -542,9 +537,10 @@ _gib_phys:
         rts
 
 ; ---------------- zombien askellus: ajastimet ja naapurihaku ----------------
-.export _zdec, _zready, _nready, _zscan, _zs_c, _zs_k, _zs_bn, _zs_cd
+.export _zdec, _zready, _nready, _zscan, _zs_c, _zs_k, _zs_bn, _zs_cd, _zs_r
 .import _zlist, _ztm, _nz
 FL_PBOX = 64
+FL_PATH = 8
 .segment "BSS"
 _zready: .res 40
 _nready: .res 1
@@ -552,6 +548,7 @@ _zs_c:   .res 2
 _zs_k:   .res 1
 _zs_bn:  .res 2
 _zs_cd:  .res 1
+_zs_r:   .res 1                  ; 1 = seuraa aamun reittiä
 zc40:    .res 2
 zbd:     .res 1
 zby:     .res 1
@@ -606,17 +603,21 @@ _zscan:
         clc
         adc #>OCCA
         sta ptr3+1
-        lda zc40+1
-        clc
-        adc _flow_cur+1
+        lda _flow_cur+1
+        ldx _zs_r
+        beq :+
+        lda #>ROUTEA
+:       clc
+        adc zc40+1
         sta ptr4+1
         ; pelaaja vieressä?
         ldx #3
 @pb:    ldy yoff,x
         lda (ptr2),y
         and #FL_PBOX
-        bne @attack
-        dex
+        beq :+
+        jmp @attack
+:       dex
         bpl @pb
         ; paras naapuri
         ldy #40
@@ -626,7 +627,27 @@ _zscan:
         sta zbd
         lda #40
         sta zby
-        ldx _zs_k
+        ; reitillä: piirretty ruutu alamäkeen, jos sellainen on vieressä
+        lda _zs_r
+        beq @norm
+        ldx #3
+@rl:    ldy yoff,x
+        lda (ptr2),y
+        and #FL_PATH
+        beq @rn
+        lda (ptr4),y
+        cmp _zs_cd
+        bcs @rn
+        cmp zbd
+        bcs @rn
+        sta zbd
+        sty zby
+@rn:    dex
+        bpl @rl
+        lda zbd
+        cmp #255
+        bne @have
+@norm:  ldx _zs_k
         lda #4
         sta zcnt
 @bl:    ldy yoff,x
@@ -637,7 +658,31 @@ _zscan:
         lda (ptr1),y
         cmp #BEDROCK
         beq @bn
+        cmp #16
+        bcc @open
+        ; seinä: kenttä ei sisällä sen omaa hintaa (hp/2+16, enint. 63), joten lisää se
+        lda ptr1+1
+        pha
+        adc #(>HPA)-(>MAPA)-1   ; C=1
+        sta ptr1+1
+        lda (ptr1),y
+        lsr
+        clc
+        adc #16
+        cmp #64
+        bcc :+
+        lda #63
+:       clc
+        adc ztmp
+        bcc :+
+        lda #254
+:       sta ztmp
+        pla
+        sta ptr1+1
         lda ztmp
+        cmp zbd
+        bcs @bn
+@open:  lda ztmp
         sta zbd
         sty zby
 @bn:    inx
