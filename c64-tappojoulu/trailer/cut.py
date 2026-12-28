@@ -184,6 +184,10 @@ def video(name, i):
 
 def server(t, n):
     img, v = black(), video("server", 1 + round(t * 50))
+    f = v.astype(np.float32) / 255
+    red = np.clip((f[..., 2] - np.maximum(f[..., 0], f[..., 1])) * 3, 0, 1)  # the eyes and their glow stay
+    red = cv2.GaussianBlur(cv2.morphologyEx(red, cv2.MORPH_CLOSE, np.ones((45, 45), np.uint8), borderType=cv2.BORDER_REPLICATE), (0, 0), 2)[..., None]  # white hot inside
+    v = (255 * f * (red + (1 - red) * .5 * f.max(2, keepdims=True) ** .45)).astype(np.uint8)
     y = (H - v.shape[0]) // 2
     img[y:y + v.shape[0]] = v
     img[y + v.shape[0] - 260:y + v.shape[0]] = (img[y + v.shape[0] - 260:y + v.shape[0]] * np.linspace(1, .3, 260)[:, None, None]).astype(np.uint8)
