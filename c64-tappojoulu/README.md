@@ -125,7 +125,7 @@ a new one appears about a second later, twice as fast with two players and four 
 - **Day:** at dawn, red dots show the route the monsters will take that night, from their caves to the
   middle of the field. A red X marks something they will break through. The route doesn't change while
   you build, so plan traps along it. Walls and traps left standing shape the next dawn's route.
-  Night falls after 68 seconds, and anything still in your hands is lost.
+  Night falls after about 72 seconds, and anything still in your hands is lost.
 - **Monsters** follow the route until they come within 6 cells of a player, are shot at (a near miss is
   enough) or reach the end. Then they hunt the nearest player. In a crowd some walk beside the route.
 - **Night:** guns overheat, so fire in bursts. Shooting a tree with lights sets it off at once. The lights never hurt the players.
@@ -156,10 +156,11 @@ a new one appears about a second later, twice as fast with two players and four 
 
 ### Presents and guns
 
-Each player carries one gun. Just before Santa leaves, he throws a few presents into the snow: two, three
-with two or three players, or four with four, but never more than four unopened ones on the field. Walk on a present to open
-it, and a gun drops next to it, off your path. Its name is shown. Walk on the gun to swap it for yours;
-your old gun is gone. If you don't like it, just leave it there: guns still lying in the snow melt away
+Each player carries one gun. Once a day, just before Santa leaves for the last time (with the Christmas lights), he
+throws a few presents into the snow: two, three with two or three players, or four with four, but never more than four
+unopened ones on the field. Night falls about 10 seconds after he leaves, so open them right away. Walk on a present
+to open it, and a gun drops next to it, off your path. Its name is shown. Walk on the gun to swap it for yours; your
+old gun is gone. If you don't like it, just leave it there: guns still lying in the snow melt away
 at nightfall, but unopened presents stay.
 
 | Gun | Character |

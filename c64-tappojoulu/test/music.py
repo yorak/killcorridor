@@ -17,7 +17,7 @@ c0 = cycles(v)
 for _ in range(int(sys.argv[2]) if len(sys.argv) > 2 else 12):
     v.poke('spawn_t', 250)
     if name == 'day':
-        v.poke('day_t', 160, 5)
+        v.poke('day_t', 1630 & 255, 1630 >> 8)  # reen seuraavaan kutsuun 470 ruutua
     v.go(); time.sleep(0.25)
 # rasteriaika: soittimen alku ja loppu
 cost = []
