@@ -261,15 +261,18 @@ flees when the gun is hot. `shoot` skips the building, `idle` does
 nothing, and `novice` and `nshoot` stand still half the time. The `DIF` environment variable tries out
 other difficulty numbers for that number of players. The bot build has no sound.
 
-Results at release, as the night the last player fell. The bot starts from night 1 and opens presents:
+Results as the night the last player fell (one and two players: at release). The bot starts from night 1 and opens presents:
 
-| Bot | 1 player, seeds 1–6 | 2 players, seeds 1–6 |
-|---|---|---|
-| Good builder | 6, 5, 7, 8, 6, 6 | 7, 6, 5, 5, 8, 7 |
-| Clumsy builder (`novice`) | 4, 6, 4, 3, 2, 3 | 4, 3, 4, 4, 5, 4 |
-| Only shoots (seeds 1–3) | 4, 3, 3 | 7, 5, 4 |
-| Only shoots, clumsy (`nshoot`, seeds 1–3) | 2, 2, 3 | 2, 3, 3 |
+| Bot | 1 player, seeds 1–6 | 2 players, seeds 1–6 | 3 players, seeds 1–3 | 4 players, seeds 1–3 |
+|---|---|---|---|---|
+| Good builder | 6, 5, 7, 8, 6, 6 | 7, 6, 5, 5, 8, 7 | 6, 8, 6 | 6+, 9+, 5 |
+| Clumsy builder (`novice`) | 4, 6, 4, 3, 2, 3 | 4, 3, 4, 4, 5, 4 | – | – |
+| Only shoots (seeds 1–3) | 4, 3, 3 | 7, 5, 4 | 7, 4, 4 | 8+, 7+, 4 |
+| Only shoots, clumsy (`nshoot`, seeds 1–3) | 2, 2, 3 | 2, 3, 3 | 3, 3, 2 | 3, 4, 2 |
 
-Under the heaviest load (`stress.py`: night 8, full field, everyone moving and firing) one player gets about 48 fps with
-36 monsters, two about 46, three about 44 and four about 39 with 28, which is the cap with more than one player.
+`+`: still alive when the test's time ran out.
+
+Under the heaviest load (`stress.py`: night 8, full field, everyone moving and firing) one player gets about 49 fps with
+36 monsters, two about 49 and three about 47 with 28, and four about 37 with 36, the caps for each number of players.
+By day four players get nearly the full 50.
 Path updates take about 2 s, 3 s with four players.

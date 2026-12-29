@@ -178,7 +178,7 @@ u8 nalive; /* pelaajia kentällä */
    kummankin ruudun ohjaimesta (ojoy, joy), ja ajastimet kulkevat kaksi askelta, joten vauhti ja tulinopeus ovat samat */
 u8 quad;
 /* hirviöitä kentällä enintään, kun pelaajia on 1-4: pelaajat vievät ruutuaikaa */
-u8 zmax[4] = {36, 28, 28, 28};
+u8 zmax[4] = {36, 28, 28, 36}; /* neljä ampuu 28 liian helposti */
 /* spritet: 0-3 pelaajat, 4-6 sisälmykset (yöllä 6 myös lentävä seinä), 7 räjähdys ja lentävä lahja.
    Reki: 4-5 porot, 6 pukki, 7 lava ilmassa. Kun pelaajia 3-4 ei ole kentällä, 2-3 näyttävät pelaajien 1-2
    kohderuudut; muuten kohderuutu on vilkkuva merkki. */
@@ -986,15 +986,19 @@ static u8 ztype(void) {
     if (n >= 2 && k < b + 8 + (n << 2)) return 1;
     return 0;
 }
-static void zspawn(u16 c, u8 t) {
-    static u8 i, k;
+static void zspawn(void) {
+    static u8 i, k, t;
+    static u16 c;
+    if (nalive && nz >= zmax[nalive - 1]) return; /* kenttä täynnä: ei turhia jakolaskuja joka ruutu */
+    c = SPC[spord[rnd() % nspw]];
+    t = ztype();
     if (gi_n && gi_t <= 1) { /* Suurkrampuksen vuoro: 2x2 ruutua luolasta sisäänpäin */
         t = T_GIANT;
         if (c == SPC[1]) --c;
         else if (c == SPC[2]) c -= 40;
         for (k = 0; k < 4; ++k) if (occ[c + QOFF[k]] || inpbox(c + QOFF[k])) return;
     }
-    if (occ[c] || (nalive && nz >= zmax[nalive - 1]) || inpbox(c)) return;
+    if (occ[c] || inpbox(c)) return;
     for (i = 0; i < MAXZ; ++i) if (zt[i] == 255) break;
     if (i == MAXZ) return;
     zt[i] = t;
@@ -2047,8 +2051,8 @@ static void game_update(void) {
         if (to_spawn) {
             if (--spawn_t == 0) {
                 spawn_t = spawn_int + (rnd() & (team ? 7 : 15));
-                zspawn(SPC[spord[rnd() % nspw]], ztype());
-                if (night >= dif[team][D_PAIR] && (rnd() & 1) && to_spawn) zspawn(SPC[spord[rnd() % nspw]], ztype());
+                zspawn();
+                if (night >= dif[team][D_PAIR] && (rnd() & 1) && to_spawn) zspawn();
             }
         } else if (nz == 0 && !bt) start_day();
         if ((frame & 127) == 0 && nz) sfx(2, 0x10, 0x0a, 0x03 + (rnd() & 1), -0, 20, 0);
