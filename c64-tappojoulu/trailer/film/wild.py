@@ -3,7 +3,7 @@ from rig import *
 import random
 name,port,seed,night,g1,g2,gap,N=sys.argv[1],*map(int,sys.argv[2:9]); random.seed(seed)
 v=Rig('tkbot.prg',port,name); v.go(); time.sleep(4); v.start((16,16),seed=seed); v.poke('day_t',60,0); L=v.addr
-P=[L('pl'),L('p2')]
+P=[L('pl'),L('pn')]
 v.roll(); v.take(40,shoot=False)
 M=v.peek(MAP,920); trees=[i for i in range(920) if M[i]==17]; random.shuffle(trees)
 for c in trees[:int(sys.argv[9])]: v.poke(MAP+c,19)

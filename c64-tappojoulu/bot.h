@@ -1,4 +1,4 @@
-/* Pelitestibotti (vain -DBOT, dbg_mode = 2). Ohjaa kumpaakin tonttua pelkillä ohjainbiteillä
+/* Pelitestibotti (vain -DBOT, dbg_mode = 2). Ohjaa pelaajia 1 ja 2 pelkillä ohjainbiteillä
    (pl.joy), eli pelaa samoilla säännöillä kuin ihminen.
    bot_lvl 0: rakentaa ja ampuu, 1: ampuu vain, 2: ei tee mitään
    Suunnitelma: puuseinäkehä kentän keskelle, aukko itään, piikit ja kuopat aamun reitille,
@@ -105,7 +105,7 @@ static u8 baim(u16 t) {
     for (k = 0; k < 4; ++k) {
         n = t + NOFF[k];
         if (map[n] >= 16) continue;
-        d = near_cell(&pl, x + (k == 2 ? -1 : k == 3), y + (k == 0 ? -1 : k == 1));
+        d = near_cell(pi, x + (k == 2 ? -1 : k == 3), y + (k == 0 ? -1 : k == 1));
         q = x + (k == 2 ? -1 : k == 3); d += q > 20 ? q - 20 : 20 - q;
         q = y + (k == 0 ? -1 : k == 1); d += q > 11 ? q - 11 : 11 - q;
         if (d < bd) { bd = d; bstand[pi] = n; bface[pi] = k == 0 ? 2 : k == 1 ? 6 : k == 2 ? 0 : 4; }
@@ -219,7 +219,7 @@ static void bot_night(void) {
     pxc = (u8)(pl.px >> 3);
     pyc = (u8)(pl.py >> 3);
     /* seinä lentää kohti: sivuun, jos on tilaa (hidas novice ei ehdi) */
-    if (rk_on && !bot_lag && near_cell(&pl, (u8)(pr_c % 40), (u8)(pr_c / 40)) <= 1) {
+    if (rk_on && !bot_lag && near_cell(pi, (u8)(pr_c % 40), (u8)(pr_c / 40)) <= 1) {
         bd = 0; bdir = 255;
         for (i = 0; i < 4; ++i) {
             c = pl.pc + NOFF[i];

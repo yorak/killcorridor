@@ -108,7 +108,7 @@ def ports(port):
         give(v, p, 0)
     P.set(1, 16); P.set(2, 16); v.wait_frames(15)
     check('päivällä ei ammuta', v.pl(0, 'heat') == 0 and v.pl(1, 'heat') == 0, (v.pl(0, 'heat'), v.pl(1, 'heat')))
-    v.poke('day_t', 30, 0); P.set(1, 0); P.set(2, 0); time.sleep(0.5)
+    v.poke('day_t', 30, 0); P.set(1, 0); P.set(2, 0); v.wait_frames(40)  # ei kellosta: kuormitettu kone voi olla hidas
     check('yö', v.peek('phase')[0] == 2); v.poke('spawn_t', 250)
     P.set(1, 16); P.set(2, 16); v.wait_frames(15)
     check('molemmat ampuvat yhtä aikaa', v.pl(0, 'heat') > 0 and v.pl(1, 'heat') > 0, (v.pl(0, 'heat'), v.pl(1, 'heat')))

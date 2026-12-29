@@ -4,8 +4,10 @@
 .import _music_play
 .endif
 .import _snowbase, _snowbuf
-.export _snow_step, _flow_src2, _swap_pl
-.import _pl, _p2
+.export _snow_step, _flow_n, _flow_sl, _flow_sh, _swap_pl
+.export _closest, _pcx, _pcy, _pal, _cl_d
+.import _pl, _pn
+.import popa
 .export _flow_pops, _flow_ovf, _irq_init, _frame_flag, _rnd, _seed, _fieldbg, _hudbg, _fscroll, _bordcol, _flow_start, _flow_run, _flow_cur, _flow_busy, _flow_reset
 
 BEDROCK = 20
@@ -40,15 +42,23 @@ dsthi:      .byte >DISTB
 qh:         .byte 0
 qt:         .byte 0
 fstate:     .byte 0
-fstart:     .word 0
-_flow_src2: .word 0             ; toinen lähtösolu (sama kuin 1. jos yksi pelaaja)
-budget:     .byte 0
 ; lattioiden kulkukustannus (ruoho, kuoppa, piikkikuoppa, vesi, luola, raunio)
 costtab:    .byte 1,3,3,2,1,1,1,1,1,1,1,1,1,1,1,1
 
 ; cc65 asettaa C-pinon MAINin loppuun ($9800) eli kasvamaan muuttujien päälle: siirretään vapaaseen muistiin.
 ; Kutsutaan kerran mainin alussa, kun pinossa ei ole mitään säilytettävää.
 .export _stack_init
+.segment "BSS"
+budget:     .res 1
+_flow_n:    .res 1              ; lähtösoluja 1-4: pelaajien ruudut tai kentän keskusta
+_flow_sl:   .res 4
+_flow_sh:   .res 4
+_pcx:       .res 4              ; pelaajien ruudut
+_pcy:       .res 4
+_pal:       .res 4              ; 1 = kentällä
+_cl_d:      .res 1
+clx:        .res 1
+cly:        .res 1
 .segment "CODE"
 _stack_init:
         lda #<$C000
@@ -168,11 +178,9 @@ _flow_reset:
         sta _flow_busy
         rts
 
-; ---------------- void __fastcall__ flow_start(unsigned int cell) ----------------
-; vain tallentaa lähtösolun; täyttö ja laskenta tapahtuvat flow_runissa paloina
+; ---------------- void flow_start(void) ----------------
+; lähtösolut ovat taulukoissa flow_sl/sh (flow_n kpl); täyttö ja laskenta tapahtuvat flow_runissa paloina
 _flow_start:
-        sta fstart
-        stx fstart+1
         lda _flow_cur+1
         cmp #>DISTA
         bne @a
@@ -252,58 +260,39 @@ fr_fl:    lda #$ff
         lda #0
         ldx #0
         rts
-fr_init:  ; dist[start]=0, inq[start]=1, jono=[start]
-        lda fstart
-        sta ptr3
-        sta ptr4
-        lda fstart+1
+fr_init:  ; jokainen lähtösolu: dist=0, inq=1, jonoon (sama solu vain kerran)
+        ldy #0
+        sty qh
+        sty qt
+        sty ptr3
+        sty ptr4
+        ldx #0
+@src:   lda _flow_sh,x
         clc
         adc dsthi
         sta ptr3+1
-        lda fstart+1
+        lda _flow_sh,x
         clc
         adc #>INQA
         sta ptr4+1
-        ldy #0
-        tya
+        ldy _flow_sl,x
+        lda (ptr3),y
+        beq @dup
+        lda #0
         sta (ptr3),y
         lda #1
         sta (ptr4),y
-        lda fstart
-        sta qlo
-        lda fstart+1
-        sta qhi
-        lda #0
-        sta qh
-        lda #1
-        sta qt
+        tya
+        ldy qt
+        sta qlo,y
+        lda _flow_sh,x
+        sta qhi,y
+        inc qt
+@dup:   inx
+        cpx _flow_n
+        bne @src
         lda #5
         sta fstate
-        ; toinen pelaaja: dist=0, inq=1, jono=[start, src2]
-        lda _flow_src2
-        cmp fstart
-        bne @two
-        ldx _flow_src2+1
-        cpx fstart+1
-        bne @two
-        jmp fr_loop
-@two:   sta ptr3
-        sta ptr4
-        sta qlo+1
-        lda _flow_src2+1
-        sta qhi+1
-        clc
-        adc dsthi
-        sta ptr3+1
-        lda _flow_src2+1
-        clc
-        adc #>INQA
-        sta ptr4+1
-        tya
-        sta (ptr3),y
-        lda #1
-        sta (ptr4),y
-        inc qt
 fr_loop:  ldx qh
         cpx qt
         bne fr_pop
@@ -566,8 +555,9 @@ _gib_phys:
 .import _zlist, _ztm, _nz
 FL_PBOX = 64
 FL_PATH = 8
-.segment "BSS"
+.segment "BIGBSS"               ; nollaamaton
 _zready: .res 40
+.segment "BSS"
 _nready: .res 1
 _zs_c:   .res 2
 _zs_k:   .res 1
@@ -824,16 +814,69 @@ sn_o:   lda _snowbase,x
         bpl sn_o
         rts
 
-; ---------------- void __fastcall__ swap_pl(u8 n): vaihtaa pelaajien tilat (pl <-> p2), n = tavuja - 1 ----------------
-_swap_pl:
-        tax
-@l:     ldy _pl,x
-        lda _p2,x
-        sta _pl,x
+; ---------------- void __fastcall__ swap_pl(u8 k): vaihtaa pelaajien tilat (pl <-> pn[k - 1]), k = 1-3 ----------------
+PLSIZE = 33                     ; sizeof(Player), main.c tarkistaa
+.macro SWAPPL n
+.local l
+        ldx #PLSIZE-3
+l:      .repeat 3, j
+        ldy _pl+j,x
+        lda _pn+n*PLSIZE+j,x
+        sta _pl+j,x
         tya
-        sta _p2,x
+        sta _pn+n*PLSIZE+j,x
+        .endrepeat
         dex
+        dex
+        dex
+        bpl l
+        rts
+.endmacro
+_swap_pl:
+        cmp #2
+        beq sw2
+        bcs sw3
+        SWAPPL 0
+sw2:    SWAPPL 1
+sw3:    SWAPPL 2
+
+; ---------------- u8 __fastcall__ closest(u8 cx, u8 cy): lähin kentällä oleva pelaaja, etäisyys cl_d:hen ----------------
+_closest:
+        sta cly
+        jsr popa
+        sta clx
+        ldy #0
+        lda #255
+        sta _cl_d
+        ldx #3                  ; tasatilanteessa pienin numero voittaa
+@l:     lda _pal,x
+        beq @n
+        sec
+        lda _pcx,x
+        sbc clx
+        bcs :+
+        eor #$ff
+        adc #1
+:       sta tmp1
+        sec
+        lda _pcy,x
+        sbc cly
+        bcs :+
+        eor #$ff
+        adc #1
+:       cmp tmp1
+        bcs :+
+        lda tmp1
+:       cmp _cl_d
+        beq @t
+        bcs @n
+@t:     sta _cl_d
+        txa
+        tay
+@n:     dex
         bpl @l
+        tya
+        ldx #0
         rts
 
 ; ---------------- u8 boxfree(void): mahtuuko 6x6-runko kohtaan (_bx, _by) ----------------

@@ -3,7 +3,7 @@ from rig import *
 name,port,seed,night,g1,g2,lvl,gap=sys.argv[1],*map(int,sys.argv[2:9])
 v=Rig('tkbot.prg',port,name); v.go(); time.sleep(4); v.start((16,16),seed=seed)
 v.poke('bot_lvl',lvl); v.poke('dbg_mode',2); v.roll(); L=v.addr
-P=[L('pl'),L('p2')]; ph0=0; nights=0
+P=[L('pl'),L('pn')]; ph0=0; nights=0
 if lvl==1: v.poke('day_t',40,0)
 for i in range(560):
     v.take(10)
