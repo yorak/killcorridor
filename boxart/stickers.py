@@ -45,20 +45,26 @@ def players(s):
     return '<rect x="-101" y="-29" width="202" height="58" rx="3" fill="#ffe14a"/>' + text(0, 14, 38, s)
 
 
-def rated(what, lines):
-    t = "".join(text(48, -24 + 23 * i, 20, l) for i, l in enumerate(lines))
-    return ('<rect x="-124" y="-66" width="248" height="132" fill="#fff"/><rect x="-118" y="-60" width="236" height="120" fill="none" stroke="#111" stroke-width="4"/>'
-            '<line x1="-28" y1="-60" x2="-28" y2="60" stroke="#111" stroke-width="4"/>' + text(-73, 32, 88, "R") + text(-73, 52, 15, what) + t)
+def phone(line1, line2):
+    return ('<rect x="-104" y="-50" width="208" height="134" rx="14" fill="#fff"/><rect x="-98" y="-44" width="196" height="122" rx="9" fill="#d81b7a"/>'
+            '<path d="M-104,-58 v-20 q0,-34 104,-34 q104,0 104,34 v20 q0,8 -8,8 h-44 q-8,0 -8,-8 v-14 q-44,-8 -88,0 v14 q0,8 -8,8 h-44 q-8,0 -8,-8 z" fill="#f3e9c8" stroke="#111" stroke-width="4"/>'
+            + text(0, -5, 32, "NETWORK PLAY", "#ffe14a") + text(0, 30, 25, line1, "#fff") + text(0, 62, 25, line2, "#fff"))
 
 
-def price(shop, was, now):
+def rated(what, lines, letter="R", ink="#111", paper="#fff"):
+    t = "".join(text(48, -24 + 23 * i, 20, l, ink) for i, l in enumerate(lines))
+    return (f'<rect x="-124" y="-66" width="248" height="132" fill="{paper}"/><rect x="-118" y="-60" width="236" height="120" fill="none" stroke="{ink}" stroke-width="4"/>'
+            f'<line x1="-28" y1="-60" x2="-28" y2="60" stroke="{ink}" stroke-width="4"/>' + text(-73, 32, 88, letter, ink) + text(-73, 52, 15, what, ink) + t)
+
+
+def price(shop, was, now, paper="#ff7a1a"):
     zig = " ".join(f"{-92 + 8 * i},{-58 + (4 if i % 2 else 0)}" for i in range(24)) + " " + " ".join(f"{92 - 8 * i},{58 - (4 if i % 2 else 0)}" for i in range(24))
-    return (f'<polygon points="{zig}" fill="#ff7a1a"/>' + text(0, -30, 23, shop) + text(0, -4, 25, was, "#111", "M")
+    return (f'<polygon points="{zig}" fill="{paper}"/>' + text(0, -30, 23, shop) + text(0, -4, 25, was, "#111", "M")
             + '<line x1="-46" y1="-2" x2="46" y2="-20" stroke="#c00" stroke-width="5"/>' + text(0, 40, 36, now, "#111", "M"))
 
 
-def seal(ring, lines):
-    return ('<circle r="82" fill="url(#gold)"/><circle r="76" fill="none" stroke="#6b4a08" stroke-width="2"/><circle r="52" fill="none" stroke="#6b4a08" stroke-width="2"/>'
+def seal(ring, lines, metal="gold"):
+    return (f'<circle r="82" fill="url(#{metal})"/><circle r="76" fill="none" stroke="#6b4a08" stroke-width="2"/><circle r="52" fill="none" stroke="#6b4a08" stroke-width="2"/>'
             '<path id="ring" d="M0,59 A59,59 0 1 1 0.1,59" fill="none"/>'
             f'<text class="A" font-size="17" fill="#4a3205"><textPath href="#ring" textLength="362">{ring}</textPath></text>' + "".join(lines))
 
@@ -71,14 +77,23 @@ COVERS = {
         put(716, 990, 8, 1.0, price("ALELAARI", "299,-", "19,90 mk")),
     ],
 }
-XMAS = [
+COVERS["tappojoulu-pc"] = [
+    put(152, 346, 5, .98, pc("6 SANTAS.", "WOULD NOT FIT IN 64K.")),
+    put(142, 628, -13, .92, phone("MUM! GET OFF", "THE PHONE!")),
+    put(738, 352, 14, .98, price("TIETOKONE-ALE", "399,-", "398,50", "#d8f02a")),
+    put(150, 1020, 12, .98, burst(96, 18, "#2456c8", [text(0, -26, 24, "UP TO 6", "#fff"), text(0, 14, 40, "COUCHES", "#ffe14a"), text(0, 42, 21, "NOT INCLUDED", "#fff")])),
+    put(748, 858, -17, .8, seal("CERTIFIED BY THE NORTH POLE IT DEPARTMENT ★ ", [text(0, -14, 21, "WORKS ON"), text(0, 14, 28, "MY SLEIGH"), text(0, 33, 13, "(TICKET CLOSED)")], "silver")),
+    put(712, 1030, -4, .94, rated("KRAMPUS", ["NAUGHTY ONLY.", "NICE CHILDREN", "WILL GET", "SOCKS"], "K", "#fff", "#c0201c")),
+]
+COVERS["tappojoulu-c64"] = [
+    put(148, 352, -10, .98, c64("ONLY 2 SANTAS", "FIT IN 64K")), put(429, 1095, -5, 1, players("1–2 PLAYERS")),
     put(740, 340, 9, .95, seal("SEAL OF QUESTIONABLE QUALITY ★ NORTH POLE ★ ", [text(0, -8, 27, "ELF"), text(0, 16, 22, "TESTED"), text(0, 34, 14, "(2 SURVIVED)")])),
     put(158, 1040, -6, .92, rated("REINDEER", ["CONTAINS GORE,", "TINSEL AND", "STRONG", "HO HO HO"])),
     put(734, 1006, 8, .96, burst(96, 18, "#1f8a3b", [text(0, -30, 21, "FRIENDS", "#fff"), text(0, 14, 45, "NOT", "#ffe14a"), text(0, 42, 24, "INCLUDED", "#fff")])),
     put(738, 876, -7, .74, price("JOULUALE", "249,-", "49,90 mk")),
 ]
-COVERS["tappojoulu-pc"] = [put(148, 352, -10, .98, pc("6 SANTAS.", "WOULD NOT FIT IN 64K."))] + XMAS
-COVERS["tappojoulu-c64"] = [put(148, 352, -10, .98, c64("ONLY 2 SANTAS", "FIT IN 64K")), put(429, 1095, -5, 1, players("1–2 PLAYERS"))] + XMAS
+
+WEAR = {"killcorridor": 12, "tappojoulu-c64": 13, "tappojoulu-pc": 14}  # noise seeds, so that no two boxes are scratched alike
 
 for name, stickers in COVERS.items():
     art = name.split("-")[0]  # both Tappojoulu boxes share a cover
@@ -88,8 +103,9 @@ for name, stickers in COVERS.items():
 body{{margin:0}} .A{{font-family:A}} .M{{font-family:M}} svg{{display:block}}</style>
 <svg id="box" width="864" height="1152" viewBox="0 0 864 1152"><defs>
 <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".35" stop-color="#e2b23a"/><stop offset=".55" stop-color="#fff0a0"/><stop offset="1" stop-color="#b57d16"/></linearGradient>
+<linearGradient id="silver" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#a9b8c9"/><stop offset=".5" stop-color="#f4e9ff"/><stop offset=".7" stop-color="#a8d8dc"/><stop offset="1" stop-color="#8590a0"/></linearGradient>
 <filter id="stick" x="-20%" y="-20%" width="140%" height="140%">
-<feTurbulence type="fractalNoise" baseFrequency=".035 .05" numOctaves="4" seed="{12 if art == name else 13}" result="n"/>
+<feTurbulence type="fractalNoise" baseFrequency=".035 .05" numOctaves="4" seed="{WEAR[name]}" result="n"/>
 <feColorMatrix in="n" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -14 0 0 11.1" result="wear"/>
 <feComposite in="SourceGraphic" in2="wear" operator="in" result="worn"/>
 <feColorMatrix in="SourceAlpha" values="0 0 0 0 .86 0 0 0 0 .82 0 0 0 0 .74 0 0 0 1 0" result="paper"/>
