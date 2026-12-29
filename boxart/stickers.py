@@ -91,6 +91,8 @@ COVERS["tappojoulu-c64"] = [
     put(158, 1040, -6, .92, rated("REINDEER", ["CONTAINS GORE,", "TINSEL AND", "STRONG", "HO HO HO"])),
     put(734, 1006, 8, .96, burst(96, 18, "#1f8a3b", [text(0, -30, 21, "FRIENDS", "#fff"), text(0, 14, 45, "NOT", "#ffe14a"), text(0, 42, 24, "INCLUDED", "#fff")])),
     put(738, 876, -7, .74, price("JOULUALE", "249,-", "49,90 mk")),
+    # slapped on for the 1.1 release, half over the old player count
+    put(522, 1066, 11, .8, burst(96, 18, "#e01b24", [text(0, -28, 24, "NOW UP TO", "#fff"), text(0, 14, 44, "4 PLAYERS", "#ffe14a", extra='textLength="138" lengthAdjust="spacingAndGlyphs"'), text(0, 34, 15, "ADAPTER ALSO", "#fff"), text(0, 52, 15, "NOT INCLUDED", "#fff")])),
 ]
 
 WEAR = {"killcorridor": 12, "tappojoulu-c64": 13, "tappojoulu-pc": 14}  # noise seeds, so that no two boxes are scratched alike

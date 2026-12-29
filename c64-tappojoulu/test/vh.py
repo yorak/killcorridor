@@ -113,24 +113,22 @@ class Vice:
         self.cmd('delete ' + k)
         self.synced = True
 
-    def joy(self, v, p2=None):
-        """Ohjaimen bitit: pelaaja 1, ja pelaaja 2 jos annettu (vaatii dbg_mode=1)."""
-        self.poke('dbg_joy', v)
-        if p2 is not None:
-            self.poke(self.addr('dbg_joy') + 1, p2)
+    def joy(self, *bits):
+        """Ohjainten bitit pelaajasta 1 alkaen; muiden ohjaimet pysyvät ennallaan (vaatii dbg_mode=1)."""
+        self.poke('dbg_joy', *bits)
 
     def _pladdr(self, p, f):
         # monitori voi pysäyttää pelin kesken pelaajien vaihdon: aja ruudun alkuun, jossa pl = pelaaja 1
         if not self.synced:
             self.sync()
-        return self.addr('p2' if p else 'pl') + PL[f]
+        return (self.addr('pn') + (p - 1) * PLSIZE if p else self.addr('pl')) + PL[f]
 
     def sync(self):
         self.cmd('until %04x' % self.addr('read_sticks'), need=b'%04x' % self.addr('read_sticks'))
         self.synced = True
 
     def pl(self, p, f, w=False):
-        """Lukee pelaajan p (0/1) kentän f."""
+        """Lukee pelaajan p (0-3) kentän f."""
         a = self._pladdr(p, f)
         return self.peekw(a) if w else self.peek(a)[0]
 
@@ -144,11 +142,11 @@ class Vice:
             self.poke('dbg_mode', 1)
             if seed is not None:
                 self.poke('dbg_seed', seed & 255, seed >> 8)
-            self.joy(0, 0); self.go(); time.sleep(0.4)
+            self.joy(0, 0, 0, 0); self.go(); time.sleep(0.4)
             self.joy(*joy); self.go(); time.sleep(0.05)
             for _ in range(8):
                 if self.peek('phase')[0] == 1:
-                    self.joy(0, 0)
+                    self.joy(0, 0, 0, 0)
                     return
                 self.go(); time.sleep(0.05)
         raise SystemExit('peli ei alkanut')
@@ -170,7 +168,8 @@ class Vice:
 U, D, L, R, F = 1, 2, 4, 8, 16
 # Player-rakenteen kentät (main.c)
 PL = dict(px=0, py=2, pc=4, pbox=6, opx=14, opy=16, pdir=18, panim=19, pinv=20, php=21, heat=22, overheat=23,
-          fire_cd=24, act_cd=25, item=26, placing=27, joy=28, ojoy=29, on=30, gun=31)
+          fire_cd=24, act_cd=25, item=26, placing=27, joy=28, ojoy=29, on=30, gun=31, edge=32)
+PLSIZE = 33
 SC = os.path.dirname(HERE) + '/'  # pelin hakemisto: käännökset ja testien tulosteet
 MAP, HP, FL, OCC = 0x9800, 0x9C00, 0xA000, 0xA400
 

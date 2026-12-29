@@ -22,7 +22,7 @@ def until(cond, step=16, n=2000):
             return
     raise SystemExit('ei toteutunut')
 v.start((16, 16), seed=1)
-until(lambda: v.peek('sl_st')[0] == 3, 4); v.wait_frames(50)  # pukki heittää lahjoja
+until(lambda: v.peek('pr_n')[0], 4); v.wait_frames(8)  # pukki heittää lahjoja
 for x, g in ((16, 1), (18, 2), (22, 3)):  # näytteeksi kaikki pyssyt lahjan viereen
     v.poke(MAP + 13 * 40 + x, 0); v.poke(HP + 13 * 40 + x, g); v.poke(FL + 13 * 40 + x, 128)
 v.poke('dbg_cmd', 1); v.wait_frames(3)

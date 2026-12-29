@@ -4,8 +4,11 @@
 .import _music_play
 .endif
 .import _snowbase, _snowbuf
-.export _snow_step, _flow_src2, _swap_pl
-.import _pl, _p2
+.export _snow_step, _flow_n, _flow_sl, _flow_sh, _swap_pl
+.export _closest, _pcx, _pcy, _pal, _cl_d
+.importzp _pl
+.import _pn
+.import popa
 .export _flow_pops, _flow_ovf, _irq_init, _frame_flag, _rnd, _seed, _fieldbg, _hudbg, _fscroll, _bordcol, _flow_start, _flow_run, _flow_cur, _flow_busy, _flow_reset
 
 BEDROCK = 20
@@ -40,21 +43,26 @@ dsthi:      .byte >DISTB
 qh:         .byte 0
 qt:         .byte 0
 fstate:     .byte 0
-fstart:     .word 0
-_flow_src2: .word 0             ; toinen lähtösolu (sama kuin 1. jos yksi pelaaja)
-budget:     .byte 0
 ; lattioiden kulkukustannus (ruoho, kuoppa, piikkikuoppa, vesi, luola, raunio)
 costtab:    .byte 1,3,3,2,1,1,1,1,1,1,1,1,1,1,1,1
 
 ; cc65 asettaa C-pinon MAINin loppuun ($9800) eli kasvamaan muuttujien päälle: siirretään vapaaseen muistiin.
 ; Kutsutaan kerran mainin alussa, kun pinossa ei ole mitään säilytettävää.
+.import __ZPGM_START__
 .export _stack_init
+.segment "BSS"
+budget:     .res 1
+_flow_n:    .res 1              ; lähtösoluja 1-4: pelaajien ruudut tai kentän keskusta
+_flow_sl:   .res 4
+_flow_sh:   .res 4
+_pcx:       .res 4              ; pelaajien ruudut
+_pcy:       .res 4
+_pal:       .res 4              ; 1 = kentällä
+_cl_d:      .res 1
+clx:        .res 1
+cly:        .res 1
 .segment "CODE"
 _stack_init:
-        lda #<nmi               ; RESTORE-näppäin, kun ROM on poissa soittimen ajan
-        sta $fffa
-        lda #>nmi
-        sta $fffb
         lda #<$C000
         sta sp
         lda #>$C000
@@ -65,18 +73,28 @@ nmi:    rti
 
 ; ---------------- raster-IRQ: kaksi jakoa ----------------
 ; rivi 68 (pelikentän 1. rivi = peruskallio peittää värinvaihdon): kentän tausta + vieritys
-; rivi 250: HUD-tausta, frame_flag, musiikki. CIA-IRQ ja KERNALin näppäimistöluku pois.
+; rivi 250: HUD-tausta, frame_flag, musiikki. CIA-IRQ pois, KERNAL-ROM pois: omat vektorit sen alla.
 _irq_init:
         sei
+        lda #$35                ; vain I/O näkyvissä, muu on RAMia
+        sta 1
+        lda #0                  ; nollasivu tyhjäksi muuttujille: KERNAL on kirjoittanut siihen
+        ldx #<__ZPGM_START__
+@z:     sta 0,x
+        inx
+        bne @z
+        lda #<nmi               ; RESTORE-näppäin
+        sta $fffa
+        lda #>nmi
+        sta $fffb
         lda #$7f
         sta $dc0d
         lda $dc0d
         lda #<irq
-        sta $0314
+        sta $fffe
         lda #>irq
-        sta $0315
-        lda $d011
-        and #$7f
+        sta $ffff
+        lda #$1b                ; kuva päälle (sys_init sammutti)
         sta $d011
         lda #250
         sta $d012
@@ -89,10 +107,15 @@ _irq_init:
         cli
         rts
 irq:
+        pha
+        txa
+        pha
+        tya
+        pha
         lda #$ff
         sta $d019
         lda irqstate
-        bne @bot
+        bne irqbot
         lda _fieldbg
         sta $d021
         lda _fscroll
@@ -101,8 +124,13 @@ irq:
         sta $d012
         lda #1
         sta irqstate
-        jmp $ea81
-@bot:   lda _hudbg
+irqend: pla
+        tay
+        pla
+        tax
+        pla
+        rti
+irqbot:   lda _hudbg
         sta $d021
         lda #$18
         sta $d016
@@ -115,13 +143,9 @@ irq:
         lda #1
         sta _frame_flag
 .ifndef BOT
-        lda #$35                ; soitin on KERNALin alla
-        sta 1
         jsr _music_play
-        lda #$36
-        sta 1
 .endif
-        jmp $ea81               ; ei $EA31: näppäimistöä ei lueta lainkaan
+        jmp irqend
 
 ; ---------------- u8 rnd(void): 16-bit Galois LFSR ----------------
 _rnd:
@@ -161,11 +185,9 @@ _flow_reset:
         sta _flow_busy
         rts
 
-; ---------------- void __fastcall__ flow_start(unsigned int cell) ----------------
-; vain tallentaa lähtösolun; täyttö ja laskenta tapahtuvat flow_runissa paloina
+; ---------------- void flow_start(void) ----------------
+; lähtösolut ovat taulukoissa flow_sl/sh (flow_n kpl); täyttö ja laskenta tapahtuvat flow_runissa paloina
 _flow_start:
-        sta fstart
-        stx fstart+1
         lda _flow_cur+1
         cmp #>DISTA
         bne @a
@@ -245,58 +267,39 @@ fr_fl:    lda #$ff
         lda #0
         ldx #0
         rts
-fr_init:  ; dist[start]=0, inq[start]=1, jono=[start]
-        lda fstart
-        sta ptr3
-        sta ptr4
-        lda fstart+1
+fr_init:  ; jokainen lähtösolu: dist=0, inq=1, jonoon (sama solu vain kerran)
+        ldy #0
+        sty qh
+        sty qt
+        sty ptr3
+        sty ptr4
+        ldx #0
+@src:   lda _flow_sh,x
         clc
         adc dsthi
         sta ptr3+1
-        lda fstart+1
+        lda _flow_sh,x
         clc
         adc #>INQA
         sta ptr4+1
-        ldy #0
-        tya
+        ldy _flow_sl,x
+        lda (ptr3),y
+        beq @dup
+        lda #0
         sta (ptr3),y
         lda #1
         sta (ptr4),y
-        lda fstart
-        sta qlo
-        lda fstart+1
-        sta qhi
-        lda #0
-        sta qh
-        lda #1
-        sta qt
+        tya
+        ldy qt
+        sta qlo,y
+        lda _flow_sh,x
+        sta qhi,y
+        inc qt
+@dup:   inx
+        cpx _flow_n
+        bne @src
         lda #5
         sta fstate
-        ; toinen pelaaja: dist=0, inq=1, jono=[start, src2]
-        lda _flow_src2
-        cmp fstart
-        bne @two
-        ldx _flow_src2+1
-        cpx fstart+1
-        bne @two
-        jmp fr_loop
-@two:   sta ptr3
-        sta ptr4
-        sta qlo+1
-        lda _flow_src2+1
-        sta qhi+1
-        clc
-        adc dsthi
-        sta ptr3+1
-        lda _flow_src2+1
-        clc
-        adc #>INQA
-        sta ptr4+1
-        tya
-        sta (ptr3),y
-        lda #1
-        sta (ptr4),y
-        inc qt
 fr_loop:  ldx qh
         cpx qt
         bne fr_pop
@@ -374,7 +377,7 @@ fr_out:   lda #0
         ldx #0
         rts
 
-; ---------------- sisälmysten fysiikka (spritet 2-4) ----------------
+; ---------------- sisälmysten fysiikka (spritet 4-6) ----------------
 ; palauttaa bittimaskin sisälmyksistä, jotka laskeutuivat lopullisesti tässä ruudussa
 .export _gxl, _gxh, _gyl, _gyh, _gzl, _gzh, _gvxl, _gvxh, _gvyl, _gvyh, _gvzl, _gvzh, _glife, _gib_phys
 .import _msbx
@@ -397,8 +400,8 @@ gtx:    .res 1
 gmsb:   .res 1
 .segment "RODATA"
 gbit:   .byte 1,2,4
-spbit:  .byte 4,8,16
-spnbit: .byte $fb,$f7,$ef
+spbit:  .byte 16,32,64
+spnbit: .byte $ef,$df,$bf
 .segment "CODE"
 _gib_phys:
         lda #0
@@ -533,13 +536,13 @@ _gib_phys:
         asl
         tay
         lda gtx
-        sta $d004,y
+        sta $d008,y
         lda _gyh,x
         clc
         adc #63
         sec
         sbc _gzh,x
-        sta $d005,y
+        sta $d009,y
         lda _msbx
         and spnbit,x
         ldy gmsb
@@ -555,13 +558,16 @@ _gib_phys:
         rts
 
 ; ---------------- zombien askellus: ajastimet ja naapurihaku ----------------
-.export _zdec, _zready, _nready, _zscan, _zs_c, _zs_k, _zs_bn, _zs_cd, _zs_r
+.export _zdec, _zready, _nready, _zscan
+.exportzp _zs_c, _zs_k, _zs_bn, _zs_cd, _zs_r
 .import _zlist, _ztm, _nz
 FL_PBOX = 64
 FL_PATH = 8
-.segment "BSS"
+.segment "BIGBSS"               ; nollaamaton
 _zready: .res 40
+.segment "BSS"
 _nready: .res 1
+.segment "ZPG": zeropage
 _zs_c:   .res 2
 _zs_k:   .res 1
 _zs_bn:  .res 2
@@ -817,98 +823,89 @@ sn_o:   lda _snowbase,x
         bpl sn_o
         rts
 
-; ---------------- void __fastcall__ swap_pl(u8 n): vaihtaa pelaajien tilat (pl <-> p2), n = tavuja - 1 ----------------
-_swap_pl:
-        tax
-@l:     ldy _pl,x
-        lda _p2,x
-        sta _pl,x
-        tya
-        sta _p2,x
-        dex
-        bpl @l
+; ---------------- void __fastcall__ swap_pl(u8 k): vaihtaa pelaajien tilat (pl <-> pn[k - 1]), k = 1-3 ----------------
+PLSIZE = 33                     ; sizeof(Player), main.c tarkistaa
+.macro SWAPPL n
+        .repeat PLSIZE, j       ; auki kirjoitettuna: kaksi kertaa ruudussa jokaiselle paitsi pelaajalle 1
+        ldy _pl+j
+        lda _pn+n*PLSIZE+j
+        sta _pl+j
+        sty _pn+n*PLSIZE+j
+        .endrepeat
         rts
+.endmacro
+_swap_pl:
+        cmp #2
+        bne :+
+        jmp sw2
+:       bcc :+
+        jmp sw3
+:       SWAPPL 0
+sw2:    SWAPPL 1
+sw3:    SWAPPL 2
 
-; ---------------- u8 boxfree(void): mahtuuko 6x6-runko kohtaan (_bx, _by) ----------------
-.export _boxfree
-.import _bx, _by, _ROW
-.segment "BSS"
-bfx0:    .res 1
-bfx1:    .res 1
-.segment "CODE"
-_boxfree:
+; ---------------- u8 __fastcall__ closest(u8 cx, u8 cy): lähin kentällä oleva pelaaja, etäisyys cl_d:hen ----------------
+_closest:
+        sta cly
+        jsr popa
+        sta clx
+        ldy #0
+        lda #255
+        sta _cl_d
+        ldx #3                  ; tasatilanteessa pienin numero voittaa
+@l:     lda _pal,x
+        beq @n
         sec
-        lda _bx
-        sbc #3
-        tay
-        lda _bx+1
-        sbc #0
-        lsr
-        tya
-        ror
-        lsr
-        lsr
-        sta bfx0
-        clc
-        lda _bx
-        adc #2
-        tay
-        lda _bx+1
-        adc #0
-        lsr
-        tya
-        ror
-        lsr
-        lsr
-        sta bfx1
-        lda _by
+        lda _pcx,x
+        sbc clx
+        bcs :+
+        eor #$ff
+        adc #1
+:       sta tmp1
         sec
-        sbc #3
-        lsr
-        lsr
-        and #$fe                ; rivi * 2 = ROWin indeksi
-        sta tmp1
-        jsr bfrow
-        bne @no
-        lda _by
-        clc
-        adc #2
-        lsr
-        lsr
-        and #$fe
-        cmp tmp1
-        beq @yes
-        jsr bfrow
-        bne @no
-@yes:   lda #1
+        lda _pcy,x
+        sbc cly
+        bcs :+
+        eor #$ff
+        adc #1
+:       cmp tmp1
+        bcs :+
+        lda tmp1
+:       cmp _cl_d
+        beq @t
+        bcs @n
+@t:     sta _cl_d
+        txa
+        tay
+@n:     dex
+        bpl @l
+        tya
         ldx #0
         rts
-@no:    lda #0
+
+
+; ---------------- void read_adapter(void): käyttäjäportin sovittimen ohjaimet 3 ja 4 adj[]:hin (main.c) ----------------
+.export _read_adapter, _adj
+.segment "BSS"
+_adj:    .res 2
+.segment "CODE"
+_read_adapter:
+        lda #$80                ; PB7 = 1: ohjain 3, tuli PB4
+        sta $dd01
+        lda $dd01
+        eor #$ff
+        and #$1f
+        sta _adj
+        lda #0                  ; PB7 = 0: ohjain 4, tuli PB5
+        sta $dd01
+        lda $dd01
+        eor #$ff
         tax
-        rts
-; Z=1 jos rivin molemmat ruudut ovat vapaat
-bfrow:  tax
-        lda _ROW,x
-        sta ptr1
-        sta ptr2
-        lda _ROW+1,x
-        clc
-        adc #>MAPA
-        sta ptr1+1
-        lda _ROW+1,x
-        adc #>OCCA
-        sta ptr2+1
-        ldy bfx0
-        lda (ptr1),y
-        cmp #16
-        bcs @bad
-        lda (ptr2),y
-        bne @bad
-        ldy bfx1
-        lda (ptr1),y
-        cmp #16
-        bcs @bad
-        lda (ptr2),y
-        rts
-@bad:   lda #1
+        and #$0f
+        sta _adj+1
+        txa
+        and #$20
+        lsr
+        ora _adj+1
+        sta _adj+1
         rts

@@ -88,7 +88,10 @@ def ports(port):
     v.go(); time.sleep(0.3)
     P = Ports(port + 50); P.set(1, 0); P.set(2, 0); time.sleep(2.5)
     check('otsikko odottaa', v.peek('phase')[0] == 0); v.go()
-    P.set(2, 16); time.sleep(1); P.set(2, 0); time.sleep(0.3)
+    for _ in range(20):  # kuormitetulla koneella lataus voi olla kesken
+        P.set(2, 16); time.sleep(0.5); P.set(2, 0); time.sleep(0.3)
+        if v.peek('phase')[0] == 1: break
+        v.go()
     check('portti 2 aloittaa yksinpelin', (v.pl(0, 'on'), v.pl(1, 'on')) == (1, 0), (v.pl(0, 'on'), v.pl(1, 'on'))); v.go()
     P.set(1, 16); time.sleep(0.5); P.set(1, 0); time.sleep(0.3)
     check('portti 1 liittyy kesken pelin', v.pl(1, 'on') == 1)
@@ -108,10 +111,47 @@ def ports(port):
         give(v, p, 0)
     P.set(1, 16); P.set(2, 16); v.wait_frames(15)
     check('päivällä ei ammuta', v.pl(0, 'heat') == 0 and v.pl(1, 'heat') == 0, (v.pl(0, 'heat'), v.pl(1, 'heat')))
-    v.poke('day_t', 30, 0); P.set(1, 0); P.set(2, 0); time.sleep(0.5)
+    v.poke('day_t', 30, 0); P.set(1, 0); P.set(2, 0); v.wait_frames(40)  # ei kellosta: kuormitettu kone voi olla hidas
     check('yö', v.peek('phase')[0] == 2); v.poke('spawn_t', 250)
     P.set(1, 16); P.set(2, 16); v.wait_frames(15)
+    check('ilman sovitinta ohjaimet 3-4 lepäävät', not any(v.pl(p, f) for p in (2, 3) for f in ('on', 'joy')))
     check('molemmat ampuvat yhtä aikaa', v.pl(0, 'heat') > 0 and v.pl(1, 'heat') > 0, (v.pl(0, 'heat'), v.pl(1, 'heat')))
+    v.quit()
+
+
+def adapter(port):
+    """Käyttäjäportin neljän pelaajan sovitin: ohjaimet 3 ja 4 oikeilta linjoilta, kumpikin vain omalleen.
+    VICEn monitori osaa ohjata vain portteja 1-2, joten ohjaimet ovat näppäimiä ja painallukset tulevat xdotoolilta."""
+    K = {3: dict(zip((1, 2, 4, 8, 16), 'wsadq')), 4: dict(zip((1, 2, 4, 8, 16), 'ikjlo'))}
+    v = Vice(SC + 'tk.prg', port=port, warp=False, extra=('-userportdevice', '3'))
+    res = dict(KeySetEnable=1, JoyDevice1=0, JoyDevice2=0, JoyDevice3=2, JoyDevice4=3)
+    for i, ks in K.items():
+        for bit, n in ((1, 'North'), (2, 'South'), (4, 'West'), (8, 'East'), (16, 'Fire')):
+            res['KeySet%d%s' % (i - 2, n)] = ord(ks[bit])
+    for k, x in res.items(): v.cmd('resourceset "%s" "%d"' % (k, x))
+    env = dict(os.environ, DISPLAY=':99')
+    X = lambda *a: subprocess.run(('xdotool',) + a, env=env, capture_output=True, text=True).stdout.split()
+    v.go(); time.sleep(4)
+    win = X('search', '--onlyvisible', '--pid', str(v.p.pid)); X('windowfocus', win[-1])
+    def key(i, bit, down): X('keydown' if down else 'keyup', K[i][bit])
+    def tap(i, bit, t=0.3): v.go(); key(i, bit, 1); time.sleep(t); key(i, bit, 0); time.sleep(0.15)
+    on = lambda: [v.pl(p, 'on') for p in range(4)]
+    for _ in range(20):  # lataus kestää
+        if v.peek('phase')[0] == 1: break
+        tap(4, 16); time.sleep(0.7)
+    check('ohjain 4 aloittaa', v.peek('phase')[0] == 1 and on() == [0, 0, 0, 1], on())
+    v.wait_frames(60); tap(3, 16); check('ohjain 3 liittyy', on() == [0, 0, 1, 1], on()); clear(v)
+    for p in (2, 3): v.setpl(p, 'px', 100, 0, (3 + 4 * p) * 8 + 4)
+    v.wait_frames(3); xy = lambda: [(v.pl(p, 'px', True), v.pl(p, 'py')) for p in (2, 3)]
+    for i in (3, 4):
+        for bit, d in ((8, (1, 0)), (4, (-1, 0)), (2, (0, 1)), (1, (0, -1))):
+            a = xy(); tap(i, bit); b = xy()
+            sg = [((x > u) - (x < u), (y > w) - (y < w)) for (u, w), (x, y) in zip(a, b)]
+            check('ohjain %d suunta %d' % (i, bit), sg == [d if q == i else (0, 0) for q in (3, 4)], sg)
+    v.poke('day_t', 2, 0); v.wait_frames(40); v.poke('spawn_t', 250)
+    for i in (3, 4):
+        v.go(); key(i, 16, 1); time.sleep(0.3); h = [v.pl(q, 'heat') > 0 for q in range(4)]; key(i, 16, 0)
+        check('ohjain %d ampuu' % i, h == [q == i - 1 for q in range(4)], h); v.go(); time.sleep(1.5)
     v.quit()
 
 
@@ -187,12 +227,12 @@ def hud(v, p):
 def tools(port):
     """Tavaroiden käyttö tulella, tilan kuva, eikä laukaustakaan päivällä."""
     v = boot(port); clear(v)
-    c = stand(v, R); give(v, 0, 0); v.poke('hud_dirty', 255); v.wait_frames(3)
+    c = stand(v, R); give(v, 0, 0); v.poke('hudp', 7); v.wait_frames(5)
     check('tilarivi: pyssy himmeänä päivällä', hud(v, 0) == ([236, 237], 6), hud(v, 0))
     v.joy(F); v.wait_frames(20); v.joy(0); v.wait_frames(3)
     check('tyhjin käsin tuli ei tee mitään', v.pl(0, 'heat') == 0 and not any(v.peek(MAP + c + 1, 5)))
     for i in range(1, 5):
-        give(v, 0, i); v.poke('hud_dirty', 4); v.wait_frames(3)
+        give(v, 0, i); v.poke('hudp', 4); v.wait_frames(5)
         check('tilarivi: tavara %d' % i, hud(v, 0) == ([242 + 2 * i, 243 + 2 * i], 7), hud(v, 0))
     give(v, 0, 1); v.joy(F); v.wait_frames(6); v.joy(0); v.wait_frames(3)
     check('lapio kaivaa kuopan ja pysyy kädessä', v.peek(MAP + c + 1)[0] == PIT and v.pl(0, 'item') == 1, v.peek(MAP + c + 1))
@@ -273,9 +313,10 @@ def guns(port):
     """Lahja avautuu kävelemällä, pyssy tupsahtaa viereen, vain sen päälle kävely vaihtaa pyssyn."""
     v = boot(port, (16, 16)); v.wait_frames(5); v.setpl(0, 'px', 20, 0, 150); v.setpl(1, 'px', 36, 0, 150)
     gifts = lambda: [i for i, f in enumerate(v.peek(FL, 920)) if f & 2]
-    while v.peek('sl_st')[0] != 3:
-        v.wait_frames(20); assert not gifts()
-    v.wait_frames(8); v.shot(SC + 'p_heitto.png'); v.wait_frames(70)
+    while not v.peek('pr_n')[0]:
+        v.wait_frames(10); assert not gifts()  # lahja lentää 18 ruutua: pidempi askel voisi hypätä sen yli
+    v.wait_frames(8); v.shot(SC + 'p_heitto.png'); v.wait_frames(62)
+    check('lahjat ehtivät ennen lähtöä', v.peek('sl_st')[0] == 2 and not v.peek('pr_n')[0] and not v.peek('pr_t')[0], (v.peek('sl_st'), v.peek('pr_n'), v.peek('pr_t')))
     a = gifts(); fl = v.peek(FL, 920)
     check('pukki heittää lähtiessään kolme lahjaa, ei reitille', len(a) == 3 and not any(fl[i] & 8 for i in a), a)
     while v.peek('sl_item')[0] != 3:
@@ -448,7 +489,7 @@ def flood(m):
 def boxin(port):
     v = boot(port); maps = set()
     sealed = 0; t0 = time.time()
-    while time.time() - t0 < 16:  # uusia kenttiä: kaikista luolista pääsee tontun luo ilman särkemistä
+    while time.time() - t0 < 16 or (len(maps) < 9 and time.time() - t0 < 60):  # uusia kenttiä: kaikista luolista pääsee tontun luo ilman särkemistä
         m = v.peek(MAP, 920); sp = v.peek('SPC', 8); see = flood(m); maps.add(bytes(m))
         sealed += any(sp[2 * i] | sp[2 * i + 1] << 8 not in see for i in range(4))
         v.poke('phase', 4); v.poke('day_t', 200, 0); v.joy(0); v.wait_frames(3)
@@ -557,7 +598,98 @@ def spikes(port):
     v.quit()
 
 
-T = dict(giant=giant,spikes=spikes,  boxin=boxin, ports=ports, cargo=cargo, tools=tools, coop=coop, guns=guns, combo=combo, route=route)
+def quad(port):
+    """Neljä pelaajaa testiohjauksella: vuororuuduista huolimatta sama vauhti, tulinopeus ja jäähdytys kuin yksin,
+    lyhyt painallus ei katoa, kaatunut herää, spritet eivät sekoitu."""
+    def lanes(v, n):  # jokainen omalle rivilleen kentän vasempaan laitaan
+        for p in range(n):
+            v.setpl(p, 'px', 28, 0, (3 + 4 * p) * 8 + 4); v.setpl(p, 'heat', 0, 0, 0); v.setpl(p, 'php', 100)
+        v.wait_frames(4)
+    def drive(n, prt):
+        """Matka, laukaukset ja kuumuus samalla ohjauksella; n pelaajaa"""
+        v = boot(prt, [16] * n + [0] * (4 - n)); clear(v); r = {}
+        lanes(v, n); x0 = [v.pl(p, 'px', True) for p in range(n)]
+        v.joy(*[R] * n); v.wait_frames(80); v.joy(*[0] * n); v.wait_frames(2)
+        r['matka'] = [v.pl(p, 'px', True) - x for p, x in enumerate(x0)]
+        lanes(v, n); x0 = [(v.pl(p, 'px', True), v.pl(p, 'py')) for p in range(n)]
+        v.joy(*[R | D] * n); v.wait_frames(16); v.joy(*[0] * n); v.wait_frames(2)
+        r['vino'] = [(v.pl(p, 'px', True) - x, v.pl(p, 'py') - y) for p, (x, y) in enumerate(x0)]
+        v.poke('day_t', 2, 0); v.wait_frames(8); v.poke('to_spawn', 200); v.poke('spawn_t', 250)
+        for g, t in ((0, 42), (2, 40), (1, 36)):
+            lanes(v, n); v.poke('spawn_t', 250)
+            for p in range(n): v.setpl(p, 'gun', g)
+            v.wait_frames(20); v.joy(*[F] * n); v.wait_frames(t)
+            r['kuumuus %d' % g] = [v.pl(p, 'heat') for p in range(n)]
+            v.joy(*[0] * n); v.wait_frames(80)
+        for p in range(n): v.setpl(p, 'gun', 0); v.setpl(p, 'heat', 90, 1); v.setpl(p, 'pinv', 40)
+        v.wait_frames(30); v.poke('spawn_t', 250)
+        r['jäähtyy'] = [v.pl(p, 'heat') for p in range(n)]; r['suoja'] = [v.pl(p, 'pinv') for p in range(n)]
+        return v, r
+    w, one = drive(1, port); w.quit()
+    v, four = drive(4, port + 100)
+    for k, tol in (('matka', 3), ('kuumuus 0', 16), ('kuumuus 2', 11), ('kuumuus 1', 23), ('jäähtyy', 2), ('suoja', 2)):
+        check('neljä kuin yksi: ' + k, all(abs(x - one[k][0]) <= tol for x in four[k]), (one[k], four[k]))
+    check('neljä kuin yksi: vino', all(abs(a - b) <= 3 for x in four['vino'] for a, b in zip(x, one['vino'][0])), (one['vino'], four['vino']))
+    # tulinopeus tasan: kuluuko 210 ruudussa yhtä monta laukausta (30 kpl); laukaus näkyy kuumuuden nousuna
+    v.poke('spawn_t', 250); lanes(v, 4); v.wait_frames(20); n = [0] * 4; last = [0] * 4; v.joy(F, F, F, F)
+    for i in range(140):
+        v.wait_frames(1); h = [v.pl(p, 'heat') for p in range(4)]
+        n = [a + (y > x) for a, x, y in zip(n, last, h)]; last = h
+        if i % 10 == 9:
+            v.poke('spawn_t', 250); last = [5] * 4
+            for p in range(4): v.setpl(p, 'heat', 5)
+    check('pyssy ampuu joka 7. ruutu', all(19 <= x <= 21 for x in n), n); v.joy(0, 0, 0, 0); v.wait_frames(80)
+    lost = []
+    for i in range(4):  # yhden ruudun painallus kummassakin vuorossa
+        lanes(v, 4); v.poke('spawn_t', 250); v.wait_frames(20 + i)
+        v.joy(F, F, F, F); v.wait_frames(1); v.joy(0, 0, 0, 0); v.wait_frames(2)
+        lost += [(i, p) for p in range(4) if not v.pl(p, 'heat')]
+        v.wait_frames(40)
+    check('ruudun mittainen painallus ampuu aina', not lost, lost)
+    check('neljä spriteä, kohderuudut poissa', v.peek(0xD015)[0] & 15 == 15 and v.peek(0xD01C)[0] & 15 == 15, (hex(v.peek(0xD015)[0]), hex(v.peek(0xD01C)[0])))
+    check('pelaajien kuvat', all(128 <= k <= 135 for k in v.peek(0xC3F8, 4)), v.peek(0xC3F8, 4))
+    pc = [cell(v, p) for p in range(4)]
+    v.poke('flow_dirty', 1); v.wait_frames(150); v.poke('spawn_t', 250)
+    c = v.peekw('flow_cur'); check('polkuhaku lähtee jokaisesta pelaajasta', [v.peek(c + q)[0] for q in pc] == [0] * 4, [v.peek(c + q)[0] for q in pc])
+    fl = v.peek(FL, 920); box = {q for p in range(4) for q in struct.unpack('<4H', bytes(v.peek(v._pladdr(p, 'pbox'), 8)))}
+    check('rungot merkitty', {i for i, f in enumerate(fl) if f & 64} == box, box)
+    v.setpl(2, 'php', 0); v.wait_frames(4)
+    check('pelaaja 3 kaatuu, muut jatkavat', [v.pl(p, 'on') for p in range(4)] == [1, 1, 2, 1] and v.peek('nalive')[0] == 3 and not v.peek(0xD015)[0] & 4)
+    v.setpl(0, 'php', 0); v.setpl(1, 'php', 0); v.wait_frames(4)
+    check('yksin pystyssä: peli jatkuu', v.peek('phase')[0] == 2 and v.peek('nalive')[0] == 1 and not v.peek('quad')[0])
+    v.poke('to_spawn', 0); v.wait_frames(10)
+    check('aamulla kaikki pystyssä', [v.pl(p, 'on') for p in range(4)] == [1] * 4 and [v.pl(p, 'php') for p in range(3)] == [50] * 3 and v.peek('quad')[0] == 1, [v.pl(p, 'php') for p in range(4)])
+    check('kaikki eri ruuduissa', len({cell(v, p) for p in range(4)}) == 4)
+    while v.peek('sl_st')[0] != 2: v.wait_frames(20)
+    for p in range(4): v.setpl(p, 'px', 188, 0, 88)  # kaikki lavalle: jokainen saa lapion
+    v.wait_frames(150)
+    check('lapio kaikille', [v.pl(p, 'item') for p in range(4)] == [1] * 4, [v.pl(p, 'item') for p in range(4)])
+    v.shot(SC + 'p_nelja.png')
+    def row(y): return ''.join(chr(c + 64) if 0 < c < 32 else chr(c) if 32 <= c < 64 else '~' for c in v.peek(0xC000 + 40 * y, 40))
+    check('tilarivi: jokaisella oma palsta', [row(0)[10 * p] for p in range(4)] == list('1234') and [v.peek(0xC000 + 10 * p + 1)[0] for p in range(4)] == [244] * 4, row(0))
+    for p in range(4): v.setpl(p, 'px', 60, 0, (3 + 4 * p) * 8 + 4); v.poke(MAP + (3 + 4 * p) * 40 + 6, *[0] * 6)
+    v.joy(R, R, R, R); v.wait_frames(6); v.joy(0, 0, 0, 0)
+    while v.peek('frame')[0] & 31 != 4: v.wait_frames(1)
+    cu = [v.peekw(v.addr('curc') + 2 * p) for p in range(4)]
+    check('kohdemerkit pelaajien edessä', all(c == cell(v, p) + 1 and v.peek(0xC050 + c)[0] == 35 and v.peek(0xD850 + c)[0] & 15 == 5 for p, c in enumerate(cu)), (cu, [cell(v, p) for p in range(4)]))
+    v.shot(SC + 'p_nelja2.png')
+    for p in range(4): v.setpl(p, 'item', 0)
+    v.wait_frames(4); check('merkit pois tavaran mukana', not any(35 <= c <= 38 for c in v.peek(0xC050, 920)))
+    v.poke('sl_t', 90, 0); v.poke('ngift', 0); v.wait_frames(25); v.shot(SC + 'p_nelja3.png')
+    check('lahja lentää neljänkin aikana', v.peek('pr_n')[0] == 3 and v.peek('pr_t')[0] and v.peek(0xD015)[0] & 0xFF == 0xFF and v.peek(0xC3FF)[0] == 152, (v.peek('pr_n'), v.peek('pr_t'), v.peek(0xD015)))
+    v.wait_frames(85); v.shot(SC + 'p_nelja4.png'); check('neljä lahjaa, reki lentää', v.peek('ngift')[0] == 4 and v.peek('sl_st')[0] == 3 and v.peek(0xD01C)[0] == 0xFF and v.peek(0xC3F8, 8)[4:] in ([149, 149, 151, 153], [150, 150, 151, 153]), (v.peek('ngift'), v.peek(0xC3F8, 8)))
+    for p in range(4): v.setpl(p, 'php', 0)
+    v.wait_frames(5); check('kaikki kaatuivat', v.peek('phase')[0] == 3)
+    v.wait_frames(170); v.joy(0, 0, 0, F); v.wait_frames(1); v.go(); time.sleep(1.5); v.joy(0, 0, 0, 0); v.wait_frames(3)
+    check('pelaajan 4 tuli aloittaa uuden pelin kaikille', v.peek('phase')[0] == 1 and [v.pl(p, 'on') for p in range(4)] == [1] * 4)
+    v.quit()
+    v = boot(port + 100, (16, 0, 0, 0)); clear(v)  # liittyminen kesken pelin
+    v.joy(0, 0, F, 0); v.wait_frames(2); v.joy(0, 0, 0, F); v.wait_frames(1); v.joy(0, 0, 0, 0); v.wait_frames(2)
+    check('pelaajat 3 ja 4 liittyvät', [v.pl(p, 'on') for p in range(4)] == [1, 0, 1, 1], [v.pl(p, 'on') for p in range(4)])
+    v.quit()
+
+
+T = dict(adapter=adapter, quad=quad, giant=giant,spikes=spikes,  boxin=boxin, ports=ports, cargo=cargo, tools=tools, coop=coop, guns=guns, combo=combo, route=route)
 if __name__ == '__main__':
     if len(sys.argv) > 2 and sys.argv[1] == '-one':
         T[sys.argv[2]](6700 + list(T).index(sys.argv[2]))

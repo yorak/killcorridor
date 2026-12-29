@@ -250,7 +250,7 @@ def main():
     L.append('; generoitu music.py:llä')
     L.append('.export freq_lo, freq_hi, ins_ad, ins_sr, ins_pw, ins_pwm, ins_pwl, ins_pwh, ins_wt, ins_vib, ins_flt, wt_ctrl, wt_note')
     L.append('.export pat_lo, pat_hi, so_lo, so_hi, song_speed, song_next, song_groove, song_flt')
-    L.append('.segment "MUS"')
+    L.append('.segment "HI"')
     fl, fh = [], []
     for n in range(95):
         f = 16.3516 * 2 ** (n / 12)
