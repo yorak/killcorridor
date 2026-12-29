@@ -50,12 +50,12 @@ type Player struct {
 
 	Kills     int
 	Deaths    int
-	FF        int        // damage dealt to other Santas
-	Slots     [2][2]Held // by hand, Guns and Tools
-	Sel       [2]int     // the slot in use
-	Spin      int        // of the minigun
-	ToolT     int        // ticks since the tool was at work, for the front end
-	hold      [2]int     // ticks a shoulder button has been down
+	FF        int             // damage dealt to other Santas
+	Slots     [2][NSlots]Held // by hand, Guns and Tools
+	Sel       [2]int          // the slot in use
+	Spin      int             // of the minigun
+	ToolT     int             // ticks since the tool was at work, for the front end
+	hold      [2]int          // ticks a shoulder button has been down
 	chill     int
 	wiggle    float64 // how much the aim stick has been shaken with an empty gun, 0..1
 	reloadT   int     // ticks of reloading left
@@ -249,10 +249,7 @@ func (w *World) updatePlayer(p *Player, in Input) {
 		if p.CarryFuse == 0 {
 			p.digging, in.Fire = in.Fire, false
 		}
-		in.Alt, in.Grenade, in.Rage, in.Reload = false, false, false, false
-		if w.Stage != StageGifts { // comparing presents is fine
-			in.Next, in.Next2 = false, false
-		}
+		in.Alt, in.Grenade, in.Rage, in.Reload, in.Next, in.Next2 = false, false, false, false, false, false
 	}
 	was := p.last
 	p.last = in
@@ -723,9 +720,10 @@ func (w *World) hurtPlayer(p *Player, dmg, by, squad int) {
 	p.Burn = 0
 	p.VX, p.VY = 0, 0
 	for h := range p.Slots { // someone else may have them
-		for _, it := range p.Slots[h] {
+		for i, it := range p.Slots[h] {
 			if it.K > WPistol && it.K != TMittens && it.N > 0 {
-				w.addDrop(it, p.X, p.Y)
+				s, c := math.Sincos(float64(i+h*3) * 2.4)
+				w.addDrop(it, p.X+c*14, p.Y+s*14)
 			}
 		}
 	}

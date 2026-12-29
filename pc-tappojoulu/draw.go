@@ -604,7 +604,7 @@ func (v *view) queueSanta(w *sim.World, p *sim.Player, frame int) {
 		sc.put(g.frame("spade", d*2+f), x+co*reach, y+s*reach, order0+order, look{sink: l.sink}, 0)
 		return
 	}
-	if !w.Armed() && (w.Stage != sim.StageGifts || p.Shovelling()) { // empty hands
+	if !w.Armed() { // empty hands
 		return
 	}
 	gl := look{sink: l.sink}

@@ -70,6 +70,10 @@ func tip(w *sim.World, p *sim.Player, d *device) (key, s string) {
 		return "burn", b(aDash) + ": ROLL IN THE SNOW"
 	case p.Fury >= 100 && p.RageT == 0 && len(w.Zombies) > 2:
 		return "rage", b(aRage) + ": RAGE!"
+	case w.Armed() && p.Next(sim.Guns) >= 0:
+		return "guns", b(aSwap) + ": NEXT GUN"
+	case w.Armed() && p.Next(sim.Tools) >= 0:
+		return "tools", b(aSwap2) + ": NEXT TOOL"
 	}
 	return
 }
@@ -105,30 +109,17 @@ func prompt(w *sim.World, p *sim.Player, d *device) (s string, always bool) {
 	switch w.Offer(p) {
 	case sim.DoShovel, sim.DoLoad:
 		return u + ": TAKE", false
-	case sim.DoPlace, sim.DoFill:
+	case sim.DoPlace:
 		return u + ": PLACE", false
+	case sim.DoFill:
+		return u + ": FILL WITH SNOW", false
 	case sim.DoMend:
 		return u + ": MEND THE TREE", false
 	}
 	if p.HasShovel() && w.Digs(p) != sim.DoNothing {
 		return d.button(aFire) + ": SHOVEL", false
 	}
-	if p.Carry > 0 {
-		return
-	}
-	for _, o := range w.Drops { // hands full
-		if o.K >= 0 && o.Fly == 0 && math.Hypot(o.X-p.X, o.Y-p.Y) < 12 && !p.Has(o.K) {
-			return "HOLD " + d.button([2]action{aSwap, aSwap2}[hand(o.K)]) + ": THROW YOURS AWAY", false
-		}
-	}
 	return "", false
-}
-
-func hand(k int) int {
-	if k >= sim.TMittens {
-		return sim.Tools
-	}
-	return sim.Guns
 }
 
 const promptTicks = 6 * sim.TPS // of the obvious ones
@@ -181,7 +172,7 @@ func (g *game) drawAdvice(dst *ebiten.Image, i int) {
 	if !p.Dead {
 		blink := g.frame/20%2 == 0
 		switch {
-		case w.Dry(p) && w.Phase == sim.Night:
+		case w.Dry(p) && w.Armed():
 			s := "RELOAD!"
 			if g.set.Hints {
 				s = "WIGGLE TO RELOAD"

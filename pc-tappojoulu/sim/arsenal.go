@@ -1,10 +1,12 @@
 package sim
 
-import "math"
+import (
+	"math"
+	"slices"
+)
 
-// Everything a Santa can hold. Guns go under the right hand, melee under the left; each hand has
-// room for two. The shovel is no weapon: it comes and goes with the sleigh. What matters is less how much a thing kills than what it does together with pits,
-// spikes, crates, ice, fire and presents. By day it stays on their backs, see Armed.
+// Everything a Santa can hold. Guns go under the right hand, melee under the left, one of each kind. The shovel is no weapon: it comes and goes with the sleigh. What matters is less how much a thing kills than what it does together with pits,
+// spikes, crates, ice, fire and presents. While they build it stays on their backs, see Armed.
 const (
 	WPistol = iota
 	WRifle
@@ -59,6 +61,8 @@ type Drop struct {
 const (
 	Guns  = 0 // the right hand
 	Tools = 1
+
+	NSlots = TMittens // of each hand: enough for every gun there is
 
 	longPress = 24
 	grabReach = 9.0
@@ -173,6 +177,16 @@ func (p *Player) In(h int) *Held { return &p.Slots[h][p.Sel[h]] }
 func (p *Player) Gun() int  { return p.Slots[Guns][p.Sel[Guns]].K }
 func (p *Player) Tool() int { return p.Slots[Tools][p.Sel[Tools]].K }
 
+// Next is the slot of hand h that a tap on the shoulder button changes to, or -1 if there is nothing else.
+func (p *Player) Next(h int) int {
+	for i := 1; i < NSlots; i++ {
+		if k := (p.Sel[h] + i) % NSlots; p.Slots[h][k].K >= 0 {
+			return k
+		}
+	}
+	return -1
+}
+
 func (p *Player) slot(k int) *Held {
 	for i := range p.Slots[hand(k)] {
 		if h := &p.Slots[hand(k)][i]; h.K == k {
@@ -187,14 +201,19 @@ func (p *Player) Has(k int) bool { return p.slot(k) != nil }
 
 // outfit is what every Santa starts with, and what the dead come back with.
 func (w *World) outfit(p *Player) {
-	p.Slots = [2][2]Held{{loaded(WPistol), nothing}, {loaded(TMittens), nothing}}
+	for h := range p.Slots {
+		for i := range p.Slots[h] {
+			p.Slots[h][i] = nothing
+		}
+	}
+	p.Slots[Guns][0], p.Slots[Tools][0] = loaded(WPistol), loaded(TMittens)
 	if w.Rules.Presents == 0 { // the old rules
 		p.Slots[Guns][0] = holding(WRifle, -1)
 	}
 	p.Sel, p.hold = [2]int{}, [2]int{}
 }
 
-// shoulder is one of the two buttons over the triggers: a tap swaps between the slots, holding it
+// shoulder is one of the two buttons over the triggers: a tap goes on to the next weapon, holding it
 // throws away what is in hand.
 func (w *World) shoulder(p *Player, h int, down bool) {
 	if down {
@@ -203,8 +222,8 @@ func (w *World) shoulder(p *Player, h int, down bool) {
 		}
 		return
 	}
-	if n := p.hold[h]; n > 0 && n < longPress && p.Slots[h][1-p.Sel[h]].K >= 0 {
-		w.selectSlot(p, h, 1-p.Sel[h])
+	if n, next := p.hold[h], p.Next(h); n > 0 && n < longPress && next >= 0 {
+		w.selectSlot(p, h, next)
 	}
 	p.hold[h] = 0
 }
@@ -220,8 +239,8 @@ const throwTicks = 16
 
 // throwAway gets rid of what p has ready in hand h. The last gun stays.
 func (w *World) throwAway(p *Player, h int) {
-	other := 1 - p.Sel[h]
-	it, alone := *p.In(h), p.Slots[h][other].K < 0
+	other := p.Next(h)
+	it, alone := *p.In(h), other < 0
 	if it.K == TMittens || alone && h == Guns {
 		w.ev(EvDeny, p.X, p.Y, p.Idx, 0)
 		return
@@ -238,34 +257,39 @@ func (w *World) throwAway(p *Player, h int) {
 	w.selectSlot(p, h, other)
 }
 
-// roomFor is the slot of hand h that a new weapon goes into, or -1.
+// roomFor is the slot of hand h that a new weapon goes into. There is one for every kind.
 func (p *Player) roomFor(h int) int {
-	for i, it := range p.Slots[h] {
-		if it.K == TMittens || it.K < 0 && p.In(h).K != TMittens {
-			return i
-		}
+	if p.In(h).K == TMittens {
+		return p.Sel[h]
 	}
-	return -1
+	return slices.IndexFunc(p.Slots[h][:], func(it Held) bool { return it.K < 0 })
 }
 
-// pickUp takes d if p has a free slot for it, or ammunition for a weapon p already has.
+// pickUp takes d if it is new to p, or ammunition for a weapon p already has.
 func (w *World) pickUp(p *Player, d *Drop) bool {
-	h := hand(d.K)
 	if it := p.slot(d.K); it != nil {
 		if it.N <= 0 || d.N <= 0 || it.N >= 2*weaponAmmo[d.K] {
 			return false
 		}
 		it.N = min(2*weaponAmmo[d.K], it.N+d.N)
 		w.ev(EvPick, d.X, d.Y, p.Idx, 0)
-	} else if free := p.roomFor(h); free >= 0 {
-		p.Slots[h][free] = holding(d.K, d.N)
-		w.selectSlot(p, h, free)
-		w.ev(EvWeapon, p.X, p.Y, p.Idx, d.K)
 	} else {
-		return false
+		w.equip(p, holding(d.K, d.N))
+		w.ev(EvWeapon, p.X, p.Y, p.Idx, d.K)
 	}
 	w.removeDrop(d)
 	return true
+}
+
+// equip gives p a weapon of a new kind: ready in hand, unless p is fighting with something better than a pistol.
+func (w *World) equip(p *Player, it Held) {
+	h := hand(it.K)
+	free := p.roomFor(h)
+	busy := w.Phase == Night && p.In(h).K != WPistol && p.In(h).K != TMittens
+	p.Slots[h][free] = it
+	if !busy {
+		w.selectSlot(p, h, free)
+	}
 }
 
 const maxDrops = 18
@@ -409,17 +433,13 @@ func (w *World) openPresent(d *Drop) {
 // Lifted is the weapon p is showing off.
 func (p *Player) Lifted() int { return p.lift.K }
 
-// receive puts what p held up into a free hand, or down at p's feet.
+// receive puts away what p held up.
 func (w *World) receive(p *Player) {
 	k := p.lift.K
-	h := hand(k)
 	if it := p.slot(k); it != nil {
 		it.N = min(2*weaponAmmo[k], it.N+p.lift.N)
-	} else if free := p.roomFor(h); free >= 0 {
-		p.Slots[h][free] = p.lift
-		w.selectSlot(p, h, free)
 	} else {
-		w.addDrop(p.lift, p.X, p.Y)
+		w.equip(p, p.lift)
 	}
 }
 
@@ -442,7 +462,7 @@ func (w *World) spend(p *Player, h, n int) {
 	}
 	w.ev(EvEmpty, p.X, p.Y, p.Idx, it.K)
 	*it = nothing
-	if o := 1 - p.Sel[h]; p.Slots[h][o].K >= 0 {
+	if o := p.Next(h); o >= 0 {
 		w.selectSlot(p, h, o)
 	} else {
 		*it = loaded([2]int{WPistol, TMittens}[h]) // there is always one more in the sack

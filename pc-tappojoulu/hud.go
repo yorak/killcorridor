@@ -203,7 +203,7 @@ func (g *game) drawHUD(dst *ebiten.Image) {
 		bar(14, 20, float64(p.HP)/100, v.hp[i]/100, hp)
 		gx.icon(dst, "head0", 0, x+230, 92, 0.6, look{})
 		gx.write(dst, fmt.Sprint(p.Kills), x+232, 90, 28, center, cWhite, 1)
-		if !w.Armed() && w.Stage != sim.StageGifts { // the one thing in hand
+		if !w.Armed() { // the one thing in hand
 			if p.Carry > 0 {
 				k := p.Carry - 1
 				gx.icon(dst, goodsSprites[k], 0, x+106, 98, 1.15, look{})
@@ -213,10 +213,8 @@ func (g *game) drawHUD(dst *ebiten.Image) {
 			}
 			continue
 		}
-		if w.Armed() {
-			gx.icon(dst, "bauble", 0, x+206, 98, 0.8, look{})
-			gx.write(dst, fmt.Sprint(p.Grenades), x+206, 99, 20, center, cGold, 1)
-		}
+		gx.icon(dst, "bauble", 0, x+206, 98, 0.8, look{})
+		gx.write(dst, fmt.Sprint(p.Grenades), x+206, 99, 20, center, cGold, 1)
 		rage := cPurple
 		k := float64(p.Fury) / 100
 		if p.RageT > 0 {
@@ -244,28 +242,30 @@ func (g *game) drawHUD(dst *ebiten.Image) {
 			fill(dst, x+76, 38, 170, 9, rgb{}, 0.6)
 		}
 		bar(58, 9, k, 0, rage)
-		for h := range p.Slots { // two guns, two for the other hand; what is in hand is bigger
-			for k, it := range p.Slots[h] {
-				sx := x + 86 + float64(h*62+k*31)
-				if it.K < 0 || it.K == sim.TMittens {
-					fill(dst, sx-3, 92, 6, 6, cGrey, 0.4)
-					continue
+		for h := range p.Slots { // what is in each hand, and how many more there are to change to
+			sx, it := x+96+float64(h*62), *p.In(h)
+			if it.K == sim.TMittens {
+				fill(dst, sx-3, 92, 6, 6, cGrey, 0.4)
+				continue
+			}
+			gx.icon(dst, "pickup", it.K, sx, 96, 1, look{})
+			if it.N >= 0 {
+				gx.writeS(dst, fmt.Sprint(it.N), sx-6, 97, 20, center, cGold, 1)
+			}
+			more := -1
+			for _, o := range p.Slots[h] {
+				if o.K >= 0 {
+					more++
 				}
-				l, sc := look{alpha: 0.45}, 1.0
-				if p.Sel[h] == k {
-					l.alpha, sc = 1, 1.45
-				}
-				gx.icon(dst, "pickup", it.K, sx, 96, sc*0.85, l)
-				n := it.N
-				if n >= 0 {
-					gx.write(dst, fmt.Sprint(n), sx, 99, 20, center, cGold, l.alpha)
-				}
+			}
+			if more > 0 {
+				gx.writeS(dst, fmt.Sprint("+", more), sx+22, 93, 24, center, cWhite, 1)
 			}
 		}
 	}
 	x := screenW - 30.0
 	if w.Phase == sim.Day {
-		name := [sim.NStages]string{"DIG", "SPIKES", "WALLS", "LIGHTS", "PRESENTS"}[w.Stage]
+		name := [sim.NStages]string{"DIG", "WALLS", "SPIKES", "LIGHTS", "PRESENTS"}[w.Stage]
 		if w.Stage != sim.StageDig && w.Stage.Goods() >= 0 {
 			name = fmt.Sprint(w.Stock, " ", name)
 		}

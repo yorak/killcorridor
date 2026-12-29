@@ -226,10 +226,26 @@ func (g *Guest) replay(b []byte, first, n int, ack, hash uint32) {
 // onlyTrue are the events that must not be shown on a mere guess.
 func onlyTrue(e sim.Event) bool {
 	switch e.Kind {
-	case sim.EvOver, sim.EvNight, sim.EvDawn, sim.EvDie, sim.EvBoss, sim.EvStage, sim.EvPresent, sim.EvLift, sim.EvWeapon, sim.EvSleigh:
+	case sim.EvOver, sim.EvNight, sim.EvDawn, sim.EvDie, sim.EvBoss, sim.EvStage, sim.EvPresent, sim.EvLift, sim.EvWeapon, sim.EvSleigh,
+		sim.EvHurt, sim.EvTree: // blood that never flowed is worse than blood a moment late
 		return true
 	case sim.EvKill:
 		return e.N%10 == sim.Boss
+	}
+	return false
+}
+
+// theirs are the shots of other couches: whether they still hold the trigger is anybody's guess.
+func (g *Guest) theirs(e sim.Event) bool {
+	return (e.Kind == sim.EvShot || e.Kind == sim.EvSpark) && e.Who >= 0 && e.Who < len(g.Seats) && int(g.Seats[e.Who].Couch) != g.Me
+}
+
+// anywhere are the events that a guess gets right even if it is far off: bullets spread, and the others have
+// moved on in the meantime, but it is the same shot of the same Santa.
+func anywhere(e sim.Event) bool {
+	switch e.Kind {
+	case sim.EvShot, sim.EvSpark:
+		return e.Who >= 0
 	}
 	return false
 }
@@ -246,7 +262,7 @@ func (g *Guest) confirm(es []sim.Event) {
 next:
 	for _, e := range es {
 		for i, p := range g.played {
-			if p.e.Kind == e.Kind && p.e.Who == e.Who && math.Hypot(p.e.X-e.X, p.e.Y-e.Y) < 24 {
+			if p.e.Kind == e.Kind && p.e.Who == e.Who && (anywhere(e) || math.Hypot(p.e.X-e.X, p.e.Y-e.Y) < 24) {
 				g.played = append(g.played[:i], g.played[i+1:]...)
 				continue next
 			}
@@ -287,7 +303,7 @@ func (g *Guest) guess() {
 		if w.Tick > g.shown {
 			g.shown = w.Tick
 			for _, e := range w.Events {
-				if !onlyTrue(e) {
+				if !onlyTrue(e) && !g.theirs(e) {
 					g.Events = append(g.Events, e)
 					g.played = append(g.played, played{e: e})
 				}

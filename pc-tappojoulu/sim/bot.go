@@ -189,7 +189,6 @@ func (b *Bot) Think(w *World, p *Player) Input {
 	if p.Dead || w.Phase == Day && len(w.Zombies) == 0 {
 		in := b.mind
 		if !p.Dead {
-			b.take(w, p, &in)
 			if do := w.Offer(p); in.Use && p.last.Use && do != p.deed {
 				in.Use = false // let go first
 			}
@@ -200,7 +199,6 @@ func (b *Bot) Think(w *World, p *Player) Input {
 		b.queue = b.queue[:0]
 		return in
 	}
-	b.take(w, p, &b.mind)
 	b.queue = append(b.queue, b.mind)
 	if len(b.queue) <= b.React {
 		return Input{}
@@ -791,11 +789,10 @@ func (b *Bot) fight(w *World, p *Player, in *Input) {
 		return // that would be our own wall, or our own beard
 	}
 	reach := gunReach[p.Gun()]
-	if other := p.Slots[Guns][1-p.Sel[Guns]].K; other >= 0 && w.Tick/2%12 == p.Idx { // the right tool for the distance
-		o := gunReach[other]
-		in.Next = in.Next || ad > reach*1.2 && o > reach || ad < o && taste[other] > taste[p.Gun()]
+	if w.Tick/2%12 == p.Idx && b.bestGun(p, ad) != p.Gun() { // tap on until it comes up
+		in.Next = true
 	}
-	in.Fire = ad < reach && !(patient && b.spoils(w, p, math.Atan2(in.AY, in.AX))) && !(b.Tricks && p.Gun() <= WRifle && p.Heat > 85)
+	in.Fire = ad < reach && !p.fireLock && !(patient && b.spoils(w, p, math.Atan2(in.AY, in.AX))) && !(b.Tricks && p.Gun() <= WRifle && p.Heat > 85)
 	b.handy(w, p, near, in)
 	if p.Grenades > 0 && w.Tick/2%15 == p.Idx*2 {
 		ts, tc := math.Sincos(p.Aim)
@@ -962,6 +959,23 @@ var (
 		WLights: 4, WMinigun: 4, TMittens: 0, TBaubles: 2, TChainsaw: 3, THammer: 1, TBlower: 1}
 )
 
+// bestGun is the right tool for the distance; the one in hand if there is no better.
+func (b *Bot) bestGun(p *Player, dist float64) int {
+	worth := func(k int) float64 {
+		if dist < gunReach[k] {
+			return float64(taste[k])
+		}
+		return gunReach[k]/1000 - 1
+	}
+	best := p.Gun()
+	for _, it := range p.Slots[Guns] {
+		if it.K >= 0 && worth(it.K) > worth(best) {
+			best = it.K
+		}
+	}
+	return best
+}
+
 // fancies tells whether d is worth a walk.
 func (b *Bot) fancies(p *Player, d *Drop) bool {
 	if d.K < 0 {
@@ -970,39 +984,13 @@ func (b *Bot) fancies(p *Player, d *Drop) bool {
 	if it := p.slot(d.K); it != nil {
 		return it.N > 0 && it.N < weaponAmmo[d.K]
 	}
-	h := hand(d.K)
-	for _, it := range p.Slots[h] {
-		if it.K < 0 || taste[it.K] < taste[d.K] {
-			return true
-		}
-	}
-	return false
-}
-
-// take throws away the worse one of p's weapons for something better at p's feet.
-func (b *Bot) take(w *World, p *Player, in *Input) {
-	for _, d := range w.Drops {
-		if d.K < 0 || d.Fly > 0 || math.Hypot(d.X-p.X, d.Y-p.Y) > 14 || p.slot(d.K) != nil || !b.fancies(p, d) {
-			continue
-		}
-		h := hand(d.K)
-		other := p.Slots[h][1-p.Sel[h]].K
-		if p.roomFor(h) >= 0 { // walking there is enough
-			continue
-		}
-		press := true
-		if in := p.In(h).K; taste[other] < taste[in] {
-			press = p.hold[h] < 6 && w.Tick%16 < 6 // the other one
-		}
-		*[2]*bool{&in.Next, &in.Next2}[h] = press
-		return
-	}
+	return true
 }
 
 // handy is what to do with the left hand when they come close.
 func (b *Bot) handy(w *World, p *Player, near float64, in *Input) {
 	reach := [NWeapons]float64{TMittens: 13, TChainsaw: 15, THammer: 16, TBlower: 34}[p.Tool()]
-	if other := p.Slots[Tools][1-p.Sel[Tools]].K; near < 30 && reach == 0 && other >= 0 && w.Tick/2%12 == p.Idx {
+	if near < 30 && reach == 0 && p.Next(Tools) >= 0 && w.Tick/2%12 == p.Idx {
 		in.Next2 = true
 	}
 	if near > reach {

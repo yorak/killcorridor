@@ -52,13 +52,15 @@ func down(k []ebiten.Key) bool {
 
 // device is something one player holds: a third of the keyboard or a gamepad.
 type device struct {
-	keys  int // keyset index, or -1
-	pad   ebiten.GamepadID
-	mouse bool // WASD player aims with the mouse
-	bot   bool
-	far   int // the couch it is on, if it is another one: 1 is the host
-	lost  bool
-	held  bool // fire was down on the previous poll, for joining
+	keys    int // keyset index, or -1
+	pad     ebiten.GamepadID
+	mouse   bool // WASD player aims with the mouse
+	bot     bool
+	far     int // the couch it is on, if it is another one: 1 is the host
+	lost    bool
+	notches int  // of the mouse wheel, still to be played as taps
+	click   bool // one of them is down
+	held    bool // fire was down on the previous poll, for joining
 }
 
 func (d *device) name() string {
@@ -115,7 +117,13 @@ func (d *device) read() (in sim.Input) {
 			in.Fire = in.Fire || lmb
 			in.Alt = in.Alt || rmb
 			_, wheel := ebiten.Wheel()
-			in.Next = in.Next || wheel != 0
+			if wheel != 0 {
+				d.notches = min(d.notches+1, 4)
+			}
+			if d.click = d.notches > 0 && !d.click; d.click { // a tap for each, however fast it turns
+				d.notches--
+				in.Next = true
+			}
 			if d.mouse {
 				x, y := ebiten.CursorPosition()
 				in.Pointer, in.PX, in.PY = true, float64(x)/4, float64(y-hudH)/4

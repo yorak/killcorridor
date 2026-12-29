@@ -3,16 +3,16 @@ package sim
 import "math"
 
 // The day. Santa parks the sleigh by the Christmas tree. In it stands a row of the thing of the moment, as
-// many as there are Santas: shovels, then spikes, palisades and lights, and before leaving the presents.
-// Everybody carries one thing at a time, and nobody a weapon.
+// many as there are Santas: shovels, then palisades, spikes and lights, and before leaving the presents.
+// Everybody carries one thing at a time, and nobody a weapon until the presents come out.
 
 // Stage is what the day is about right now.
 type Stage int
 
 const (
 	StageDig Stage = iota
-	StageSpikes
 	StageWalls
+	StageSpikes
 	StageLights
 	StageGifts
 	NStages
@@ -119,15 +119,16 @@ func (w *World) putBack() {
 	}
 }
 
-// Armed tells whether the weapons are out: at night, and by day only if there is something to shoot.
-func (w *World) Armed() bool { return w.Phase != Day || len(w.Zombies) > 0 }
+// Armed tells whether the weapons are out: at night, with the presents, and earlier only if there is something
+// to shoot.
+func (w *World) Armed() bool { return w.Phase != Day || w.Stage == StageGifts || len(w.Zombies) > 0 }
 
 // HasShovel tells whether p can dig.
 func (p *Player) HasShovel() bool { return p.Carry == int(KShovel)+1 }
 
 func (w *World) stageTime(s Stage) int {
 	r := &w.Rules
-	t := [NStages]float64{r.DigT, r.SpikeT, r.WallT, r.LightT, r.GiftT}[s]
+	t := [NStages]float64{r.DigT, r.WallT, r.SpikeT, r.LightT, r.GiftT}[s]
 	switch w.NightNo {
 	case 0:
 		t *= r.Day1
@@ -237,7 +238,7 @@ func (w *World) updateDay() {
 		}
 	}
 	w.Bundles = keep
-	w.say([NStages]string{StageSpikes: "SPIKES GO INTO THE PITS", StageWalls: "WALLS: LEAVE ONE WAY IN, OVER THE SPIKES",
+	w.say([NStages]string{StageWalls: "WALLS: LEAVE ONE WAY IN, OVER THE PITS", StageSpikes: "SPIKES GO INTO THE PITS",
 		StageLights: "EXPLOSIVE LIGHTS: ON SPRUCES AND WALLS",
 		StageGifts:  "OPEN THE PRESENTS"}[w.Stage], 4*TPS)
 	w.ev(EvStage, SleighX, SleighY, 0, int(w.Stage))
@@ -400,7 +401,7 @@ const (
 	DoBreak // a wall or a tree
 	DoScoop // snow onto the shovel
 	DoDump
-	DoFill // a pit with it
+	DoFill // a pit or a hole in the ice with it, also without a shovel
 	DoMend
 )
 
@@ -450,10 +451,10 @@ func (w *World) Offer(p *Player) Deed {
 	c := p.Target()
 	if p.HasShovel() {
 		switch t := w.Map[c]; {
-		case !w.CanDig(c) || w.Occ[c] != nil:
-		case t == Pit && p.Snow:
+		case w.canFill(c):
 			return DoFill
-		case t < Solid && t != Pit && t != Spike && p.Snow:
+		case !w.CanDig(c) || w.Occ[c] != nil:
+		case t < Solid && t != Spike && p.Snow:
 			return DoDump
 		case t == Snow || t == Rubble:
 			return DoScoop
@@ -481,6 +482,9 @@ func (w *World) Offer(p *Player) Deed {
 	if w.looseNear(p) != nil {
 		return DoTake
 	}
+	if w.canFill(c) {
+		return DoFill
+	}
 	if w.CanDig(c) {
 		switch w.Map[c] {
 		case Wood, Parcel, Spike:
@@ -488,6 +492,12 @@ func (w *World) Offer(p *Player) Deed {
 		}
 	}
 	return DoNothing
+}
+
+// canFill tells whether c is a hole that snow can be pushed into: by day, whatever the stage.
+func (w *World) canFill(c int) bool {
+	t := w.Map[c]
+	return w.Phase == Day && (t == Pit || t == Water || t == Ice) && w.Occ[c] == nil && w.bundleAt(c) == nil
 }
 
 func (w *World) looseNear(p *Player) (best *Bundle) {
@@ -556,8 +566,13 @@ func (w *World) use(p *Player, pressed bool) {
 		}
 		w.ev(EvPick, p.X, p.Y, p.Idx, 0)
 	case DoFill:
-		p.Snow, w.Map[c], w.dirty, p.actCD = false, Snow, true, 10
-		w.ev(EvDig, x, y, p.Idx, int(Pit))
+		p.actCD = 10
+		if !p.HasShovel() { // with the mittens
+			p.actCD = 20
+		}
+		t := w.Map[c]
+		p.Snow, w.Map[c], w.dirty = false, Snow, true
+		w.ev(EvDig, x, y, p.Idx, int(t))
 	}
 }
 

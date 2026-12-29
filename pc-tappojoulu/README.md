@@ -50,7 +50,8 @@ the others join with `CODE@ADDRESS`. Windows may ask about the firewall: allow i
 relay works without. Everything sent is encrypted with a key made of the room code. The other couches see your IP address, the brokers and STUN servers too.
 
 **Lag.** The host's world is the true one. Guests see their own Santas react at once, because their game runs ahead on a guess and is
-corrected when the truth arrives. The host never waits for a slow couch. The short freeze at big explosions is left out in shared games.
+corrected when the truth arrives. Wounds, damage to the tree and the shots of
+other couches are shown only when they are certain. The host never waits for a slow couch. The short freeze at big explosions is left out in shared games.
 
 ## Controls
 
@@ -61,9 +62,9 @@ Santa joins the choir and the game. Start begins the first day. New players can 
 |---|---|---|---|---|
 | Move, aim | Sticks | WASD, mouse | Arrows | IJKL |
 | Gun. By day the shovel | R2 / RT | Space, left button | Right Ctrl, 0 | B |
-| Other gun. Hold: throw it away | R1 / RB | 1, wheel | Insert, 8 | O |
+| Next gun. Hold: throw this one away | R1 / RB | 1, wheel | Insert, 8 | O |
 | Melee | L2 / LT | X, right button. Bauble: Q | Home, 7. Bauble: Enter, 2 | Y. Bauble: G |
-| Other melee. Hold: throw it away | L1 / LB | 2 | Numpad /, Pause | 8 |
+| Next melee. Hold: throw this one away | L1 / LB | 2 | Numpad /, Pause | 8 |
 | Reload | Wiggle the aim stick | R, or shake the mouse | Backslash, Numpad + | Comma |
 | Take and place, also snow. At night: throw a bauble | □ / X | E | Right Shift, 1 | H |
 | Dash, tackle | ✕ / A | Shift | End, 4 | N |
@@ -73,11 +74,12 @@ Santa joins the choir and the game. Start begins the first day. New players can 
 | Wipe your face | R3 | V | 9 | 7 |
 | Ready | Start | Tab | Delete, Enter | 6 |
 
-Digging leaves the shovel full of snow, and □ puts that back into a pit or takes some from the ground. A ghost in your colour shows
+By day □ also fills a pit or a hole in the ice with snow, at any stage, with the shovel or with empty hands (slower). Hold it and
+walk to fill a whole trench or lake. A ghost in your colour shows
 where the thing you carry would go, and the thing in the sleigh that you would get is tinted the same way.
 
-You can have two guns and two melee weapons. Walk over a weapon to pick it up if there is room, or to get its ammunition if you have one
-already. With both places taken, throw one away first: it lands a few steps ahead.
+You can carry one of every gun and melee weapon. Walk over a weapon to pick it up, or to get its ammunition if you have one
+already. A thrown one lands a few steps ahead, for a friend. The panel shows what is in each hand and how many more there are.
 
 Without a second stick or a mouse you aim where you walk, and holding fire locks the aim; hammering the fire
 button reloads. Esc, P or Select/Back pauses. F10 returns to the title screen. A pad unknown to the game is read as a PS3 one.
@@ -135,33 +137,32 @@ whose.
 Keep the big Christmas tree in the middle standing. The horde wants it more than it wants you, and
 comes along the routes marked by day. The game ends when the tree falls or every Santa is dead.
 
-**Day.** Weapons are put away. Santa parks his sleigh by the tree with a row of things in it, one for each player,
+**Day.** Weapons are put away until the presents. Santa parks his sleigh by the tree with a row of things in it, one for each player,
 and you carry them off one at a time. Where one was taken, another appears in a second, until they run out. When
 everybody is ready, the next stage begins at once, with empty hands.
 
 The sleigh lands south of the tree and smashes the spruces and walls it hits; rocks never lie there. Nothing can be built where it stands
-until it leaves. The trigger also knocks down walls and spruces with empty hands, so nobody is walled in.
+until it leaves. While building, the trigger also knocks down walls and spruces with empty hands, so nobody is walled in.
 Nothing breaks a rock.
 
 | Stage | From the sleigh | Use |
 |---|---|---|
 | 1 Dig | A shovel each | Dig pits and trenches, fill holes with snow |
-| 2 Spikes | One set at a time | Only into a pit |
-| 3 Walls | One palisade at a time | The horde goes round them, so you decide where it walks. One placed on the hurt tree repairs it |
+| 2 Walls | One palisade at a time | The horde goes round them, so you decide where it walks. One placed on the hurt tree repairs it |
+| 3 Spikes | One set at a time | Only into a pit |
 | 4 Lights | One string at a time | Onto a spruce, a rock or a palisade. Monsters passing within seven cells gather round it, fiddle with the bulbs for four seconds, and it blows up. Shoot it earlier if the party is big enough |
 | 5 Presents | Santa throws them and leaves | Walk into one and tear it open: a gun or a tool, sometimes two, sometimes a stowaway elf or lights that are already sizzling |
 
-The first two days are longer and the first two nights small, to leave time for planning. The guns come out again with the presents, though
-there is nothing to shoot yet. At nightfall the shovel goes away, and so does every weapon and all litter left on the ground. The blood stays.
+The first two days are longer and the first two nights small, to leave time for planning. A day lasts at most a minute and a half, the first about two minutes. The guns come out again with the
+presents and work at once, also on friends. At nightfall the shovel goes away, and so does every weapon and all litter left on the ground. The blood stays.
 
 - Spruces stay where they are and none grow back, so every blast spends one. Unlit ones are dark; a lit
   one can be seen across the map at night.
 - Lights that sizzle in your hands can be thrown with fire. Everything else goes back into the sleigh.
 - With empty hands, □ also takes a placed piece back.
-- Weapons come out by day only if something hostile crawls out of a present.
 - Red dots show the horde's routes. A yellow cross marks a block it would rather break.
 
-**Five plans that work.** With expert bots each of these lasts 20-35% more nights than guns alone:
+**Five plans that work.** With expert bots each of these lasts 28-36% more nights than guns alone:
 
 - **Castle:** a square of palisades round the tree with one way in, over the spikes. See below.
 - **Hedgehog:** a small closed ring, and spiked pits in front of it. They have to stand in them to chew.
@@ -334,13 +335,14 @@ Rocks that cannot be broken but climbed, trampling, and teams that also play the
 worlds the score went from 0.579 to 0.571 (within the noise), action from 0.67 to 0.68, and games got shorter: 10 minutes on
 average instead of 13, and 7 instead of 13 for one player.
 
-**Plans**, nights that four players last, 24 other worlds per number, standard error 0.1–0.5 (`go run ./tools/playtest`):
+**Plans**, nights that four players last, 24 other worlds per number, standard error 0.1–0.4 (`go run ./tools/playtest -brief`). These are with the short
+days, walls before spikes and any number of weapons; the tables above are older:
 
 | Bots | Castle | Hedgehog | Ambush | Rovers | Long walls | Guns only |
 |---|---|---|---|---|---|---|
-| Beginners | 2.5 | 2.5 | 2.4 | 2.6 | 2.8 | 2.9 |
-| Average | 4.6 | 4.2 | 5.3 | 5.2 | 5.0 | 5.1 |
-| Expert | 8.7 | 9.2 | 9.0 | 9.4 | 9.4 | 7.1 |
+| Beginners | 2.2 | 1.9 | 2.0 | 2.2 | 2.3 | 2.5 |
+| Average | 4.6 | 5.0 | 4.7 | 4.8 | 4.7 | 4.5 |
+| Expert | 8.2 | 8.4 | 8.5 | 8.3 | 8.7 | 6.4 |
 
 Preparation pays for those who know how. For beginners and average bots it makes no clear difference.
 One wall per side beats one long ring with a single hole for everybody: 9.3 against 8.5 nights for experts, though that is
