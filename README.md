@@ -19,7 +19,7 @@ terrain to funnel it into kill corridors and mow it down.
 |---|---|---|
 | [`web-tappokaytava/`](web-tappokaytava/) | **Tappokäytävä** | HTML5, one file, twin virtual sticks on mobile |
 | [`c64-tappokaytava/`](c64-tappokaytava/) | **Tappokäytävä C64** | Commodore 64 (cc65 + 6502 assembly) |
-| [`c64-tappojoulu/`](c64-tappojoulu/) | **Tappojoulu** | Commodore 64 Christmas edition: joystick only, 1–2 players, Santa brings the tools by sleigh, SID soundtrack |
+| [`c64-tappojoulu/`](c64-tappojoulu/) | **Tappojoulu** | Commodore 64 Christmas edition: joystick only, 1–4 players (3 and 4 with a user port adapter), Santa brings the tools by sleigh, SID soundtrack |
 | [`pc-tappojoulu/`](pc-tappojoulu/) | **Tappojoulu PC** | Linux and Windows, co-op for 1–6 players on one screen, or on several couches over the network (Go) |
 
 | [Tappokäytävä](web-tappokaytava/) | [Tappokäytävä C64](c64-tappokaytava/) |

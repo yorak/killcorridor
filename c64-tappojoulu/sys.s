@@ -377,7 +377,7 @@ fr_out:   lda #0
         ldx #0
         rts
 
-; ---------------- sisälmysten fysiikka (spritet 2-4) ----------------
+; ---------------- sisälmysten fysiikka (spritet 4-6) ----------------
 ; palauttaa bittimaskin sisälmyksistä, jotka laskeutuivat lopullisesti tässä ruudussa
 .export _gxl, _gxh, _gyl, _gyh, _gzl, _gzh, _gvxl, _gvxh, _gvyl, _gvyh, _gvzl, _gvzh, _glife, _gib_phys
 .import _msbx
@@ -400,8 +400,8 @@ gtx:    .res 1
 gmsb:   .res 1
 .segment "RODATA"
 gbit:   .byte 1,2,4
-spbit:  .byte 4,8,16
-spnbit: .byte $fb,$f7,$ef
+spbit:  .byte 16,32,64
+spnbit: .byte $ef,$df,$bf
 .segment "CODE"
 _gib_phys:
         lda #0
@@ -536,13 +536,13 @@ _gib_phys:
         asl
         tay
         lda gtx
-        sta $d004,y
+        sta $d008,y
         lda _gyh,x
         clc
         adc #63
         sec
         sbc _gzh,x
-        sta $d005,y
+        sta $d009,y
         lda _msbx
         and spnbit,x
         ldy gmsb
@@ -883,3 +883,29 @@ _closest:
         ldx #0
         rts
 
+
+; ---------------- void read_adapter(void): käyttäjäportin sovittimen ohjaimet 3 ja 4 adj[]:hin (main.c) ----------------
+.export _read_adapter, _adj
+.segment "BSS"
+_adj:    .res 2
+.segment "CODE"
+_read_adapter:
+        lda #$80                ; PB7 = 1: ohjain 3, tuli PB4
+        sta $dd01
+        lda $dd01
+        eor #$ff
+        and #$1f
+        sta _adj
+        lda #0                  ; PB7 = 0: ohjain 4, tuli PB5
+        sta $dd01
+        lda $dd01
+        eor #$ff
+        tax
+        and #$0f
+        sta _adj+1
+        txa
+        and #$20
+        lsr
+        ora _adj+1
+        sta _adj+1
+        rts

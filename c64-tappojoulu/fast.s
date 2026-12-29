@@ -122,7 +122,6 @@ tryah:  .byte $ff,0,$ff,0
 tryb:   .byte <(-1),1,<(-1),1
 trybh:  .byte $ff,0,$ff,0
 edge:   .byte 3,<(-3),3,<(-3)   ; etureuna keskipisteestä: ruutu vaihtuu, kun (p + edge) & 7 = 0
-spn:    .byte 0,1,5,6           ; pelaajien spritet, SPN main.c:ssä
 sbit:   .byte 1,2,4,8,16,32,64,128
 
 .segment "CODE"
@@ -1074,8 +1073,7 @@ _pl_cell:
 
 ; ---------------- void __fastcall__ pl_sprite(u8 kuva): pelaajan sprite paikalleen ----------------
 _pl_sprite:
-        ldx _pi
-        ldy spn,x
+        ldy _pi                 ; pelaajan k sprite on k
         sta $C3F8,y
         tya
         asl

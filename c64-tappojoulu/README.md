@@ -1,7 +1,7 @@
 # Tappojoulu (C64 Christmas edition)
 
 A Christmas edition of [Tappokäytävä C64](../c64-tappokaytava/), played with **joysticks only**, by
-one or two players. Santa flies in with his sleigh and brings the tools, two more Santas build and shoot,
+one to four players. Santa flies in with his sleigh and brings the tools, up to four more Santas build and shoot,
 and the Krampuses come at night in falling snow. The SID soundtrack is built on public-domain
 Christmas melodies.
 
@@ -23,8 +23,11 @@ Christmas melodies.
   English of Finnish rally and F1 drivers: Finnish sentences in English words, no articles ("now is night. krampus
   come!"). Gun names and combo shouts stay in Finnish. The commands below work with either disk.
 - **Real C64:** `LOAD"*",8` then `RUN`. It has not been tested on real hardware.
-- **Joysticks:** port 2 is the green Santa, port 1 the blue one. Fire starts the game. The other
-  player can join at any time by pressing fire. The game never reads the keyboard.
+- **Joysticks:** port 2 is the green Santa, port 1 the blue one. Fire starts the game. The others
+  can join at any time by pressing fire. The game never reads the keyboard.
+- **Players 3 and 4** (orange and purple) need a four-player adapter in the user port, the Protovision type
+  (also known as CGA or Classical Games). There is nothing to switch on. It has been tested only in VICE. Unplug
+  other user port devices: the game could take their signals for joysticks.
 
 ### Linux setup
 
@@ -48,6 +51,12 @@ Tested on Ubuntu 24.04 with VICE 3.7.1.
 
    ```sh
    x64sc -joydev2 4 -joydev1 5 tappojoulu.d64
+   ```
+
+With four gamepads and the emulated adapter:
+
+   ```sh
+   x64sc -userportdevice 3 -joydev2 4 -joydev1 5 -joydev3 6 -joydev4 7 tappojoulu.d64
    ```
 
 **No gamepads?** Two can play on one keyboard. Save this as `~/.config/vice/vicerc` (it replaces any
@@ -99,11 +108,12 @@ Survive as many nights as you can. Your score is your kill count.
 | Walk over the sleigh bed | Pick up the item under you. It replaces a different one you were carrying |
 
 The icon beside your health bar shows what fire does right now: shovel, spikes, wooden wall or lights
-in yellow, or your gun. The gun is blue while holstered by day and white at night.
+in yellow, or your gun. The gun is blue while holstered by day and white at night. When player 3 or 4 joins, the
+status line switches to four columns, and the time and kill count move to the second line.
 
 By day the sleigh flies in from the top four times, always in this order, and waits 8–18 seconds. It
 carries two items at a time in its bed. Take one, place it and come back (you can't build where the bed stands):
-a new one appears about a second later, or twice as fast with two players.
+a new one appears about a second later, twice as fast with two players and four times as fast with four.
 
 | Load | Use |
 |---|---|
@@ -121,11 +131,11 @@ a new one appears about a second later, or twice as fast with two players.
 - **Night:** guns overheat, so fire in bursts. Shooting a tree with lights sets it off at once. The lights never hurt the players.
 - **Enemies:**
   - **Krampus:** purple, horned, tongue out. The basic horde.
-  - **Elf** (from night 2, or from night 1 with two players): small, green, red cap. Fast and weak.
+  - **Elf** (from night 2, or from night 1 with two or more players): small, green, red cap. Fast and weak.
   - **Snowman:** top hat, red eyes, dynamite belt. Explodes when killed, so kill it at range. The blast hurts
     you and breaks walls.
   - **Troll:** a lump of blue ice. Tough and breaks walls fast.
-  - **Grand Krampus** (*Suurkrampus*, from night 5, or night 4 with two players): 2×2 cells, with long horns, a
+  - **Grand Krampus** (*Suurkrampus*, from night 5, night 4 with two players, 3 with three or 2 with four): 2×2 cells, with long horns, a
     chain and a stolen Santa hat. It rips out walls, trees and boulders in its way and throws the walls at you.
     Ripping one out stuns it for a moment. Step aside when you see a wall coming; it stays standing where it
     lands. Every hit makes the Grand Krampus flinch, so concentrated fire brings it down early, and so does one
@@ -135,18 +145,19 @@ a new one appears about a second later, or twice as fast with two players.
 - **Game over:** fire starts a new game with the same players. After 40 seconds the title returns.
 - **Combos:** kills in quick succession form a chain. The 3rd, 5th, 8th and 12th kill of a chain start
   1.5 s of bullet time: monsters move at quarter speed, players at half speed, guns fire at full speed and
-  the music slows down. A big red message pops up, such as MASSAMURHA! or JOULURAUHA RIKOTTU!. If both
+  the music slows down. A big red message pops up, such as MASSAMURHA! or JOULURAUHA RIKOTTU!. If two or more
   players scored in a short chain, it is JOULUDUO!. After bullet time there is a 5 s break before the next.
 - **Difficulty:** each kind of monster is equally tough, fast and strong every night. Later nights bring more
-  of them, faster, with more of the nasty kinds. One- and two-player games have their own numbers (`dif` in
-  `main.c`): night 1 has 18 monsters for one player and 36 for two, and each later night adds 9 or 22.
+  of them, faster, with more of the nasty kinds. Each number of players has its own numbers (`dif` in
+  `main.c`). Night 1 has 18, 36, 56 and 76 monsters for one to four players, and each later night adds 9, 22, 34 or 46,
+  up to 200.
 - **Boxing monsters in doesn't work:** they chew through wooden walls, and boulders never seal a cave (the
   game checks each new field and draws another if they do).
 
 ### Presents and guns
 
-Each player carries one gun. Every time Santa leaves, he throws a few presents into the snow: two, or
-three with two players, but never more than four unopened ones on the field. Walk on a present to open
+Each player carries one gun. Just before Santa leaves, he throws a few presents into the snow: two, three
+with two or three players, or four with four, but never more than four unopened ones on the field. Walk on a present to open
 it, and a gun drops next to it, off your path. Its name is shown. Walk on the gun to swap it for yours;
 your old gun is gone. If you don't like it, just leave it there: guns still lying in the snow melt away
 at nightfall, but unopened presents stay.
@@ -166,19 +177,23 @@ A new game starts with the pyssy.
   Grenades, rage, stone walls, gift bombs and pause are gone.
 - **Players:** the `Player` struct `pl` in zero page is the player whose turn it is, and the array `pn` holds the others.
   All player code works on `pl`; `swap_pl` in `sys.s` swaps another player in for their turn. At night the path search
-  starts from every player. The engine handles four, but there is no input for players 3 and 4 yet: only the
-  tests can add them (`dbg_joy`). With three or four, two take their turn in each frame, moving two frames' worth.
-- **Speed:** drawing, bullet rays, movement and collisions are in `fast.s`.
+  starts from every player. With three or four, two take their turn in each frame, moving two frames' worth.
+- **Speed:** drawing, bullet rays, movement and collisions are in `fast.s`. A ray also looks at the cells beside it,
+  so a near miss alerts monsters without going through all of them.
+- **Sprites:** all eight are in use with four players: the Santas take 0–3, gibs 4–6 and the explosion 7. By day the
+  sleigh takes 4–7. The item in front of a player is a sprite only while sprites 2 and 3 are free; otherwise it is a
+  blinking character.
 - **Paths:** at dawn one search from the middle of the field gives the route, which is kept at `$C400`
   for the night. At night a second search tracks the players for the monsters that hunt. Monsters go
   through a wall only when walking around it costs more.
 - **Input:** the CIA 1 ports are set to inputs and the KERNAL keyboard scan is off, so port 1 reads
-  cleanly.
+  cleanly. The adapter is read from `$DD01`: PB7 selects joystick 3 or 4, PB0–3 are the directions, PB4 is the fire
+  button of 3 and PB5 that of 4. Without an adapter the lines read as "not pressed".
 - **Graphics:**
   - Santa sprites, the sleigh and reindeer, and five new enemy types. In flight the sleigh
     takes four sprites: two reindeer, front and bed. When it lands, the bed and its items turn into 3×3
-    characters, using codes that only the night's combo text needs otherwise. Flying presents borrow
-    a player's target-cell sprite.
+    characters, using codes that only the night's combo text needs otherwise. That frees its sprite
+    for the presents Santa throws.
   - Spruces with red baubles, snow-capped rocks and ice holes.
   - Grey snowfield by day, black snowy night.
   - Snowfall: the three floor characters are rewritten every 2–4 frames (`snow_step` in `sys.s`).
@@ -228,7 +243,7 @@ VICE requirements are the same as in the [base game](../c64-tappokaytava/README.
 
 | Command | What it checks |
 |---|---|
-| `python3 test/functest.py` | Real joystick ports, joining, no shooting by day, sleigh stock, every tool, spikes filling up, the Grand Krampus, the route and when monsters leave it, boxed-in caves, reviving, restart, presents, guns, combos and bullet time, and that four players move and fire exactly like one |
+| `python3 test/functest.py` | Real joystick ports and the four-player adapter (needs `xdotool`), joining, no shooting by day, sleigh stock, every tool, spikes filling up, the Grand Krampus, the route and when monsters leave it, boxed-in caves, reviving, restart, presents, guns, combos and bullet time, and that four players move and fire exactly like one |
 | `python3 test/songs.py` | Song switching: title → day → night (speed by night) → dawn → day → death |
 | `python3 test/music.py <title\|day\|night> [length in 0.25 s]` | SID register dump: notes, hard restarts, player CPU time |
 | `python3 test/stress.py <1–4> [gun 0–3] [seed] [monster cap]` | Night 8 with a full field, everyone moving and firing: fps, monster count, path delay |
@@ -236,7 +251,7 @@ VICE requirements are the same as in the [base game](../c64-tappokaytava/README.
 | `python3 test/screenshots.py` | Title, sleigh, day, lights, night and present screenshots. `rally`: the rally English title |
 | `python3 test/sound.py night 3 12` then `python3 test/pitch.py snd_night.wav 3.4 12 0.16 300 1000` | Records a WAV in real time and prints the dominant pitches (needs numpy) |
 | `python3 test/demo.py` | Records the demo to `demo.wav`. Convert it with `ffmpeg -ss 2.3 -i demo.wav -af loudnorm -ac 1 -b:a 128k demo.mp3` |
-| `python3 test/bal.py <1p\|2p> <build\|novice\|shoot\|nshoot\|idle> <seeds> <port> [last night] [first night] [gun 0–3]` | Bot plays until it dies. With a gun number it keeps that gun and ignores presents |
+| `python3 test/bal.py <1p–4p> <build\|novice\|shoot\|nshoot\|idle> <seeds> <port> [last night] [first night] [gun 0–3]` | Bot plays until it dies. With a gun number it keeps that gun and ignores presents |
 
 The bot (`bot.h`, only in `tkbot.prg`) plays through the joystick bits alone. By day it fetches
 items one by one and builds a ring of wooden walls with one opening to the east, puts pits and
@@ -244,7 +259,7 @@ spikes on the dawn route, and lights in spruces, preferably beside the route. It
 swaps the pyssy for the first gun it finds. At night it lines up shots, backs off while firing, and
 flees when the gun is hot. `shoot` skips the building, `idle` does
 nothing, and `novice` and `nshoot` stand still half the time. The `DIF` environment variable tries out
-other difficulty numbers. The bot build has no sound.
+other difficulty numbers for that number of players. The bot build has no sound.
 
 Results at release, as the night the last player fell. The bot starts from night 1 and opens presents:
 
