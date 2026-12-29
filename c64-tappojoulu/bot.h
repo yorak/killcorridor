@@ -21,6 +21,7 @@ u8 bface[2], bitem[2], bwait[2];
 static const u8 DIR3[9] = {5, 6, 7, 4, 255, 0, 3, 2, 1};
 static const u8 JB[8] = {8, 10, 2, 6, 4, 5, 1, 9};
 
+static const u8 BRANGE[NGUN] = {14, 7, 14, 12}; /* pyssyjen kantama, fast.s */
 #define CELL(x, y) ((y) * 40 + (x))
 /* kehän ruudut ilman kulmia (hirviöt eivät kulje vinottain) ja aukon jatkokäytävä */
 static const u16 BWALL[] = {
@@ -244,7 +245,7 @@ static void bot_night(void) {
         ay = dy < 0 ? -dy : dy;
         d = ax > ay ? ax : ay;
         if (d < nd) { nd = d; nx = (dx < 0 ? 0 : dx > 0 ? 2 : 1); ny = (dy < 0 ? 0 : dy > 0 ? 6 : 3); }
-        if ((dx && dy && ax != ay) || d >= bd || d >= GRANGE[pl.gun]) continue;
+        if ((dx && dy && ax != ay) || d >= bd || d >= BRANGE[pl.gun]) continue;
         dd = DIR3[(dy < 0 ? 0 : dy > 0 ? 6 : 3) + (dx < 0 ? 0 : dx > 0 ? 2 : 1)];
         if (dd == 255) continue;
         c = pl.pc;

@@ -3,10 +3,10 @@ set -e
 cd "$(dirname "$0")"
 python3 gfx.py gfx.s >/dev/null
 python3 music.py musicdata.s 2>/dev/null
-cl65 -t c64 -C c64.cfg -g -Oirs -o tk.prg -Ln tk.lbl -m tk.map -Wl -D,__HIMEM__=0xC000 main.c sys.s gfx.s music.s musicdata.s
+cl65 -t c64 -C c64.cfg -g -Oirs -o tk.prg -Ln tk.lbl -m tk.map -Wl -D,__HIMEM__=0xC000 main.c sys.s fast.s gfx.s music.s musicdata.s
 # sama peli, ohjeet rallienglanniksi
-cl65 -t c64 -C c64.cfg -g -Oirs -DRALLY -o tkrally.prg -Ln tkrally.lbl -Wl -D,__HIMEM__=0xC000 main.c sys.s gfx.s music.s musicdata.s
-cl65 -t c64 -C c64.cfg -g -Oirs -DBOT --asm-define BOT -o tkbot.prg -Ln tkbot.lbl -Wl -D,__HIMEM__=0xC000 main.c sys.s gfx.s
+cl65 -t c64 -C c64.cfg -g -Oirs -DRALLY -o tkrally.prg -Ln tkrally.lbl -Wl -D,__HIMEM__=0xC000 main.c sys.s fast.s gfx.s music.s musicdata.s
+cl65 -t c64 -C c64.cfg -g -Oirs -DBOT --asm-define BOT -o tkbot.prg -Ln tkbot.lbl -Wl -D,__HIMEM__=0xC000 main.c sys.s fast.s gfx.s
 rm -f *.o
 # ld65 pysähtyy, jos jokin alue vuotaa yli (c64.cfg). Tässä vain vapaa tila alueittain:
 # ohjelma < $9800 (sinne latautuu grafiikka), muuttujat $0400-$07FF, HI KERNALin alla < $FFFA,

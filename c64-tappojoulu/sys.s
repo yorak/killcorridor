@@ -6,7 +6,8 @@
 .import _snowbase, _snowbuf
 .export _snow_step, _flow_n, _flow_sl, _flow_sh, _swap_pl
 .export _closest, _pcx, _pcy, _pal, _cl_d
-.import _pl, _pn
+.importzp _pl
+.import _pn
 .import popa
 .export _flow_pops, _flow_ovf, _irq_init, _frame_flag, _rnd, _seed, _fieldbg, _hudbg, _fscroll, _bordcol, _flow_start, _flow_run, _flow_cur, _flow_busy, _flow_reset
 
@@ -47,6 +48,7 @@ costtab:    .byte 1,3,3,2,1,1,1,1,1,1,1,1,1,1,1,1
 
 ; cc65 asettaa C-pinon MAINin loppuun ($9800) eli kasvamaan muuttujien päälle: siirretään vapaaseen muistiin.
 ; Kutsutaan kerran mainin alussa, kun pinossa ei ole mitään säilytettävää.
+.import __ZPGM_START__
 .export _stack_init
 .segment "BSS"
 budget:     .res 1
@@ -76,6 +78,11 @@ _irq_init:
         sei
         lda #$35                ; vain I/O näkyvissä, muu on RAMia
         sta 1
+        lda #0                  ; nollasivu tyhjäksi muuttujille: KERNAL on kirjoittanut siihen
+        ldx #<__ZPGM_START__
+@z:     sta 0,x
+        inx
+        bne @z
         lda #<nmi               ; RESTORE-näppäin
         sta $fffa
         lda #>nmi
@@ -551,7 +558,8 @@ _gib_phys:
         rts
 
 ; ---------------- zombien askellus: ajastimet ja naapurihaku ----------------
-.export _zdec, _zready, _nready, _zscan, _zs_c, _zs_k, _zs_bn, _zs_cd, _zs_r
+.export _zdec, _zready, _nready, _zscan
+.exportzp _zs_c, _zs_k, _zs_bn, _zs_cd, _zs_r
 .import _zlist, _ztm, _nz
 FL_PBOX = 64
 FL_PATH = 8
@@ -559,6 +567,7 @@ FL_PATH = 8
 _zready: .res 40
 .segment "BSS"
 _nready: .res 1
+.segment "ZPG": zeropage
 _zs_c:   .res 2
 _zs_k:   .res 1
 _zs_bn:  .res 2
@@ -817,26 +826,21 @@ sn_o:   lda _snowbase,x
 ; ---------------- void __fastcall__ swap_pl(u8 k): vaihtaa pelaajien tilat (pl <-> pn[k - 1]), k = 1-3 ----------------
 PLSIZE = 33                     ; sizeof(Player), main.c tarkistaa
 .macro SWAPPL n
-.local l
-        ldx #PLSIZE-3
-l:      .repeat 3, j
-        ldy _pl+j,x
-        lda _pn+n*PLSIZE+j,x
-        sta _pl+j,x
-        tya
-        sta _pn+n*PLSIZE+j,x
+        .repeat PLSIZE, j       ; auki kirjoitettuna: kaksi kertaa ruudussa jokaiselle paitsi pelaajalle 1
+        ldy _pl+j
+        lda _pn+n*PLSIZE+j
+        sta _pl+j
+        sty _pn+n*PLSIZE+j
         .endrepeat
-        dex
-        dex
-        dex
-        bpl l
         rts
 .endmacro
 _swap_pl:
         cmp #2
-        beq sw2
-        bcs sw3
-        SWAPPL 0
+        bne :+
+        jmp sw2
+:       bcc :+
+        jmp sw3
+:       SWAPPL 0
 sw2:    SWAPPL 1
 sw3:    SWAPPL 2
 
@@ -879,86 +883,3 @@ _closest:
         ldx #0
         rts
 
-; ---------------- u8 boxfree(void): mahtuuko 6x6-runko kohtaan (_bx, _by) ----------------
-.export _boxfree
-.import _bx, _by, _ROW
-.segment "BSS"
-bfx0:    .res 1
-bfx1:    .res 1
-.segment "CODE"
-_boxfree:
-        sec
-        lda _bx
-        sbc #3
-        tay
-        lda _bx+1
-        sbc #0
-        lsr
-        tya
-        ror
-        lsr
-        lsr
-        sta bfx0
-        clc
-        lda _bx
-        adc #2
-        tay
-        lda _bx+1
-        adc #0
-        lsr
-        tya
-        ror
-        lsr
-        lsr
-        sta bfx1
-        lda _by
-        sec
-        sbc #3
-        lsr
-        lsr
-        and #$fe                ; rivi * 2 = ROWin indeksi
-        sta tmp1
-        jsr bfrow
-        bne @no
-        lda _by
-        clc
-        adc #2
-        lsr
-        lsr
-        and #$fe
-        cmp tmp1
-        beq @yes
-        jsr bfrow
-        bne @no
-@yes:   lda #1
-        ldx #0
-        rts
-@no:    lda #0
-        tax
-        rts
-; Z=1 jos rivin molemmat ruudut ovat vapaat
-bfrow:  tax
-        lda _ROW,x
-        sta ptr1
-        sta ptr2
-        lda _ROW+1,x
-        clc
-        adc #>MAPA
-        sta ptr1+1
-        lda _ROW+1,x
-        adc #>OCCA
-        sta ptr2+1
-        ldy bfx0
-        lda (ptr1),y
-        cmp #16
-        bcs @bad
-        lda (ptr2),y
-        bne @bad
-        ldy bfx1
-        lda (ptr1),y
-        cmp #16
-        bcs @bad
-        lda (ptr2),y
-        rts
-@bad:   lda #1
-        rts

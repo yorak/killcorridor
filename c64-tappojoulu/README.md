@@ -164,8 +164,11 @@ A new game starts with the pyssy.
 
 - **Controls:** no keyboard, no build menu and no resource counters. Tools come from the sleigh one at a time.
   Grenades, rage, stone walls, gift bombs and pause are gone.
-- **Two players:** `Player` structs `pl` and `p2` in `main.c`. All player code works on `pl`, and
-  `swap_pl` in `sys.s` swaps the two for player 2's turn. At night the path search starts from both players.
+- **Players:** the `Player` struct `pl` in zero page is the player whose turn it is, and the array `pn` holds the others.
+  All player code works on `pl`; `swap_pl` in `sys.s` swaps another player in for their turn. At night the path search
+  starts from every player. The engine handles four, but there is no input for players 3 and 4 yet: only the
+  tests can add them (`dbg_joy`). With three or four, two take their turn in each frame, moving two frames' worth.
+- **Speed:** drawing, bullet rays, movement and collisions are in `fast.s`.
 - **Paths:** at dawn one search from the middle of the field gives the route, which is kept at `$C400`
   for the night. At night a second search tracks the players for the monsters that hunt. Monsters go
   through a wall only when walking around it costs more.
@@ -212,8 +215,10 @@ mkdir -p release; c1541 -format "tappojoulu,tj" d64 release/tappojoulu-rally.d64
 ```
 
 `build.sh` generates `gfx.s` and `musicdata.s`, then builds `tk.prg` (release), `tkrally.prg`
-(rally English: `-DRALLY` picks the second text of every `TR(fi, en)` in `main.c`) and `tkbot.prg` (play-test bot). It fails if the program grows past `$9800`. The music player and its data (in the bot build, the bot)
-run from the RAM under the KERNAL, and the C stack grows down from `$C000`. The graphics load at `$9800` (`c64.cfg`)
+(rally English: `-DRALLY` picks the second text of every `TR(fi, en)` in `main.c`) and `tkbot.prg` (play-test bot). It fails if the program grows past `$9800`,
+and prints the free space by area. The variables are at `$0400`, and the KERNAL ROM is switched out for the whole game: the `HI`
+segment (music player and data, world generation and title; in the bot build, the bot) runs from the RAM under it.
+The C stack grows down from `$C000`. The graphics load at `$9800` (`c64.cfg`)
 and are copied to video memory at startup, before the work tables take over that space.
 
 ## Tests
@@ -223,11 +228,11 @@ VICE requirements are the same as in the [base game](../c64-tappokaytava/README.
 
 | Command | What it checks |
 |---|---|
-| `python3 test/functest.py` | Real joystick ports, joining, no shooting by day, sleigh stock, every tool, spikes filling up, the Grand Krampus, the route and when monsters leave it, boxed-in caves, reviving, restart, presents, guns, combos and bullet time |
+| `python3 test/functest.py` | Real joystick ports, joining, no shooting by day, sleigh stock, every tool, spikes filling up, the Grand Krampus, the route and when monsters leave it, boxed-in caves, reviving, restart, presents, guns, combos and bullet time, and that four players move and fire exactly like one |
 | `python3 test/songs.py` | Song switching: title → day → night (speed by night) → dawn → day → death |
 | `python3 test/music.py <title\|day\|night> [length in 0.25 s]` | SID register dump: notes, hard restarts, player CPU time |
-| `python3 test/stress.py <1\|2> [gun 0–3]` | Night 8 with fast spawning, one or two players: monster count, path delay, fps |
-| `python3 test/profile.py <1\|2>` | Sampling profiler under the same load |
+| `python3 test/stress.py <1–4> [gun 0–3] [seed] [monster cap]` | Night 8 with a full field, everyone moving and firing: fps, monster count, path delay |
+| `python3 test/profile.py <1–4>` | Cycles per frame by function under the same load, from VICE's instruction history |
 | `python3 test/screenshots.py` | Title, sleigh, day, lights, night and present screenshots. `rally`: the rally English title |
 | `python3 test/sound.py night 3 12` then `python3 test/pitch.py snd_night.wav 3.4 12 0.16 300 1000` | Records a WAV in real time and prints the dominant pitches (needs numpy) |
 | `python3 test/demo.py` | Records the demo to `demo.wav`. Convert it with `ffmpeg -ss 2.3 -i demo.wav -af loudnorm -ac 1 -b:a 128k demo.mp3` |
@@ -250,5 +255,6 @@ Results at release, as the night the last player fell. The bot starts from night
 | Only shoots (seeds 1–3) | 4, 3, 3 | 7, 5, 4 |
 | Only shoots, clumsy (`nshoot`, seeds 1–3) | 2, 2, 3 | 2, 3, 3 |
 
-Under the heaviest load (night 8, fast spawning, with several
-Grand Krampuses) one player gets about 42 fps with 36 monsters. Two players get about 38 fps with 28, which is the cap in two-player games. Path updates lag up to about 2.4 s.
+Under the heaviest load (`stress.py`: night 8, full field, everyone moving and firing) one player gets about 48 fps with
+36 monsters, two about 46, three about 44 and four about 39 with 28, which is the cap with more than one player.
+Path updates take about 2 s, 3 s with four players.
