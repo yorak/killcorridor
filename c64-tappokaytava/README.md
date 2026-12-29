@@ -12,9 +12,9 @@ assembly. It runs at a full 50 fps on PAL. Joystick in port 2.
 
 ## Run
 
-- **VICE:** open `release/tappokaytava.d64` in `x64sc`, or drag it onto the window. Map a joystick
+- **VICE:** open `tappokaytava.d64` from the [releases page](https://github.com/yorak/killcorridor/releases) in `x64sc`, or drag it onto the window. Map a joystick
   or a keyset to **port 2**.
-- **Real C64 / SD2IEC / Ultimate:** `LOAD"*",8` then `RUN`. `release/tappokaytava.prg` also works on
+- **Real C64 / SD2IEC / Ultimate:** `LOAD"*",8` then `RUN`. `tappokaytava.prg` also works on
   its own. It has not been tested on real hardware.
 
 ## How to play
@@ -68,7 +68,7 @@ Requires cc65 (tested with 2.19) and Python 3.
 To make a disk image:
 
 ```sh
-c1541 -format "tappokaytava,tk" d64 release/tappokaytava.d64 -write tk.prg "tappokaytava"
+mkdir -p release; c1541 -format "tappokaytava,tk" d64 release/tappokaytava.d64 -write tk.prg "tappokaytava"
 ```
 
 ## Tests

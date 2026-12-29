@@ -18,8 +18,8 @@ Christmas melodies.
 
 ## Run
 
-- **VICE:** open `release/tappojoulu.d64` in `x64sc`. See [Linux setup](#linux-setup).
-- **Rally English:** `release/tappojoulu-rally.d64` is the same game with its instructions in *rallienglanti*, the
+- **VICE:** open `tappojoulu.d64` from the [releases page](https://github.com/yorak/killcorridor/releases) in `x64sc`. See [Linux setup](#linux-setup).
+- **Rally English:** `tappojoulu-rally.d64` is the same game with its instructions in *rallienglanti*, the
   English of Finnish rally and F1 drivers: Finnish sentences in English words, no articles ("now is night. krampus
   come!"). Gun names and combo shouts stay in Finnish. The commands below work with either disk.
 - **Real C64:** `LOAD"*",8` then `RUN`. It has not been tested on real hardware.
@@ -47,11 +47,11 @@ Tested on Ubuntu 24.04 with VICE 3.7.1.
 3. Start the game from this folder. With two gamepads:
 
    ```sh
-   x64sc -joydev2 4 -joydev1 5 release/tappojoulu.d64
+   x64sc -joydev2 4 -joydev1 5 tappojoulu.d64
    ```
 
 **No gamepads?** Two can play on one keyboard. Save this as `~/.config/vice/vicerc` (it replaces any
-VICE settings you already have there) and run `x64sc release/tappojoulu.d64`:
+VICE settings you already have there) and run `x64sc tappojoulu.d64`:
 
 ```ini
 [Version]
@@ -207,8 +207,8 @@ Requires cc65 (tested with 2.19) and Python 3.
 
 ```sh
 ./build.sh
-c1541 -format "tappojoulu,tj" d64 release/tappojoulu.d64 -write tk.prg "tappojoulu"
-c1541 -format "tappojoulu,tj" d64 release/tappojoulu-rally.d64 -write tkrally.prg "tappojoulu"
+mkdir -p release; c1541 -format "tappojoulu,tj" d64 release/tappojoulu.d64 -write tk.prg "tappojoulu"
+mkdir -p release; c1541 -format "tappojoulu,tj" d64 release/tappojoulu-rally.d64 -write tkrally.prg "tappojoulu"
 ```
 
 `build.sh` generates `gfx.s` and `musicdata.s`, then builds `tk.prg` (release), `tkrally.prg`

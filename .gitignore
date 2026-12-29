@@ -13,3 +13,5 @@ c64-*/*.txt
 web-*/tools/out/
 pc-tappojoulu/tappojoulu
 pc-tappojoulu/tappojoulu.exe
+c64-*/release/*.d64
+c64-*/release/*.prg
