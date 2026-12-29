@@ -214,11 +214,11 @@ A new game starts with the pyssy.
   | Day 3 | Greensleeves in A minor: flute and harp over a drone. *Dies irae* tolls under the second verse, and a clock and a heartbeat bring in the night |
   | Night 1 | Carol of the Bells ostinato in G minor over a descending bass, with an original lead theme, a breakdown and a build-up |
   | Night 2 | God Rest Ye Merry, Gentlemen as surf punk in E minor. "Comfort and joy" is a polka |
-  | Night 3 | In the Hall of the Mountain King: tiptoes in, and doubles its tempo bar by bar while the filter opens. Giggling goblins and a hard-sync siren |
+  | Night 3 | In the Hall of the Mountain King: tiptoes in and speeds up bar by bar, reaching a stampede in half a minute, about as long as an early night lasts. A longer night loops only the stampede. Giggling goblins and a hard-sync siren |
   | Dawn | Fanfare, then the song of the coming day |
   | Death | Short dirge |
 
-  Days and nights each go round in threes. From night 4 the night songs play faster: Carol of the Bells by a third.
+  Night songs loop until the last monster is dead, then the dawn fanfare cuts in. Days and nights each go round in threes. From night 4 the night songs play faster: Carol of the Bells by a third.
   Tempo is in sixteenths of a frame per step, so a song can speed up smoothly.
 
   The melodies are public domain: Jingle Bells (James Lord Pierpont, 1857), the Shchedryk

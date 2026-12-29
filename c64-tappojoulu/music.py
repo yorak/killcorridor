@@ -39,9 +39,10 @@ INS = [
     ('sleigh', 0x05, 0x00, 8, 0x00, 5, 11,     0, 0, [(0x81, A(94)), (0x81, A(89)), J(0)]),
     ('crash',  0x0a, 0x00, 8, 0x00, 5, 11,     0, 0, [(0x81, A(91)), HOLD]),
     # --- soittorasia, kello ja muut uusien kappaleiden äänet
-    # rasia: isku rengasmoduloituna bassolla (vain ääni 0), sitten puhdas kolmio
-    ('mbox',   0x09, 0x00, 8, 0x00, 5, 11,     0, 0, [(0x15, 24), (0x15, 12), (0x11, 12), HOLD]),
-    ('ting',   0x0b, 0x00, 1, 0x18, 1, 3,      0, 0, [(0x41, 19), (0x41, 12), (0x41, 0), HOLD]),
+    # chime: isku rengasmoduloituna bassolla (vain ääni 0), sitten kolmio. Rasia on pehmeää kolmiota: ohut pulssi vihloi
+    ('chime',  0x09, 0x00, 8, 0x00, 5, 11,     0, 0, [(0x15, 24), (0x15, 12), (0x11, 12), HOLD]),
+    ('mbox',   0x18, 0x00, 8, 0x00, 5, 11,     0, 0, [(0x11, 0), HOLD]),
+    ('ting',   0x0b, 0x00, 8, 0x00, 5, 11,     0, 0, [(0x11, 12), (0x11, 0), HOLD]),
     ('harp',   0x09, 0x00, 1, 0x18, 1, 3,      0, 0, [(0x51, 12), (0x11, 12), (0x11, 0), HOLD]),
     ('tuba',   0x16, 0x68, 8, 0x30, 6, 10,     0, 0x70, [(0x41, -2), (0x41, -1), (0x41, 0), HOLD]),
     ('drone',  0x3a, 0x79, 6, 0x18, 4, 10,     0, 0x58, [(0x21, 0), (0x41, 0), J(0)]),
@@ -50,7 +51,7 @@ INS = [
     ('tock',   0x03, 0x00, 8, 0x00, 5, 11,     0, 0, [(0x41, A(84)), (0x11, A(79)), HOLD]),
     ('bomb',   0x08, 0xa9, 8, 0x00, 5, 11,     0, 0, [(0x11, 0), SLIDE(-38)]),
     ('boom',   0x0c, 0x00, 8, 0x00, 5, 11,     0, 0, [(0x41, A(38)), (0x81, A(60)), SLIDE(-12)]),
-    ('wind',   0x00, 0xa0, 8, 0x00, 5, 11,     0, 0, [(0x81, A(88)), (0x41, A(60)), (0x40, A(60)), (0x40, A(60)), (0x40, A(60)), J(0)]),
+    ('wind',   0x00, 0xa0, 8, 0x00, 5, 11,     0, 0, [(0x81, A(68)), (0x11, A(55)), (0x10, A(55)), (0x10, A(55)), (0x10, A(55)), J(0)]),
     ('heart',  0x07, 0x00, 8, 0x00, 5, 11,     0, 0x60, [(0x41, A(33)), (0x41, A(28)), (0x11, A(24)), HOLD]),
     ('surf',   0x05, 0x79, 2, 0x28, 1, 6,      0, 0, [(0x51, 0), (0x41, 0), (0x41, 12), (0x41, 0), HOLD]),
     ('pizz',   0x06, 0x00, 4, 0x20, 3, 8,      0, 0x90, [(0x41, 12), (0x41, 0), HOLD]),
@@ -225,9 +226,9 @@ pat('g_ea', 'iharp A3/2 E4/2 C5/2 E3/2 B3/2 G#4/2')
 pat('g_tick', 'itick C4/6 itock C4/6')
 pat('g_ticks', 'itick C4/3 itock C4/3 itick C4/3 itock C4/3')
 pat('g_can1', 'iflute r/6 G4/6 G4/3 F#4/1 E4/2 D4/4 B3/2')
-pat('g_can2', 'imbox E5/2 C5/2 A4/2 E5/2 C5/2 A4/2 E5/2 B4/2 G#4/2 E4/6')
-pat('dies', 'imbox C5/6 B4/6 C5/6 A4/6 B4/6 G4/6 A4/6 G#4/6')
-pat('dies2', 'imbox C5/6 B4/6 C5/6 A4/6 A4/6 G#4/6 A4/12')
+pat('g_can2', 'ichime E5/2 C5/2 A4/2 E5/2 C5/2 A4/2 E5/2 B4/2 G#4/2 E4/6')
+pat('dies', 'ichime C5/6 B4/6 C5/6 A4/6 B4/6 G4/6 A4/6 G#4/6')
+pat('dies2', 'ichime C5/6 B4/6 C5/6 A4/6 A4/6 G#4/6 A4/12')
 pat('g_dr', 'idrone A1/12')
 pat('g_pul', 'ibass A2/4 r/2 E3/3 r/1 E3/2')
 pat('g_hrt', 'iheart C2/2 C2/4 iheart C2/2 C2/4')
@@ -266,7 +267,7 @@ pat('r_w', 'iarpmin E4/3 E4/3 E4/2 E4/3 E4/3 E4/2')
 pat('r_wM', 'iarpmaj E4/3 E4/3 E4/2 E4/3 E4/3 E4/2')
 
 # --- yö 3: Vuorenpeikkojen luola, h-molli, 4/4, kahdeksasosa = 2 askelta, tahti = 16.
-# Hiipii, kiihtyy joka tahdissa ja ryntää. Suodin aukeaa samaa tahtia.
+# Hiipii, kiihtyy joka tahdissa ja ryntää, kunnes yö loppuu. Suodin aukeaa samaa tahtia.
 KA1 = 'B3/2 C#4/2 D4/2 E4/2 F#4/2 D4/2 F#4/4 '
 KA2 = 'F4/2 C#4/2 F4/4 E4/2 C4/2 E4/4 '
 KA3 = 'B3/2 C#4/2 D4/2 E4/2 F#4/2 D4/2 F#4/2 B4/2 A4/2 F#4/2 D4/2 F#4/2 A4/8'
@@ -294,9 +295,7 @@ pat('k_s3', 'istab B4/2 istab B4/2 istab B4/2 istab B4/2 istab F#4/2 istab F#4/2
 pat('k_s4', 'istab B4/12 r/4')
 pat('k_sb1', 'ikfast B1/2 r/2 ikfast B1/2 r/2 ibass B1/2 F#2/2 B1/2 F#2/2')
 pat('k_sb4', 'ikbass B1/12 r/4')
-pat('k_end1', 'r/16 r/4 iboom C4/12')
-pat('k_end2', 'r/16 r/8 itoe B5/2 r/6')
-pat('k_end3', 'r/16 r/16')
+
 
 # ---------------- kappaleet ----------------
 def TEMPO(x): return ('CMD', 0xf0, round(x * 16))
@@ -414,31 +413,33 @@ pat('I_surf', 'isurf')
 pat('r_up5', 'iarpmaj E4/2 E4/2 E4/2 E4/2 E4/2 E4/2 ')
 pat('r_up6', 'ipower E5/4')
 
-# Vuorenpeikkojen luola: tempo tahti tahdilta 6 -> 3
-NB = 48
+# Vuorenpeikkojen luola: tempo tahti tahdilta 5,5 -> 3. Silmukka on pelkkää ryntäystä, hiipiminen ei palaa
+NB = 24                                 # yö kestää usein vain puoli minuuttia: täysi vauhti silloin
 def ramp(drums):
     out, k = [], 0
     for d in drums:
-        if k <= NB:
-            out.append(TEMPO(6 * 0.5 ** (k / NB)))
+        if k < NB:
+            out.append(TEMPO(5.5 * (3 / 5.5) ** (k / (NB - 1))))
         out.append(d)
         k += PATS[d][1] // 16
     return out
-kd = (['k_r'] * 3 + ['k_g1'] + ['k_r', 'k_h', 'k_h', 'k_g1'] + ['k_h', 'k_h', 'k_h', 'k_g2'] * 2 +
-      ['k_h2', 'k_h2', 'k_h2', 'k_g2'] + ['k_h2', 'k_h2', 'k_h2', 'k_f'] +
-      ['k_h2', 'k_h2', 'k_h2', 'k_f'] * 2 + ['k_h3', 'k_h3', 'k_h3', 'k_f'] + ['k_h3', 'k_h3', 'k_h3', 'k_f'] + ['k_si', 'k_si', 'k_h3', 'k_h3', 'k_h3', 'k_f'])
-FLOOR = [0x18, 0x20, 0x28, 0x30, 0x38, 0x40, 0x40, 0x48, 0x50, 0x58, 0x60, 0x68]
-BK = ['k_p'] * 4 + ['k_pb'] * 2 + ['k_k'] * 4 + ['k_kk'] * 2
 troll = [
-    ramp(kd) + ['k_h3', 'k_h3', 'k_h3', 'k_h3', 'k_h3', 'k_f', 'k_f', 'd_cr16', 'k_end1'],
-    ['I_toe', T(-12), 'k_a', 'k_a', T(-12), 'k_b', 'k_b', T(0), 'k_a', 'k_a',
-     'I_gnome', T(0), 'k_a', 'k_a', 'k_b', 'k_b', 'I_power', T(12), 'k_a', 'k_a', T(0)] +
-    ['k_s1', 'k_s2', 'k_s1', 'k_s2', 'k_s3', 'k_s3', 'k_s1', 'k_s4', 'k_end2'],
-    sum([[FLT(FLOOR[k]), T(7 if k in (2, 3, 8, 9) else 0)] + [BK[k]] * 4 for k in range(12)], []) + [T(0)] +
-    ['k_sb1'] * 4 + ['k_kk', 'k_kk', 'k_sb1', 'k_sb4', 'k_end3'],
+    ramp(['k_r', 'k_r', 'k_r', 'k_g1', 'k_r', 'k_h', 'k_h', 'k_g1', 'k_h', 'k_h', 'k_h', 'k_g2',
+          'k_h2', 'k_h2', 'k_h2', 'k_g2', 'k_h2', 'k_h2', 'k_h2', 'k_f', 'k_h3', 'k_h3', 'k_h3', 'k_f']) +
+    [LOOP] + ['k_h2', 'k_h2', 'k_h2', 'k_g2'] * 2 + ['k_h3', 'k_h3', 'k_h3', 'k_f'] * 2 + ['k_si', 'k_si', 'k_h3', 'k_h3', 'k_h3', 'k_f'] +
+    ['k_h3', 'k_h3', 'k_h3', 'k_h3', 'k_h3', 'k_f', 'k_f', 'd_cr16', 'k_r'],
+    ['I_toe', T(-12), 'k_a', 'k_a', 'k_b', 'I_gnome', T(0), 'k_b', 'k_a', 'I_power', 'k_a',
+     LOOP, 'I_power', T(0), 'k_a', T(12), 'k_a', T(0), 'k_b', 'k_b', T(12), 'k_a', 'k_a', T(0)] +
+    ['k_s1', 'k_s2', 'k_s1', 'k_s2', 'k_s3', 'k_s3', 'k_s1', 'k_s4', 'k_toe'],
+    sum([[FLT(f), T(t)] + [b] * 4 for f, t, b in ((0x18, 0, 'k_p'), (0x22, 0, 'k_p'), (0x2c, 7, 'k_pb'),
+                                                   (0x3a, 7, 'k_k'), (0x48, 0, 'k_k'), (0x58, 0, 'k_kk'))], []) +
+    [LOOP, FLT(0x68), T(0)] + ['k_kk'] * 8 + [T(7)] + ['k_kk'] * 8 + [T(0)] + ['k_kk'] * 8 +
+    ['k_sb1'] * 4 + ['k_kk', 'k_kk', 'k_sb1', 'k_sb4', 'k_r'],
 ]
+# hetken hiljaisuus, yksi varvas, ja lauma jatkaa
+pat('k_toe', 'r/8 itoe B5/2 r/6')
 pat('d_cr16', 'icrash C4/16')
-troll = [v + [LOOP] for v in troll]
+
 
 SONGS = [  # (nimi, tempo ruutua/askel, groove, suotimen pohja, seuraava, resonanssi+äänet, tyyppi, nopeutus, äänet)
     ('title', 6, 0, 0x30, 255, 0xa4, 0x1f, 0, title),
@@ -449,7 +450,7 @@ SONGS = [  # (nimi, tempo ruutua/askel, groove, suotimen pohja, seuraava, resona
     ('tree', 7, 0, 0x38, 255, 0x84, 0x1f, 0, tree),
     ('sleeves', 7.5, 0, 0x28, 255, 0xc4, 0x1f, 0, sleeves),
     ('god', 3.75, 0, 0x38, 255, 0xc4, 0x1f, 0.75, god),
-    ('troll', 6, 0, 0x18, 255, 0xd4, 0x1f, 0.75, troll),
+    ('troll', 5.5, 0, 0x18, 255, 0xd4, 0x1f, 0.75, troll),
 ]
 
 def steps_of(order):

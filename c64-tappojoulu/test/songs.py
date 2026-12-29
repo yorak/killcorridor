@@ -18,7 +18,7 @@ v.go(); time.sleep(2.5)
 check('otsikko', 'title', 6)
 v.start(); v.wait_frames(10)
 check('päivä 1', 'day', 5)
-NIGHTS = [('night', 4), ('god', 3.75), ('troll', 6), ('night', 3), ('god', 3), ('troll', 5.25), ('night', 3)]
+NIGHTS = [('night', 4), ('god', 3.75), ('troll', 5.5), ('night', 3), ('god', 3), ('troll', 4.75), ('night', 3)]
 DAYS = [('tree', 6.625), ('sleeves', 7.5), ('day', 5)]
 for n, (s, t) in enumerate(NIGHTS):
     v.setpl(0, 'php', 100)
