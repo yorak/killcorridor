@@ -2,8 +2,14 @@
 
 ## 1. First players, December 2026
 
-Before version 1.1. Two rounds, first with 2 players, then with 4. Xbox pads, and one player on the keyboard.
-They got to night 6.
+Before version 1.1, on Windows 11. Xbox and PS3 pads, some wired and some wireless, and one player on the keyboard.
+
+| Round | Players | Got to |
+|---|---|---|
+| 1 | 2 | Night 4, as far as remembered |
+| 2 | 4 | Night 6 |
+
+The frame rate seemed fine, but the picture stuttered often. The reason is not known.
 
 | What they said | In 1.1 |
 |---|---|
@@ -21,5 +27,7 @@ little over 8. Night 6 is between them, so the difficulty was left alone.
 - Are the days too short now?
 - Is it clumsy to change weapons with many of them?
 - Is it too easy to hit friends while the presents are out?
-- Not noted this time: the operating system, how the pads were connected, frame rate, sound, and which round got to night 6.
-- Not tried yet: PS3 pads, and several couches over the network.
+- When does it stutter: at explosions, with a large horde, or at random? Does `-quality 2` help? Which graphics card?
+- Did the PS3 pads get the right button names? On Windows their driver may present them as Xbox pads.
+- Not noted this time: sound.
+- Not tried yet: several couches over the network.

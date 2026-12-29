@@ -113,7 +113,7 @@ If a pad does nothing:
 4. No rumble but otherwise fine: the device is readable but not writable. The same udev rules help.
 5. Close Steam: its controller support can add a second, virtual pad.
 
-Xbox pads have been played with, PS3 pads not yet. If the buttons are mixed up, the mapping is in `input.go`.
+Xbox and PS3 pads have been played with on Windows 11, but not on Linux. If the buttons are mixed up, the mapping is in `input.go`.
 
 **The Santas** differ in build and voice, not in strength: Dime-a-Dozen, Beanpole, Shortbread, Plum
 Pudding, Brother Bulk (a broad-shouldered monk) and Big Bottom. The ring at their feet shows whose is
@@ -370,5 +370,5 @@ Shared games are played by bots over a simulated bad network (`session/`), where
 and rooms are opened over real sockets with a small broker of our own (`link/`). Hole punching was tried by hand between two
 simulated home routers. The brokers and STUN servers on the internet have not been tried from the development machine, which cannot reach them.
 
-What players have said, and what came of it, is in [PLAYTEST.md](PLAYTEST.md). Not checked on hardware: PS3 pads, real sound
-output, the Windows build, and frame rate on a real graphics card.
+What players have said, and what came of it, is in [PLAYTEST.md](PLAYTEST.md). It has been played on Windows 11,
+where it stutters for a reason not yet known. Not checked on hardware: pads on Linux, and real sound output.
