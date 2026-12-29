@@ -1979,11 +1979,7 @@ static void game_update(void) {
     if (dbg_mode == 2) {
         if (!(frame & 1)) SWAP();
         if ((frame & 1) || pl.on) {
-            __asm__("sei");
-            POKE(1, 0x35);
             bot();
-            POKE(1, 0x36);
-            __asm__("cli");
         }
         if (!(frame & 1)) SWAP();
     }
@@ -2141,11 +2137,12 @@ static void title(void) {
 }
 
 /* ---------------- alustus ---------------- */
-extern u8 _MUS_RUN__[], _MUS_LOAD__[], _MUS_SIZE__[];
+extern u8 _HI_RUN__[], _HI_LOAD__[], _HI_SIZE__[];
 static void sys_init(void) {
     static u16 i;
     static const u8 *p;
     static u8 code, old;
+    POKE(0xD011, 0x0B); /* muuttujat ovat vielä näkyvässä ruutumuistissa: kuva pois irq_initiin asti */
     for (i = 0; i < 25; ++i) ROW[i] = i * 40;
     __asm__("sei");
     old = PEEK(1);
@@ -2160,12 +2157,11 @@ static void sys_init(void) {
         p += 8;
     }
     memcpy(SPRM, gfx_sprites, gfx_nsprites * 64);
-    memcpy(_MUS_RUN__, _MUS_LOAD__, (u16)_MUS_SIZE__); /* soitin tai botti KERNALin alle */
+    memcpy(_HI_RUN__, _HI_LOAD__, (u16)_HI_SIZE__); /* soitin tai botti KERNALin alle */
     memcpy(waterA, CHR + 75 * 8, 8);
     memcpy(litA, CHR + 89 * 8, 8);
     POKE(0xDD00, (PEEK(0xDD00) & 0xFC) | 0); /* VIC-pankki 3 */
     POKE(0xD018, 0x02);
-    POKE(0x288, 0xC0);
     /* CIA1-portit tuloiksi: näppäimistön sarakkeita ei ajeta, joten ohjaimet lukevat puhtaasti */
     POKE(0xDC02, 0);
     POKE(0xDC03, 0);

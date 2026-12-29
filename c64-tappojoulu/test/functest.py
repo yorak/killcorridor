@@ -274,7 +274,7 @@ def guns(port):
     v = boot(port, (16, 16)); v.wait_frames(5); v.setpl(0, 'px', 20, 0, 150); v.setpl(1, 'px', 36, 0, 150)
     gifts = lambda: [i for i, f in enumerate(v.peek(FL, 920)) if f & 2]
     while v.peek('sl_st')[0] != 3:
-        v.wait_frames(20); assert not gifts()
+        v.wait_frames(10); assert not gifts()  # lahja lentää 18 ruutua: pidempi askel voisi hypätä sen yli
     v.wait_frames(8); v.shot(SC + 'p_heitto.png'); v.wait_frames(70)
     a = gifts(); fl = v.peek(FL, 920)
     check('pukki heittää lähtiessään kolme lahjaa, ei reitille', len(a) == 3 and not any(fl[i] & 8 for i in a), a)

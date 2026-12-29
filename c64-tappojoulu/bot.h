@@ -3,15 +3,16 @@
    bot_lvl 0: rakentaa ja ampuu, 1: ampuu vain, 2: ei tee mitään
    Suunnitelma: puuseinäkehä kentän keskelle, aukko itään, piikit ja kuopat aamun reitille,
    valot reitin lähimpiin kuusiin. Yöllä seistään aukon linjalla. */
-/* botin koodi ajetaan KERNALin alta kuten julkaisun soitin (sys.s, c64.cfg) */
-#pragma code-name(push, "MUS")
-#pragma rodata-name(push, "MUS")
+/* botin koodi on KERNALin alla kuten julkaisun soitin (c64.cfg) */
+#pragma code-name(push, "HI")
+#pragma rodata-name(push, "HI")
 #pragma codesize(push, 100) /* tila loppuu kesken, nopeus riittää */
 u8 bot_lvl, bot_lag; /* bot_lag 32: joka toinen 0,6 s pätkä menee ihmetellessä */
 u16 bot_stuck[2];
-/* $0400: BASICin vanha ruutumuisti */
-static u8 bdist0[NC];
-static u8 *const bdist[2] = {bdist0, (u8 *)0x0400};
+#pragma bss-name(push, "BIGBSS") /* $0400:n muuttujasivut eivät riitä */
+static u8 bdist0[NC], bdist1[NC];
+#pragma bss-name(pop)
+static u8 *const bdist[2] = {bdist0, bdist1};
 static u16 bgoal[2] = {0xffff, 0xffff};
 static u8 bage[2], blast[2], bcnt[2];
 u16 bskip[2], bopc[2], btgt[2], bstand[2]; /* suunnitelma muistissa: kohde ja seisomaruutu */

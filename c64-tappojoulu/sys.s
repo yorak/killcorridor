@@ -51,10 +51,6 @@ costtab:    .byte 1,3,3,2,1,1,1,1,1,1,1,1,1,1,1,1
 .export _stack_init
 .segment "CODE"
 _stack_init:
-        lda #<nmi               ; RESTORE-näppäin, kun ROM on poissa soittimen ajan
-        sta $fffa
-        lda #>nmi
-        sta $fffb
         lda #<$C000
         sta sp
         lda #>$C000
@@ -65,18 +61,23 @@ nmi:    rti
 
 ; ---------------- raster-IRQ: kaksi jakoa ----------------
 ; rivi 68 (pelikentän 1. rivi = peruskallio peittää värinvaihdon): kentän tausta + vieritys
-; rivi 250: HUD-tausta, frame_flag, musiikki. CIA-IRQ ja KERNALin näppäimistöluku pois.
+; rivi 250: HUD-tausta, frame_flag, musiikki. CIA-IRQ pois, KERNAL-ROM pois: omat vektorit sen alla.
 _irq_init:
         sei
+        lda #$35                ; vain I/O näkyvissä, muu on RAMia
+        sta 1
+        lda #<nmi               ; RESTORE-näppäin
+        sta $fffa
+        lda #>nmi
+        sta $fffb
         lda #$7f
         sta $dc0d
         lda $dc0d
         lda #<irq
-        sta $0314
+        sta $fffe
         lda #>irq
-        sta $0315
-        lda $d011
-        and #$7f
+        sta $ffff
+        lda #$1b                ; kuva päälle (sys_init sammutti)
         sta $d011
         lda #250
         sta $d012
@@ -89,10 +90,15 @@ _irq_init:
         cli
         rts
 irq:
+        pha
+        txa
+        pha
+        tya
+        pha
         lda #$ff
         sta $d019
         lda irqstate
-        bne @bot
+        bne irqbot
         lda _fieldbg
         sta $d021
         lda _fscroll
@@ -101,8 +107,13 @@ irq:
         sta $d012
         lda #1
         sta irqstate
-        jmp $ea81
-@bot:   lda _hudbg
+irqend: pla
+        tay
+        pla
+        tax
+        pla
+        rti
+irqbot:   lda _hudbg
         sta $d021
         lda #$18
         sta $d016
@@ -115,13 +126,9 @@ irq:
         lda #1
         sta _frame_flag
 .ifndef BOT
-        lda #$35                ; soitin on KERNALin alla
-        sta 1
         jsr _music_play
-        lda #$36
-        sta 1
 .endif
-        jmp $ea81               ; ei $EA31: näppäimistöä ei lueta lainkaan
+        jmp irqend
 
 ; ---------------- u8 rnd(void): 16-bit Galois LFSR ----------------
 _rnd:
