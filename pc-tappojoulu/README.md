@@ -9,9 +9,11 @@ theme and monsters, on a larger map, with lit and very bloody graphics.
 
 ## Run
 
-- **Linux:** unpack `release/tappojoulu-linux-x64.tar.gz` and run `./tappojoulu`. Needs glibc 2.34
+Download the game from the [releases page](https://github.com/yorak/killcorridor/releases).
+
+- **Linux:** unpack `tappojoulu-linux-x64.tar.gz` and run `./tappojoulu`. Needs glibc 2.34
   or newer, X11 (or XWayland) and OpenGL. Sound uses PulseAudio/PipeWire or ALSA.
-- **Windows:** unpack `release/tappojoulu-windows-x64.zip` and run `tappojoulu.exe`.
+- **Windows:** unpack `tappojoulu-windows-x64.zip` and run `tappojoulu.exe`.
 
 | Flag | Effect |
 |---|---|

@@ -15,3 +15,5 @@ pc-tappojoulu/tappojoulu
 pc-tappojoulu/tappojoulu.exe
 c64-*/release/*.d64
 c64-*/release/*.prg
+pc-tappojoulu/release/*.tar.gz
+pc-tappojoulu/release/*.zip

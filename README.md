@@ -27,6 +27,6 @@ terrain to funnel it into kill corridors and mow it down.
 | [![Tappokäytävä web](web-tappokaytava/screenshots/night-corridor.jpg)](web-tappokaytava/) | [![Tappokäytävä C64](c64-tappokaytava/screenshots/night8-horde.png)](c64-tappokaytava/) | [![Tappojoulu](c64-tappojoulu/screenshots/night.png)](c64-tappojoulu/) |
 
 Each folder has its own README with controls, build steps and tests. Ready-to-run C64 images
-(`.prg`, `.d64`) are on the [releases page](https://github.com/yorak/killcorridor/releases), and PC binaries in `pc-tappojoulu/release/`.
+(`.prg`, `.d64`) and PC binaries are on the [releases page](https://github.com/yorak/killcorridor/releases).
 
 In-game text is Finnish, except in Tappojoulu PC, which is in English.
