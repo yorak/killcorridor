@@ -22,11 +22,14 @@ terrain to funnel it into kill corridors and mow it down.
 | [`c64-tappojoulu/`](c64-tappojoulu/) | **Tappojoulu** | Commodore 64 Christmas edition: joystick only, 1–2 players, Santa brings the tools by sleigh, SID soundtrack |
 | [`pc-tappojoulu/`](pc-tappojoulu/) | **Tappojoulu PC** | Linux and Windows, co-op for 1–6 players on one screen, or on several couches over the network (Go) |
 
-| [Tappokäytävä](web-tappokaytava/) | [Tappokäytävä C64](c64-tappokaytava/) | [Tappojoulu](c64-tappojoulu/) |
-|---|---|---|
-| [![Tappokäytävä web](web-tappokaytava/screenshots/night-corridor.jpg)](web-tappokaytava/) | [![Tappokäytävä C64](c64-tappokaytava/screenshots/night8-horde.png)](c64-tappokaytava/) | [![Tappojoulu](c64-tappojoulu/screenshots/night.png)](c64-tappojoulu/) |
+| [Tappokäytävä](web-tappokaytava/) | [Tappokäytävä C64](c64-tappokaytava/) |
+|:---:|:---:|
+| [![Tappokäytävä web](web-tappokaytava/screenshots/night-corridor-small.jpg)](web-tappokaytava/) | [![Tappokäytävä C64](c64-tappokaytava/screenshots/night8-horde.png)](c64-tappokaytava/) |
+| [**Tappojoulu C64**](c64-tappojoulu/) | [**Tappojoulu PC**](pc-tappojoulu/) |
+| [![Tappojoulu C64](c64-tappojoulu/screenshots/night.png)](c64-tappojoulu/) | [![Tappojoulu PC](pc-tappojoulu/release/night.jpg)](pc-tappojoulu/) |
 
 Each folder has its own README with controls, build steps and tests. Ready-to-run C64 images
 (`.prg`, `.d64`) and PC binaries are on the [releases page](https://github.com/yorak/killcorridor/releases).
 
-In-game text is Finnish, except in Tappojoulu PC, which is in English.
+In-game text is Finnish, except in Tappojoulu PC, which is in English. Tappojoulu C64 also comes in
+rally English: `tappojoulu-rally.d64` on its [release](https://github.com/yorak/killcorridor/releases/tag/c64-tappojoulu-v1.0).
