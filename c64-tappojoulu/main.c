@@ -176,7 +176,6 @@ u8 nalive; /* pelaajia kentällä */
 /* 1 = pelaajia on 3-4: parit (1, 2) ja (3, 4) pelaavat vuororuuduin, kaksi ruutua kerralla. Liike lasketaan
    kummankin ruudun ohjaimesta (ojoy, joy), ja ajastimet kulkevat kaksi askelta, joten vauhti ja tulinopeus ovat samat */
 u8 quad;
-#define TURN(k) (!quad || ((k) >> 1) == ((u8)frame & 1))
 /* hirviöitä kentällä enintään, kun pelaajia on 1-4: pelaajat vievät ruutuaikaa */
 u8 zmax[4] = {36, 28, 28, 28};
 /* spritet: pelaajat 3-4 käyttävät kohderuutujen paikkoja 5-6, joten silloin kohderuutuja ei näy */
@@ -508,13 +507,13 @@ static void hud_player(Player *p, u8 f, u8 x, u8 num) {
         SCR[x] = num;
         COLR[x] = num == '1' ? 5 : 6; /* merkkivärit 8-15 olisivat monivärisiä */
         if (p->on == FALLEN) puts_at(x + 1, 0, TR(" kaatui      ", " is finish   "), 2);
-        else bar(x + 3, 0, (u8)((p->php * 8) / 25), 8, p->php > 30 ? 5 : 2);
+        else bar(x + 3, 0, p->php >= 100 ? 32 : (p->php >> 2) + (p->php >> 4), 8, p->php > 30 ? 5 : 2);
     }
     if (p->on == FALLEN) {
         if (!msg_t) puts_at(x, 1, "          ", 1);
         return;
     }
-    if (f & H_HEAT) bar(x + 11, 0, (u8)(p->heat / 7), 3, p->overheat ? 2 : 7);
+    if (f & H_HEAT) bar(x + 11, 0, p->heat >> 3, 3, p->overheat ? 2 : 7);
     if (f & H_ITEM) {
         /* päivällä pyssy on kotelossa: himmeä */
         k = p->item ? 3 + p->item : p->gun;
@@ -1277,8 +1276,8 @@ void alert(void); /* fast.s: osuma tai läheltä piti kääntää reittiä kulke
 static void fire_gun(void) {
     shooter = BIT[pi];
     ray(pl.pdir);
-    alert();
     if (pl.gun == G_SHOT) {
+        alert();
         ray((pl.pdir + 1) & 7);
         ray((pl.pdir + 7) & 7);
     }
@@ -1357,6 +1356,7 @@ void calc_pbox(void);           /* rungon alla olevien ruutujen FL_PBOX-merkit, 
 void share_pbox(void);          /* muiden pelaajien merkit takaisin (saattoivat olla samoja) */
 void pl_cell(void);             /* pcx, pcy, pl.pc */
 void __fastcall__ pl_sprite(u8 pic);
+u8 __fastcall__ cool(u8 fire);  /* kuumuus ja suoja-aika ruudun eteenpäin, 1 = palkki muuttui */
 /* avaa lahjan ruudussa pl.pc: pyssy tupsahtaa viereen, sivuun kulkusuunnasta,
    joten ei-toivottua ei poimi vahingossa kävelemällä eteenpäin */
 static void open_gift(void) {
@@ -1456,17 +1456,11 @@ static void player_update(void) {
     } else if (phase == 1) {
         if (fpress) S_DENY();
     } else if (fire && !pl.fire_cd && !pl.overheat) { fire_gun(); pl.fire_cd -= w; }
-    if (pl.fire_cd + 1 < GCD[pl.gun] || !pl.fire_cd) SPCOL(SPN[pi]) = pl.pinv & 2 ? 2 : PCOL[pi];
+    if ((u8)(pl.fire_cd + 1) < GCD[pl.gun] || !pl.fire_cd) SPCOL(SPN[pi]) = pl.pinv & 2 ? 2 : PCOL[pi];
     /* jäähdytys */
-    for (w = 0; w <= quad; ++w) {
-        if (pl.heat) {
-            --pl.heat;
-            if (pl.heat && !pl.overheat && !fire) --pl.heat;
-            if (pl.overheat && pl.heat < 30) pl.overheat = 0;
-            if (((frame - w) & 3) == 0) hud_dirty |= HB(H_HEAT);
-        }
-        if (pl.pinv) --pl.pinv;
-    }
+    w = cool(fire);
+    if (quad) w |= cool(fire);
+    if (w) hud_dirty |= HB(H_HEAT);
     /* sprite */
     if (pl.pdir == 6) spr = 132;
     else if (pl.pdir == 2) spr = 134;
@@ -1928,7 +1922,7 @@ static void player_turn(void) {
 }
 
 static void game_update(void) {
-    static u8 k, tick;
+    static u8 k, kend, tick;
     ++frame;
     ++dbg_frames;
     if (dbg_cmd == 1) { dbg_cmd = 0; draw_all(); flow_dirty = 1; if (phase == 1) route_dirty = 1; }
@@ -1943,9 +1937,12 @@ static void game_update(void) {
     }
 #endif
     quad = nalive > 2;
-    if (TURN(0)) player_turn();
-    for (k = 1; k < 4; ++k) {
-        if (!TURN(k) || (PP[k]->on != ALIVE && (PP[k]->on != OFF || phase >= 3 || !((PP[k]->joy | PP[k]->edge) & 16)))) continue;
+    k = 0;
+    kend = 4;
+    if (quad) { k = ((u8)frame & 1) << 1; kend = k + 2; }
+    if (!k) { player_turn(); k = 1; }
+    for (; k < kend; ++k) {
+        if (!pal[k] && (PP[k]->on != OFF || phase >= 3 || !((PP[k]->joy | PP[k]->edge) & 16))) continue;
         SWAP(k);
         player_turn();
         SWAP(k);
@@ -2122,6 +2119,9 @@ static void sys_init(void) {
     }
     memcpy(SPRM, gfx_sprites, gfx_nsprites * 64);
     memcpy(_HI_RUN__, _HI_LOAD__, (u16)_HI_SIZE__); /* soitin tai botti KERNALin alle */
+    /* luotirata katsoo reunalla rivin verran taulukon ohi: occ:n ja sitä edeltävän fl:n loppu tyhjiksi */
+    memset(occ + NC, 0, 104);
+    memset(fl + NC, 0, 104);
     memcpy(waterA, CHR + 75 * 8, 8);
     memcpy(litA, CHR + 89 * 8, 8);
     POKE(0xDD00, (PEEK(0xDD00) & 0xFC) | 0); /* VIC-pankki 3 */

@@ -4,7 +4,7 @@
 .import _zhurt, _destroy_cell, _explode_q, _bed_over
 .import _grasscol, _sl_tile, _zc, _msbx, _pcx, _pcy, _pn, _zlist, _nz
 .exportzp _pl, _pi, _frame, _dc, _phase, _tac, _tach, _tacl, _d_ch, _d_cl, _ray_s
-.export _draw, _drawc, _tmp_put, _tmp_update, _tmp_clear, _ray, _move, _calc_pbox, _share_pbox, _alert, _zset_ch, _pl_cell, _pl_sprite
+.export _draw, _drawc, _tmp_put, _tmp_update, _tmp_clear, _ray, _move, _calc_pbox, _share_pbox, _alert, _cool, _zset_ch, _pl_cell, _pl_sprite
 
 ; Player-rakenteen kentät (main.c)
 PX = 0
@@ -13,6 +13,9 @@ PC = 4
 PBOX = 6
 SIG = 14
 PDIR = 18
+PINV = 20
+HEAT = 22
+OVERH = 23
 ON = 30
 GUN = 31
 PLSIZE = 33
@@ -55,9 +58,11 @@ p1:     .res 2
 p2:     .res 2
 df:     .res 1
 rc:     .res 2                  ; luotirata: ruutu, seuraava ruutu
-rn:     .res 2
+rpm:    .res 2                  ; map- ja occ-osoitin ruutuun radan yläpuolella
+rpo:    .res 2
+rs0:    .res 1                  ; radan viereiset ruudut
+rs1:    .res 1
 roff:   .res 2
-rt:     .res 1
 ro:     .res 1
 rch:    .res 1
 rmax:   .res 1
@@ -83,7 +88,6 @@ ay:     .res 1
 adx:    .res 1
 ady:    .res 1
 aa:     .res 1
-ap:     .res 1
 ak:     .res 1
 
 .segment "BSS"
@@ -117,6 +121,7 @@ trya:   .byte <(-1),1,<(-2),2   ; liukuminen kohti käytävää: koe ja siirtym�
 tryah:  .byte $ff,0,$ff,0
 tryb:   .byte <(-1),1,<(-1),1
 trybh:  .byte $ff,0,$ff,0
+edge:   .byte 3,<(-3),3,<(-3)   ; etureuna keskipisteestä: ruutu vaihtuu, kun (p + edge) & 7 = 0
 spn:    .byte 0,1,5,6           ; pelaajien spritet, SPN main.c:ssä
 sbit:   .byte 1,2,4,8,16,32,64,128
 
@@ -382,6 +387,20 @@ _tmp_clear:
 
 ; ---------------- void __fastcall__ ray(u8 d): yksi luotirata suuntaan d ----------------
 ; Kentän reuna on aina T_BEDROCK, joten rata ei voi karata taulukon ulkopuolelle.
+; Osuma tai läheltä piti: reittiä kulkeva hirviö (zr = 1) radalla tai sen vieressä kääntyy ampujan kimppuun.
+; Rata katsoo samalla viereiset ruudut occ:sta, joten hinta ei riipu hirviöiden määrästä. Vino rata katsoo ylä- ja
+; alapuolen kuten vaaka. Haulikon viuhkan hoitaa alert, joten silloin katsotaan vain rata itse.
+; rpm ja rpo osoittavat ruutua radan yläpuolella (map ja occ), joten itse ruutu on kohdassa Y = 40.
+.macro ALERTY yy
+.local skip
+        ldy yy
+        lda (rpo),y
+        beq skip
+        tax
+        lda #0
+        sta ZR-1,x
+skip:
+.endmacro
 _ray:
         tax
         lda dofl,x
@@ -390,60 +409,73 @@ _ray:
         sta roff+1
         lda trch,x
         sta rch
+        ldy _pl+GUN
+        sty rgun
+        lda grange,y
+        sta rmax
+        lda gpierce,y
+        sta rpier
+        lda gdmg,y
+        sta rdmg
+        cpy #G_SHOT
+        beq @mid
+        txa
+        ldx #0
+        ldy #80
+        and #3
+        cmp #2
+        bne :+
+        ldx #39                 ; pystyrata: vasen ja oikea
+        ldy #41
+        bne :+
+@mid:   ldx #40
+        ldy #40
+:       stx rs0
+        sty rs1
+        sec
         lda _pl+PC
         sta rc
+        sbc #40
+        sta rpm
+        sta rpo
         lda _pl+PC+1
         sta rc+1
-        ldx _pl+GUN
-        stx rgun
-        lda grange,x
-        sta rmax
-        lda gpierce,x
-        sta rpier
-        lda gdmg,x
-        sta rdmg
+        sbc #0
+        clc
+        adc #MAPH
+        sta rpm+1
+        clc
+        adc #OCCH-MAPH
+        sta rpo+1
         lda #0
         sta _ray_s
-@l:     clc
-        lda rc
-        adc roff
-        sta rn
-        sta p1
-        lda rc+1
-        adc roff+1
-        sta rn+1
-        ora #MAPH
-        sta p1+1
-        ldy #0
-        lda (p1),y
-        sta rt
-        lda rn+1
-        ora #OCCH
-        sta p1+1
-        lda (p1),y
-        sta ro
+        ALERTY rs0
+        ALERTY rs1
+@l:     jsr rstep
+        ldy #40
+        lda (rpm),y
         ldx rgun
         cpx #G_ROCKET
         beq @rocket
-        ldx rt
-        cpx #20                 ; T_BEDROCK
+        cmp #20                 ; T_BEDROCK
         beq @out
-        jsr step
-        lda ro
+        ldx ro
         bne @hit
-        lda rt
         cmp #16
         bcs @wall
-@trace: lda rch
+@trace: jsr setrc
+        lda rch
         ldx #7
         jsr flash
 @next:  inc _ray_s
         lda _ray_s
         cmp rmax
         bcc @l
-@end:   lda rgun
+        jsr rstep               ; vielä yksi ruutu kantaman takaa säikähtää
+        lda rgun
         cmp #G_ROCKET
-        bne @out
+        beq @boom
+@out:   rts
 @boom:  lda rc
         ldx rc+1
         jsr pushax
@@ -451,17 +483,18 @@ _ray:
         jsr pusha
         lda #1
         jmp _explode_q
-@out:   rts
-@hit:   lda ro
-        sec
-        sbc #1
+@hit:   dex
+        txa
         jsr pusha
         lda rdmg
         jsr _zhurt
         dec rpier
         bne @next
         rts
-@wall:  cmp #19                 ; T_LIT
+@wall:  pha
+        jsr setrc
+        pla
+        cmp #19                 ; T_LIT
         bne :+
         lda rc
         ldx rc+1
@@ -470,21 +503,44 @@ _ray:
         ldx #8+7
         jmp flash
 @rocket:                        ; osuma seinään räjähtää sen edessä, ettei rako jää välistä
-        lda ro
+        ldx ro
         bne @into
-        lda rt
         cmp #16
-        bcc @fly
+        bcc @trace
         cmp #20
         beq @boom
-@into:  jsr step
+@into:  jsr setrc
         jmp @boom
-@fly:   jsr step
-        jmp @trace
 
-step:   lda rn
+; seuraava ruutu: osoittimet, ro = occ, säikähdykset
+rstep:  clc
+        lda rpm
+        adc roff
+        sta rpm
+        sta rpo
+        lda rpm+1
+        adc roff+1
+        sta rpm+1
+        clc
+        adc #OCCH-MAPH
+        sta rpo+1
+        ALERTY rs0
+        ALERTY rs1
+        ldy #40
+        lda (rpo),y
+        sta ro
+        beq :+
+        tax
+        lda #0
+        sta ZR-1,x
+:       rts
+setrc:  clc                     ; rc = ruutu, jossa rata on
+        lda rpm
+        adc #40
         sta rc
-        lda rn+1
+        lda rpm+1
+        adc #0
+        and #3
         sta rc+1
         rts
 flash:  sta _tach
@@ -574,8 +630,37 @@ bfree:  ldx r0
 
 ; ---------------- void __fastcall__ move(u8 d): pikseli suuntaan 0 = x+, 1 = x-, 2 = y+, 3 = y- ----------------
 ; Jos edessä on este, liu'utaan kohti käytävää. Sama poikittainen ruutupari antaisi saman törmäyksen,
-; joten sitä ei tutkita uudelleen.
-_move:  cmp #2
+; joten sitä ei tutkita uudelleen. Seitsemän pikseliä kahdeksasta etureuna pysyy samoissa ruuduissa, ja omat ruudut
+; ovat aina vapaat (niihin ei voi rakentaa eikä kävellä), joten silloin ei ole mitään tarkistettavaa.
+_move:  tax
+        lda _pl+PX
+        cpx #2
+        bcc :+
+        lda _pl+PY
+:       clc
+        adc edge,x
+        and #7
+        beq @chk
+        txa
+        beq @xinc
+        cmp #2
+        bcc @xdec
+        beq @yinc
+        dec _pl+PY
+        rts
+@xinc:  inc _pl+PX
+        bne :+
+        inc _pl+PX+1
+:       rts
+@xdec:  lda _pl+PX
+        bne :+
+        dec _pl+PX+1
+:       dec _pl+PX
+        rts
+@yinc:  inc _pl+PY
+        rts
+@chk:   txa
+        cmp #2
         bcc @x
         jmp mvy
 @x:     lsr                     ; C = suunta
@@ -856,8 +941,8 @@ _zset_ch:
         sta ZCH,x
         rts
 
-; ---------------- void alert(void): osuma tai läheltä piti ----------------
-; Reittiä kulkeva hirviö (zr = 1) kääntyy ampujan kimppuun, jos se on radalla tai sen vieressä.
+; ---------------- void alert(void): haulikon viuhka ----------------
+; Reittiä kulkeva hirviö kääntyy ampujan kimppuun, jos se on viuhkassa. Muut pyssyt hoitaa ray.
 _alert: ldx _pl+PDIR
         lda ddx,x
         sta adx
@@ -918,19 +1003,49 @@ _alert: ldx _pl+PDIR
         eor #$ff
         clc
         adc #1
-:       ldy _pl+GUN
-        cpy #G_SHOT
-        beq @wide
-        cmp #2
-        bcs @l
-        bcc @turn
-@wide:  cmp aa
+:       cmp aa
         beq @turn
         bcs @l
 @turn:  lda #0
         sta ZR,x
         beq @l
 @done:  rts
+
+; ---------------- void __fastcall__ cool(u8 fire): pyssyn jäähdytys ja suoja-ajan kulu yhdessä ruudussa ----------------
+; Palauttaa 1, jos kuumuuspalkki muuttui (palkin yksikkö on 8 astetta).
+_cool:  ldx _pl+PINV
+        beq :+
+        dec _pl+PINV
+:       ldx _pl+HEAT
+        beq @no
+        tay                     ; Y = tuli
+        lda _pl+HEAT
+        dex
+        beq @s
+        lda _pl+OVERH
+        bne @hot
+        lda _pl+HEAT
+        cpy #0
+        bne @s
+        dex
+        jmp @s
+@hot:   lda _pl+HEAT
+        cpx #30
+        bcs @s
+        ldy #0
+        sty _pl+OVERH
+        stx _pl+HEAT
+        beq @yes                ; väri vaihtuu
+@s:     stx _pl+HEAT
+        eor _pl+HEAT
+        and #$f8
+        bne @yes
+@no:    lda #0
+        tax
+        rts
+@yes:   lda #1
+        ldx #0
+        rts
 
 ; ---------------- void pl_cell(void): pelaajan keskipisteen ruutu pcx, pcy, pl.pc ----------------
 _pl_cell:
