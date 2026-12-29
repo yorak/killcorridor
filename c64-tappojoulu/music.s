@@ -8,11 +8,14 @@
 ;   askel + 1 ->      aaltotaulukko, viivästetty vibrato, edestakainen pulssinleveys
 ; Suodin (alipäästö) on ääni 2:n basson: isku avaa sen ja se sulkeutuu eksponentiaalisesti
 ; kohti pohjaa, jota hidas aalto liikuttaa.
-.export _music_start, _music_play, _music_speed, _music_song
+; Tempo on ruutua askelta kohti kuudestoistaosina ($48 = 4,5): murto-osa kertyy laskuriin mfrac,
+; joten kiihdytys on tasainen. Pienin tempo on $30, koska ennakkoluku vaatii kolmen ruudun askeleen.
+; Järjestyslistan komennot: $f0 n = tempo, $f1 n = suotimen pohja, $fe n = hyppy, $ff = loppu.
+.export _music_start, _music_play, _music_speed, _music_song, _music_slow, _music_fast, _music_next
 .import _slen
 .import freq_lo, freq_hi, ins_ad, ins_sr, ins_pw, ins_pwm, ins_pwl, ins_pwh, ins_wt, ins_vib, ins_flt
 .import wt_ctrl, wt_note
-.import pat_lo, pat_hi, so_lo, so_hi, song_speed, song_next, song_groove, song_flt
+.import pat_lo, pat_hi, so_lo, so_hi, song_speed, song_next, song_groove, song_flt, song_res, song_mode, song_fast
 
 mptr  = $fb
 mtmp  = $fd
@@ -24,11 +27,13 @@ N_TIE  = 3
 N_STOP = 4
 
 .segment "DATA"
-_music_speed: .byte 4
+_music_speed: .byte $40
+_music_slow:  .byte 0          ; 1 = puolinopeus (bullet time)
+_music_fast:  .byte 0          ; 1 = yön kappaleet nopeampina (song_fast)
 _music_song:  .byte $ff
 music_on:     .byte 0
 mtick:        .byte 0
-chain:        .byte $ff
+_music_next:  .byte $ff        ; kappale tämän jälkeen, $ff = ei mitään
 endbyte:      .byte $ff
 vreg:         .byte 0, 7, 14
 
@@ -63,6 +68,7 @@ v_skip:  .res 3                 ; ensimmäinen ruutu soi testibitillä
 v_on:    .res 3
 groove:  .res 1
 gpos:    .res 1
+mfrac:   .res 1
 fcut:    .res 1
 fbase:   .res 1
 ffloor:  .res 1
@@ -96,9 +102,9 @@ mstart:
         rts
 @go:    tay
         lda song_speed,y
-        sta _music_speed
+        jsr setspeed
         lda song_next,y
-        sta chain
+        sta _music_next
         lda song_groove,y
         sta groove
         lda song_flt,y
@@ -110,10 +116,11 @@ mstart:
         sta mtick
         lda #0
         sta flfo
+        sta mfrac
         sta $d415
-        lda #$a4                ; resonanssi 10, suodin ääneen 2
+        lda song_res,y          ; resonanssi ja suodatettavat äänet
         sta $d417
-        lda #$1f                ; alipäästö, täysi voimakkuus
+        lda song_mode,y         ; suotimen tyyppi ja voimakkuus
         sta $d418
         ; idx = song*3
         tya
@@ -156,6 +163,25 @@ mstart:
         sta music_on
         rts
 
+; tempo A käyttöön; nopeina öinä vähennetään kappaleen oma määrä. Säilyttää X:n ja Y:n.
+setspeed:
+        sta _music_speed
+        lda _music_fast
+        beq @r
+        tya
+        pha
+        ldy _music_song
+        lda _music_speed
+        sec
+        sbc song_fast,y
+        cmp #$30
+        bcs @ok
+        lda #$30
+@ok:    sta _music_speed
+        pla
+        tay
+@r:     rts
+
 ; portti kiinni äänelle X (ei ääneen 0 jos tehoste soi). Säilyttää Y:n.
 gateoff:
         lda v_ctrl,x
@@ -194,13 +220,34 @@ _music_play:
         txa
         and #3
         sta gpos
-        cmp #2
+        lda _music_speed        ; murto-osa laskuriin, kokonaiset ruudut mtmp:hen
+        asl
+        asl
+        asl
+        asl
+        clc
+        adc mfrac
+        sta mfrac
         lda _music_speed
+        php
+        lsr
+        lsr
+        lsr
+        lsr
+        plp
+        adc #0
+        sta mtmp
+        lda gpos
+        cmp #2
+        lda mtmp
         bcs @short
         adc groove
         jmp @spd
 @short: sbc groove
-@spd:   sec
+@spd:   ldx _music_slow
+        beq @nos
+        asl
+@nos:   sec
         sbc #1
         sta mtick
         ldx #2
@@ -215,7 +262,7 @@ _music_play:
         ; kappale loppui (ääni 1 pysähtyi) -> ketjutus
         lda v_on+1
         bne @r
-        lda chain
+        lda _music_next
         cmp #$ff
         beq @r
         jmp mstart
@@ -342,6 +389,8 @@ nextpat:
         beq @jump
         cmp #$c0
         bcc @pat
+        cmp #$f0
+        bcs @cmd
         sec
         sbc #$e0
         sta v_trans,x
@@ -350,6 +399,15 @@ nextpat:
 @jump:  iny
         lda (mptr),y
         tay
+        jmp @ol
+@cmd:   lsr                     ; C: 0 = tempo, 1 = suotimen pohja
+        iny
+        lda (mptr),y
+        iny
+        bcs @flt
+        jsr setspeed
+        jmp @ol
+@flt:   sta fbase
         jmp @ol
 @pat:   iny
         pha
@@ -465,6 +523,8 @@ vfx:
         bne @wl
         jmp vibrato
 @wl:    lda wt_ctrl,y
+        cmp #$fd
+        beq slide
         cmp #$fe
         bcc @ent
         beq @hold
@@ -503,6 +563,40 @@ vfx:
         sta $d401,y
         lda v_ctrl,x
         sta $d404,y
+        jmp pulse
+
+; liuku: taajuus muuttuu 8 * wt_note (etumerkillinen) joka ruudussa, kunnes nuotti loppuu
+slide:
+        lda wt_note,y
+        sta mtmp
+        ldy #0
+        asl
+        bcc @p
+        dey
+@p:     sty mptr
+        ldy #3
+@s:     asl mtmp
+        rol mptr
+        dey
+        bne @s
+        clc
+        lda v_fl,x
+        adc mtmp
+        tay
+        lda v_fh,x
+        adc mptr
+        sta mptr+1
+        ror                     ; muistinumero bittiin 7
+        eor mptr                ; ylivuoto, jos se on eri kuin suunnan etumerkki
+        bpl @go
+        jmp pulse               ; reunalla: pysy viimeisessä taajuudessa
+@go:    tya
+        sta v_fl,x
+        ldy mreg
+        sta $d400,y
+        lda mptr+1
+        sta v_fh,x
+        sta $d401,y
         jmp pulse
 
 ; vibraton askel sävelen mukaan: (f[n+1] - f[n]) / 16

@@ -73,11 +73,11 @@ void __fastcall__ swap_pl(u8 k);
 extern u8 pcx[4], pcy[4], pal[4], cl_d;
 u8 __fastcall__ closest(u8 cx, u8 cy); /* lähin pelaaja, etäisyys cl_d:hen (255 = ei ketään) */
 #ifdef BOT /* bottikäännös on ilman musiikkia: tilaa botille */
-u8 music_speed;
-#define music_start(s) (music_speed = 4)
+u8 music_slow, music_fast, music_next;
+#define music_start(s) ((void)0)
 #else
 void __fastcall__ music_start(u8 song);
-extern u8 music_speed;
+extern u8 music_slow, music_fast, music_next; /* bullet time, nopeat yöt, seuraava kappale */
 #endif
 void __fastcall__ snow_step(u8 wind);
 #define M_TITLE 0
@@ -85,6 +85,12 @@ void __fastcall__ snow_step(u8 wind);
 #define M_NIGHT 2
 #define M_DAWN 3
 #define M_DEATH 4
+#define M_TREE 5
+#define M_SLEEVES 6
+#define M_GOD 7
+#define M_TROLL 8
+/* kappaleet kiertävät kolmen vuorokauden jaksoissa; neljännestä yöstä alkaen yöt soivat nopeampina */
+static const u8 DSONG[3] = {M_DAY, M_TREE, M_SLEEVES}, NSONG[3] = {M_NIGHT, M_GOD, M_TROLL};
 u16 dbg_pops, dbg_ovfc, dbg_flown;
 extern u8 fieldbg, hudbg, fscroll, bordcol;
 extern u16 seed;
@@ -318,7 +324,7 @@ u8 nexq; /* o = tekijä, r=1 lumiukko, r=3 valokuusi */
 u8 shooter;          /* kenen teko on käsittelyssä: 0 ei kenenkään, muuten pelaajan bitti */
 u8 combo_n, combo_t, combo_who;
 u8 bt_rest;          /* tauko (maailman ruutuja), ennen kuin hidastus voi taas alkaa */
-u8 bt, bt_speed;     /* hidastusta jäljellä (ruutuja), musiikin normaali nopeus */
+u8 bt;               /* hidastusta jäljellä (ruutuja) */
 u8 dbg_bt[5];        /* testeille: kynnysten ylitykset, [4] = jouluduot */
 /* ponnahdusteksti: kaksinkertaiset kirjaimet merkeistä 160-, kirjain ruudussa */
 const char *pop_s, *pop_next;
@@ -688,7 +694,7 @@ static void bt_end(void) {
     if (!bt) return;
     bt = 0;
     bt_rest = 250;
-    music_speed = bt_speed;
+    music_slow = 0;
     bordcol = 0;
 }
 static void combo_add(u16 c) {
@@ -703,7 +709,7 @@ static void combo_add(u16 c) {
     else return;
     if (!bt && bt_rest) return; /* harvinaisena herkku */
     ++dbg_bt[lv];
-    if (!bt) { bt_speed = music_speed; music_speed <<= 1; }
+    music_slow = 1;
     bt = 75;
     bordcol = 2;
     sfx(2, 0x20, 0x0a, 0x30, -1, 40, 10);
@@ -1791,8 +1797,8 @@ static void start_night(void) {
     fade_t = 32;
     fade_dir = 1;
     hud_all();
-    music_start(M_NIGHT);
-    if (night >= 5) music_speed = 3;
+    music_fast = night > 3;
+    music_start(NSONG[(u8)(night - 1) % 3]);
     msg(TR("y]! krampukset tulevat!", "now is night. krampus come!"), 2, 90);
 }
 /* aamulla: +40 hp, kaatunut herää */
@@ -1838,6 +1844,7 @@ static void start_day(void) {
     fade_dir = 0;
     hud_all();
     music_start(M_DAWN);
+    music_next = DSONG[night % 3]; /* fanfaarin jälkeen */
     msg(TR("aamu! +40hp", "okay, now is morning. +40hp"), 7, 80);
 }
 static const u8 FADEN[4] = {15, 12, 11, 0};

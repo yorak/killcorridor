@@ -209,13 +209,21 @@ A new game starts with the pyssy.
   | Song | Content |
   |---|---|
   | Title | Jingle Bells in C minor, heavy drums and arpeggios |
-  | Day | Jingle Bells in C major: verse, chorus, and the chorus again two semitones up. Swung, with off-beat chords |
-  | Night | Carol of the Bells ostinato in G minor over a descending bass, with an original lead theme, a breakdown and a build-up. Faster from night 5 |
-  | Dawn | Fanfare, then the day song |
+  | Day 1 | Jingle Bells in C major: verse, chorus, and the chorus again two semitones up. Swung, with off-beat chords |
+  | Day 2 | O Christmas Tree: a music box, then a village brass band. The spring runs down as the day ends, a bomb whistles, the tree blows up and somebody winds the box again |
+  | Day 3 | Greensleeves in A minor: flute and harp over a drone. *Dies irae* tolls under the second verse, and a clock and a heartbeat bring in the night |
+  | Night 1 | Carol of the Bells ostinato in G minor over a descending bass, with an original lead theme, a breakdown and a build-up |
+  | Night 2 | God Rest Ye Merry, Gentlemen as surf punk in E minor. "Comfort and joy" is a polka |
+  | Night 3 | In the Hall of the Mountain King: tiptoes in, and doubles its tempo bar by bar while the filter opens. Giggling goblins and a hard-sync siren |
+  | Dawn | Fanfare, then the song of the coming day |
   | Death | Short dirge |
 
-  The melodies are public domain: Jingle Bells (James Lord Pierpont, 1857) and the Shchedryk
-  ostinato (Mykola Leontovych, 1914). The arrangements and the night's lead theme are original.
+  Days and nights each go round in threes. From night 4 the night songs play faster: Carol of the Bells by a third.
+  Tempo is in sixteenths of a frame per step, so a song can speed up smoothly.
+
+  The melodies are public domain: Jingle Bells (James Lord Pierpont, 1857), the Shchedryk
+  ostinato (Mykola Leontovych, 1914), O Tannenbaum and Greensleeves (traditional), God Rest Ye Merry, Gentlemen
+  (traditional) and In the Hall of the Mountain King (Edvard Grieg, 1875). The arrangements and the night's lead theme are original.
 - **Sound effects** share SID voice 0 with the music. While an effect plays, the music's voice 0
   (mostly drums) drops out; melody and bass keep playing.
 
@@ -244,8 +252,9 @@ VICE requirements are the same as in the [base game](../c64-tappokaytava/README.
 | Command | What it checks |
 |---|---|
 | `python3 test/functest.py` | Real joystick ports and the four-player adapter (needs `xdotool`), joining, no shooting by day, sleigh stock, every tool, spikes filling up, the Grand Krampus, the route and when monsters leave it, boxed-in caves, reviving, restart, presents, guns, combos and bullet time, and that four players move and fire exactly like one |
-| `python3 test/songs.py` | Song switching: title → day → night (speed by night) → dawn → day → death |
-| `python3 test/music.py <title\|day\|night> [length in 0.25 s]` | SID register dump: notes, hard restarts, player CPU time |
+| `python3 test/songs.py` | Song switching and tempo through seven nights |
+| `python3 test/music.py <song> [length in 0.25 s]` | SID register dump: notes, hard restarts, player CPU time |
+| `python3 test/tune.py <song> <seconds> song.dump dump`, then `python3 test/render.py song.dump song.wav [6581\|8580]` | Plays one song (names in `SONGS` in `music.py`) with the real player but without the game, and renders it with reSIDfp in seconds (needs `pip install pyresidfp numpy`) |
 | `python3 test/stress.py <1–4> [gun 0–3] [seed] [monster cap]` | Night 8 with a full field, everyone moving and firing: fps, monster count, path delay |
 | `python3 test/profile.py <1–4>` | Cycles per frame by function under the same load, from VICE's instruction history |
 | `python3 test/screenshots.py` | Title, sleigh, day, lights, night and present screenshots. `rally`: the rally English title |

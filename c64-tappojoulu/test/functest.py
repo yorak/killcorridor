@@ -367,7 +367,6 @@ def combo(port):
     v = boot(port, (16, 16)); v.wait_frames(5); v.sync(); v.poke('day_t', 2, 0); v.wait_frames(100)
     clear(v); v.poke('to_spawn', 200); v.poke('spawn_t', 250); stand(v, R, 5, 11)
     v.setpl(1, 'px', 300 & 255, 1, 11 * 8 + 4); v.setpl(1, 'pdir', 4); v.wait_frames(4)
-    sp = v.peek('music_speed')[0]
     horde(v, [11 * 40 + x for x in (8, 9)]); v.joy(F, 0); v.wait_frames(3); v.joy(0, 0); v.wait_frames(3)
     check('kaksi tappoa ei vielä riitä', v.peek('combo_n')[0] == 2 and v.peek('bt')[0] == 0)
     v.wait_frames(40); check('ketju katkeaa', v.peek('combo_n')[0] == 0)
@@ -375,14 +374,14 @@ def combo(port):
     scr0 = v.peek(0xC050, 920); z0 = v.peek('ztm', 5)[4]
     v.joy(F, F); v.wait_frames(3); v.joy(0, 0); v.wait_frames(8)
     check('yhteinen ketju: jouluduo ja hidastus', v.peek('dbg_bt', 5)[4] == 1 and v.peek('bt')[0] > 0, (v.peek('dbg_bt', 5), v.peek('bt')))
-    check('musiikki puolta hitaampi', v.peek('music_speed')[0] == 2 * sp)
+    check('musiikki puolta hitaampi', v.peek('music_slow')[0] == 1)
     a = v.peek(v.addr('ztm') + 4)[0]; v.wait_frames(20); b = v.peek(v.addr('ztm') + 4)[0]
     check('hirviöt neljännesvauhtia', a - b == 5, a - b)
     scr = v.peek(0xC050, 920); pop = [i for i, c in enumerate(scr) if c >= 160]
     check('teksti kentällä punaisena', len(pop) == 36 and all(v.peek(0xD850 + i)[0] & 15 == 2 for i in pop[:6]), len(pop))
     v.shot(SC + 'p_duo.png')
     v.wait_frames(130)
-    check('hidastus ohi, tahti palautui', v.peek('bt')[0] == 0 and v.peek('music_speed')[0] == sp, v.peek('music_speed'))
+    check('hidastus ohi, tahti palautui', v.peek('bt')[0] == 0 and v.peek('music_slow')[0] == 0, v.peek('music_slow'))
     scr = v.peek(0xC050, 920)
     check('teksti pyyhitty', not any(c >= 160 for c in scr))
     v.quit()

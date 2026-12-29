@@ -1,22 +1,27 @@
 """Musiikin tarkistus VICEn rekisteritallenteesta (-sounddev dump): soiko nuottikirjan sävel oikeassa
-kohdassa, onko jokainen isku sama ja paljonko soitin vie rasteriaikaa. käyttö: music.py [title|day|night] [pätkiä à 0,25 s]"""
+kohdassa, onko jokainen isku sama ja paljonko soitin vie rasteriaikaa. käyttö: music.py [title|day|night|tree|sleeves|god|troll] [pätkiä à 0,25 s]"""
 import subprocess, sys
 from vh import *
 FR = 19656  # jaksoa ruudussa (PAL)
 name = sys.argv[1] if len(sys.argv) > 1 else 'night'
-port = 6560 + ['title', 'day', 'night'].index(name) * 2
+port = 6560 + ['title', 'day', 'night', 'tree', 'sleeves', 'god', 'troll'].index(name) * 2
 W = SC + 'snd_%s.dump' % name
 v = Vice(SC + 'tk.prg', port=port, extra=('-sound', '-sounddev', 'dump', '-soundarg', W))
 v.go(); time.sleep(2.5)
 if name != 'title':
-    v.start((16, 0))
-    if name == 'night':
-        v.poke('sl_st', 0); v.poke('day_t', 2, 0); v.wait_frames(6); v.poke('to_spawn', 200); v.poke('spawn_t', 250)
+    v.start((16, 0)); v.wait_frames(3)
+    if name != 'day':
+        v.poke('night', {'night': 0, 'god': 1, 'troll': 2, 'tree': 0, 'sleeves': 1}[name])
+        v.poke('sl_st', 0); v.poke('day_t', 2, 0); v.wait_frames(6)
+        if name in ('tree', 'sleeves'):
+            v.poke('to_spawn', 0); v.wait_frames(110)
+        else:
+            v.poke('to_spawn', 200); v.poke('spawn_t', 250)
 song = v.peek('music_song')[0]
 c0 = cycles(v)
 for _ in range(int(sys.argv[2]) if len(sys.argv) > 2 else 12):
     v.poke('spawn_t', 250)
-    if name == 'day':
+    if name in ('day', 'tree', 'sleeves'):
         v.poke('day_t', 160, 5)
     v.go(); time.sleep(0.25)
 # rasteriaika: soittimen alku ja loppu
