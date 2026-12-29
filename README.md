@@ -3,7 +3,7 @@
 <p align="center">
   <a href="web-tappokaytava/"><img src="boxart/killcorridor-stickers.jpg" width="32%" alt="Kill Corridor box art, web version: a commando with a minigun between palisades, zombies behind him"></a>
   <a href="pc-tappojoulu/"><img src="boxart/tappojoulu-pc-stickers.jpg" width="32%" alt="Tappojoulu box art, PC version for 1–6 players, with a NETWORK PLAY sticker: five armed Santas defend a Christmas tree against Krampus and his horde"></a>
-  <a href="c64-tappojoulu/"><img src="boxart/tappojoulu-c64-stickers.jpg" width="32%" alt="The same Tappojoulu cover for the Commodore 64, with its own stickers and price, and a crooked 1–2 PLAYERS sticker over the printed 1–6 CO-OP"></a>
+  <a href="c64-tappojoulu/"><img src="boxart/tappojoulu-c64-stickers.jpg" width="32%" alt="The same Tappojoulu cover for the Commodore 64, with its own stickers and price, and a crooked 1–2 PLAYERS sticker over the printed 1–6 CO-OP, itself half covered by a newer one: NOW UP TO 4 PLAYERS"></a>
 </p>
 
 <p align="center">
@@ -32,4 +32,4 @@ Each folder has its own README with controls, build steps and tests. Ready-to-ru
 (`.prg`, `.d64`) and PC binaries are on the [releases page](https://github.com/yorak/killcorridor/releases).
 
 In-game text is Finnish, except in Tappojoulu PC, which is in English. Tappojoulu C64 also comes in
-rally English: `tappojoulu-rally.d64` on its [release](https://github.com/yorak/killcorridor/releases/tag/c64-tappojoulu-v1.0).
+rally English: `tappojoulu-en.d64` on its [release](https://github.com/yorak/killcorridor/releases/tag/c64-tappojoulu-v1.1).
