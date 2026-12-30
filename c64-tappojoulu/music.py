@@ -368,7 +368,7 @@ WP = ['w_pah', 'w_pam', 'w_pah', 'w_pah'] * 2 + ['w_pah'] * 3 + ['w_fill'] + ['w
 OO = ['w_oom', 'w_oom', 'w_oom', 'w_oom'] * 2 + ['w_oom', 'w_oom', 'w_oom', 'w_run'] + ['w_oom', 'w_oom', 'w_oom', 'w_oom']
 RIT = [TEMPO(8), 'hM', TEMPO(8.75), 'hm', TEMPO(10), 'h7', TEMPO(12.5), 'hs']
 tree = [
-    [TEMPO(6.6), 't_wind'] + TH + tr(TR_, WP, 2) + [T(0)] + RIT + [TEMPO(6), 't_bomb'],
+    [TEMPO(7), 't_wind'] + TH + tr(TR_, WP, 2) + [T(0)] + RIT + [TEMPO(6), 't_bomb'],
     ['t_up', 't_a1', 't_a2', 't_b', 't_a1', T(2), 't_w1', 't_w2', 't_wb', 't_w1', T(0), 't_e1', 't_e2', 't_e3'],
     ['w_rest'] + tr(TR_, ['w_soft'] * 16) + tr(TR_, OO, 2) + tr([5, 2, 0], ['w_soft'] * 3) + ['w_rest', 'w_rest', 'w_rest', 'w_rest'],
 ]
@@ -448,7 +448,7 @@ SONGS = [  # (nimi, tempo ruutua/askel, groove, suotimen pohja, seuraava, resona
     ('dawn', 5, 0, 0x40, 1, 0xa4, 0x1f, 0, dawn),
     ('death', 8, 0, 0x20, 255, 0xa4, 0x1f, 0, death),
     ('tree', 7, 0, 0x38, 255, 0x84, 0x1f, 0, tree),
-    ('sleeves', 7.5, 0, 0x28, 255, 0xc4, 0x1f, 0, sleeves),
+    ('sleeves', 8, 0, 0x28, 255, 0xc4, 0x1f, 0, sleeves),
     ('god', 3.75, 0, 0x38, 255, 0xc4, 0x1f, 0.75, god),
     ('troll', 5.5, 0, 0x18, 255, 0xd4, 0x1f, 0.75, troll),
 ]

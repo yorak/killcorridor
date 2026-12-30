@@ -224,11 +224,11 @@ static const char *const GUNN[NGUN] = {"pyssy     ", "haulikko  ", "sarjatuli ",
 #define SL_LANDX 128
 #define SL_LANDY 145
 #define SL_FLY 60
-#define SL_THROW 80 /* näin kauan ennen lähtöä pukki alkaa heittää lahjoja: neljä lentoa ehtii */
+#define SL_THROW 80 /* näin kauan ennen päivän viimeistä lähtöä pukki alkaa heittää lahjoja: neljä lentoa ehtii */
 /* lapio, piikit, puuseinät, valot: reen odotusaika ja hetki (päivän alusta), jolloin se lähtee tulemaan */
 static const u16 SLPARK[5] = {0, 400, 650, 900, 600};
 static const u16 SLCALL[5] = {0, 30, 580, 1380, 2430};
-#define DAY_T 3400
+#define DAY_T 3590 /* viimeinen reki lähtee hetkellä 3090: 10 s aikaa avata lahjat ja valita pyssy */
 static const u8 SLRESP[5] = {45, 45, 22, 15, 11}; /* noudetun tilalle uusi, pelaajia 0-4 */
 #define SL_RESP SLRESP[nalive]
 u8 sl_st, sl_item, sl_y, sl_b, sl_rt; /* sl_b: paikat lavalla, 1 = vasen, 2 = oikea */
@@ -1699,7 +1699,7 @@ static void sleigh_update(void) {
     if (sl_st == SL_PARK) {
         if (sl_age) --sl_age;
         if (sl_b != 3 && --sl_rt == 0) { sl_b |= sl_b & 1 ? 2 : 1; bed_chars(); sl_age = 3; sl_rt = SL_RESP; }
-        if (sl_t == SL_THROW) {
+        if (sl_t == SL_THROW && sl_item == I_LIGHT) { /* valot ovat päivän viimeinen lasti */
             pr_n = nalive < 2 ? 2 : nalive < 4 ? 3 : 4;
             POKE(0xD01C, PEEK(0xD01C) & 127);
         }

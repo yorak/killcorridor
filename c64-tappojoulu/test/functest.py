@@ -51,7 +51,7 @@ def boot(port, joy=(16, 0), extra=()):
 
 
 def clear(v):
-    """Tyhjä kenttä ilman esteitä, reki pois 780 ruuduksi (seuraava tulee vasta kun day_t = 2020)."""
+    """Tyhjä kenttä ilman esteitä, reki pois 780 ruuduksi (seuraava tulee vasta kun day_t = 2210)."""
     nosleigh(v)
     for y in range(1, 22):
         v.poke(MAP + y * 40 + 1, *([0] * 38))
@@ -59,7 +59,7 @@ def clear(v):
 
 
 def nosleigh(v):
-    v.poke('sl_st', 0); v.poke('day_t', 2800 & 255, 2800 >> 8)
+    v.poke('sl_st', 0); v.poke('day_t', 2990 & 255, 2990 >> 8)
 
 
 def give(v, p, item):
@@ -313,14 +313,21 @@ def guns(port):
     """Lahja avautuu kävelemällä, pyssy tupsahtaa viereen, vain sen päälle kävely vaihtaa pyssyn."""
     v = boot(port, (16, 16)); v.wait_frames(5); v.setpl(0, 'px', 20, 0, 150); v.setpl(1, 'px', 36, 0, 150)
     gifts = lambda: [i for i, f in enumerate(v.peek(FL, 920)) if f & 2]
+    parked = []
     while not v.peek('pr_n')[0]:
-        v.wait_frames(10); assert not gifts()  # lahja lentää 18 ruutua: pidempi askel voisi hypätä sen yli
+        v.wait_frames(10); assert v.peek('phase')[0] == 1 and not gifts()  # lahja lentää 18 ruutua: pidempi askel voisi hypätä sen yli
+        if v.peek('sl_st')[0] == 2 and v.peek('sl_item')[0] not in parked: parked.append(v.peek('sl_item')[0])
+    check('lahjoja vasta päivän viimeisestä reestä', parked == [1, 2, 3, 4] and v.peek('sl_item')[0] == 4, parked)
     v.wait_frames(8); v.shot(SC + 'p_heitto.png'); v.wait_frames(62)
     check('lahjat ehtivät ennen lähtöä', v.peek('sl_st')[0] == 2 and not v.peek('pr_n')[0] and not v.peek('pr_t')[0], (v.peek('sl_st'), v.peek('pr_n'), v.peek('pr_t')))
     a = gifts(); fl = v.peek(FL, 920)
     check('pukki heittää lähtiessään kolme lahjaa, ei reitille', len(a) == 3 and not any(fl[i] & 8 for i in a), a)
-    while v.peek('sl_item')[0] != 3:
-        v.wait_frames(20)
+    while v.peek('sl_st')[0] == 2:
+        v.wait_frames(1)
+    t = v.peekw('day_t'); check('viimeisen reen lähdöstä yöhön noin 10 s', 450 <= t <= 550, t)
+    v.wait_frames(70); v.poke('day_t', 1200 & 255, 1200 >> 8)  # viimeinen reki uudelleen: kentällä on jo kolme lahjaa
+    while v.peek('sl_st')[0] != 2 or v.peekw('sl_t') > 5:
+        v.wait_frames(5); assert v.peek('phase')[0] == 1
     a = gifts(); check('avaamattomia enintään neljä', len(a) == 4, a)
     for x in range(3):
         clear(v); v.poke(FL + 40, *([0] * 840))
@@ -674,7 +681,8 @@ def quad(port):
     v.shot(SC + 'p_nelja2.png')
     for p in range(4): v.setpl(p, 'item', 0)
     v.wait_frames(4); check('merkit pois tavaran mukana', not any(35 <= c <= 38 for c in v.peek(0xC050, 920)))
-    v.poke('sl_t', 90, 0); v.poke('ngift', 0); v.wait_frames(25); v.shot(SC + 'p_nelja3.png')
+    v.poke('sl_item', 4); v.poke('sl_t', 90, 0); v.poke('ngift', 0);  # päivän viimeinen reki
+    v.wait_frames(25); v.shot(SC + 'p_nelja3.png')
     check('lahja lentää neljänkin aikana', v.peek('pr_n')[0] == 3 and v.peek('pr_t')[0] and v.peek(0xD015)[0] & 0xFF == 0xFF and v.peek(0xC3FF)[0] == 152, (v.peek('pr_n'), v.peek('pr_t'), v.peek(0xD015)))
     v.wait_frames(85); v.shot(SC + 'p_nelja4.png'); check('neljä lahjaa, reki lentää', v.peek('ngift')[0] == 4 and v.peek('sl_st')[0] == 3 and v.peek(0xD01C)[0] == 0xFF and v.peek(0xC3F8, 8)[4:] in ([149, 149, 151, 153], [150, 150, 151, 153]), (v.peek('ngift'), v.peek(0xC3F8, 8)))
     for p in range(4): v.setpl(p, 'php', 0)

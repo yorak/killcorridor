@@ -125,7 +125,7 @@ a new one appears about a second later, twice as fast with two players and four 
 - **Day:** at dawn, red dots show the route the monsters will take that night, from their caves to the
   middle of the field. A red X marks something they will break through. The route doesn't change while
   you build, so plan traps along it. Walls and traps left standing shape the next dawn's route.
-  Night falls after 68 seconds, and anything still in your hands is lost.
+  Night falls after about 72 seconds, and anything still in your hands is lost.
 - **Monsters** follow the route until they come within 6 cells of a player, are shot at (a near miss is
   enough) or reach the end. Then they hunt the nearest player. In a crowd some walk beside the route.
 - **Night:** guns overheat, so fire in bursts. Shooting a tree with lights sets it off at once. The lights never hurt the players.
@@ -156,10 +156,11 @@ a new one appears about a second later, twice as fast with two players and four 
 
 ### Presents and guns
 
-Each player carries one gun. Just before Santa leaves, he throws a few presents into the snow: two, three
-with two or three players, or four with four, but never more than four unopened ones on the field. Walk on a present to open
-it, and a gun drops next to it, off your path. Its name is shown. Walk on the gun to swap it for yours;
-your old gun is gone. If you don't like it, just leave it there: guns still lying in the snow melt away
+Each player carries one gun. Once a day, just before Santa leaves for the last time (with the Christmas lights), he
+throws a few presents into the snow: two, three with two or three players, or four with four, but never more than four
+unopened ones on the field. Night falls about 10 seconds after he leaves, so open them right away. Walk on a present
+to open it, and a gun drops next to it, off your path. Its name is shown. Walk on the gun to swap it for yours; your
+old gun is gone. If you don't like it, just leave it there: guns still lying in the snow melt away
 at nightfall, but unopened presents stay.
 
 | Gun | Character |
@@ -260,26 +261,33 @@ VICE requirements are the same as in the [base game](../c64-tappokaytava/README.
 | `python3 test/screenshots.py` | Title, sleigh, day, lights, night and present screenshots. `rally`: the rally English title |
 | `python3 test/sound.py night 3 12` then `python3 test/pitch.py snd_night.wav 3.4 12 0.16 300 1000` | Records a WAV in real time and prints the dominant pitches (needs numpy) |
 | `python3 test/demo.py` | Records the demo to `demo.wav`. Convert it with `ffmpeg -ss 2.3 -i demo.wav -af loudnorm -ac 1 -b:a 128k demo.mp3` |
-| `python3 test/bal.py <1p–4p> <build\|novice\|shoot\|nshoot\|idle> <seeds> <port> [last night] [first night] [gun 0–3]` | Bot plays until it dies. With a gun number it keeps that gun and ignores presents |
+| `python3 test/bal.py <1p–4p> <build\|novice\|shoot\|nshoot\|idle\|greedy\|drunk\|pacifist> <seeds> <port> [last night] [first night] [gun 0–3]` | Bot plays until it dies. With a gun number it keeps that gun and ignores presents |
 
 The bot (`bot.h`, only in `tkbot.prg`) plays through the joystick bits alone. By day it fetches
 items one by one and builds a ring of wooden walls with one opening to the east, puts pits and
 spikes on the dawn route, and lights in spruces, preferably beside the route. It opens presents and
 swaps the pyssy for the first gun it finds. At night it lines up shots, backs off while firing, and
 flees when the gun is hot. `shoot` skips the building, `idle` does
-nothing, and `novice` and `nshoot` stand still half the time. The `DIF` environment variable tries out
+nothing, and `novice` and `nshoot` stand still half the time. `greedy` builds too, but opens every present first and
+always swaps its gun. `drunk` staggers about and fires at random. `pacifist` builds by day and only runs away at night. The `DIF` environment variable tries out
 other difficulty numbers for that number of players. The bot build has no sound.
 
-Results as the night the last player fell (one and two players: at release). The bot starts from night 1 and opens presents:
+Results as the night the last player fell. The bot starts from night 1 and opens presents:
 
 | Bot | 1 player, seeds 1–6 | 2 players, seeds 1–6 | 3 players, seeds 1–3 | 4 players, seeds 1–3 |
 |---|---|---|---|---|
-| Good builder | 6, 5, 7, 8, 6, 6 | 7, 6, 5, 5, 8, 7 | 6, 8, 6 | 6+, 9+, 5 |
-| Clumsy builder (`novice`) | 4, 6, 4, 3, 2, 3 | 4, 3, 4, 4, 5, 4 | – | – |
-| Only shoots (seeds 1–3) | 4, 3, 3 | 7, 5, 4 | 7, 4, 4 | 8+, 7+, 4 |
-| Only shoots, clumsy (`nshoot`, seeds 1–3) | 2, 2, 3 | 2, 3, 3 | 3, 3, 2 | 3, 4, 2 |
+| Good builder | 6, 7, 6, 4, 7, 8 | 8, 6, 8, 7, 6, 6 | 6, 7, 8 | 9+, 7+, 5 |
+| Greedy builder (`greedy`) | 7, 5, 7, 7, 5, 6 | 6, 6, 6, 7, 6, 7 | – | – |
+| Clumsy builder (`novice`) | 4, 4, 4, 4, 5, 4 | 6, 4, 4, 5, 4, 3 | – | – |
+| Only shoots | 3, 4, 6, 5, 4, 6 | 5, 8, 4, 6, 6, 5 | 5, 10+, 4 | 10+, 8, 6 |
+| Only shoots, clumsy (`nshoot`, seeds 1–3) | 2, 2, 2 | 2, 3, 3 | 3, 3, 2 | 3, 4, 2 |
+| Pacifist (`pacifist`, seeds 1–3) | 2, 1, 1 | 2, 1, 1 | – | – |
+| Drunk (`drunk`, seeds 1–3) | 1, 1, 1 | 1, 1, 1 | – | – |
 
 `+`: still alive when the test's time ran out.
+
+Presents used to come from every sleigh, with a day 4 seconds shorter. The same bots on that rule (48 pairs of games with
+one and two players) lasted on average 0.4 nights less, so presents once a day do not make the game harder for them.
 
 Under the heaviest load (`stress.py`: night 8, full field, everyone moving and firing) one player gets about 49 fps with
 36 monsters, two about 49 and three about 47 with 28, and four about 37 with 36, the caps for each number of players.

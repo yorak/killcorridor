@@ -1,12 +1,17 @@
 /* Pelitestibotti (vain -DBOT, dbg_mode = 2). Ohjaa jokaista pelaajaa pelkillä ohjainbiteillä
    (pl.joy), eli pelaa samoilla säännöillä kuin ihminen.
-   bot_lvl 0: rakentaa ja ampuu, 1: ampuu vain, 2: ei tee mitään
+   bot_lvl 0: rakentaa ja ampuu, 1: ampuu vain, 2: ei tee mitään,
+   3 ahne: avaa joka lahjan ja vaihtaa aina pyssyä, rakentaa vasta sitten,
+   4 glögi: hoipertelee ja räiskii umpimähkään, 5 pasifisti: rakentaa, mutta yöllä vain karkaa
    Suunnitelma: puuseinäkehä kentän keskelle, aukko itään, piikit ja kuopat aamun reitille,
    valot reitin lähimpiin kuusiin. Yöllä seistään aukon linjalla. */
 /* botin koodi on KERNALin alla kuten julkaisun soitin (c64.cfg) */
 #pragma code-name(push, "HI")
 #pragma rodata-name(push, "HI")
 #pragma codesize(push, 100) /* tila loppuu kesken, nopeus riittää */
+#define B_GREEDY 3
+#define B_DRUNK 4
+#define B_PACIFIST 5
 u8 bot_lvl, bot_lag; /* bot_lag 32: joka toinen 0,6 s pätkä menee ihmetellessä */
 u16 bot_stuck[4];
 /* RAM I/O-alueen alla: game_update vaihtaa sen näkyviin botin ajaksi, joten botti ei saa koskea laitteisiin */
@@ -154,7 +159,7 @@ static u16 bplan(void) { /* 0 = ei kohdetta */
         b = 255; bc = 0;
         for (y = 4; y < 19; ++y) for (x = 7; x < 34; ++x) {
             c = ROW[y] + x;
-            if (!(fl[c] & FL_PATH) || c == bskip[pi]) continue;
+            if ((fl[c] & (FL_PATH | FL_THING)) != FL_PATH || c == bskip[pi]) continue; /* lahjan päälle ei voi rakentaa */
             t = map[c];
             d = route[c];
             if (d < 7 || d > 18 || (t != T_GRASS && t != T_RUBBLE && (t != T_PIT || pl.item != I_SPIKE))) continue;
@@ -166,7 +171,8 @@ static u16 bplan(void) { /* 0 = ei kohdetta */
         for (k = 0; k < NWALL; ++k) {
             y = pi > 1 ? (k + NWALL / 2) % NWALL : k; /* jokainen aloittaa eri kohdasta */
             c = BWALL[pi & 1 ? NWALL - 1 - y : y];
-            if (map[c] < 16 && c != bskip[pi]) return c;
+            t = map[c];
+            if ((t == T_GRASS || t == T_RUBBLE || t == T_PIT) && !(fl[c] & FL_THING) && c != bskip[pi]) return c; /* ei piikkien eikä lahjan päälle */
         }
         break;
     case I_LIGHT:
@@ -191,7 +197,7 @@ static u8 bfetch(void) {
     static u16 c;
     static u8 f;
     c = bgift[pi];
-    if (pl.gun) return 0; /* yksi vaihto riittää */
+    if (pl.gun && bot_lvl != B_GREEDY) return 0; /* yksi vaihto riittää, paitsi ahneelle */
     f = FL_GIFT | FL_GUN;
     if (bot_keep || (!c && ((frame >> 1) & 31))) return 0;
     if (!c || !(fl[c] & f)) {
@@ -208,6 +214,7 @@ static u8 bfetch(void) {
 static void bot_day(void) {
     if (pl.item && blast[pi] != pl.item) { ++bot_got[pi][pl.item]; bwait[pi] = 0; }
     blast[pi] = pl.item;
+    if (bot_lvl == B_GREEDY && bfetch()) return;
     if (pl.item && bwork()) return;
     if (bfetch()) return;
     bnav(CELL(22, 11) + ((pi & 1) << 1)); /* reen lavan kohdalle */
@@ -252,6 +259,7 @@ static void bot_night(void) {
         if (s2 < d) continue;
         bd = d; best = 1; bdir = dd;
     }
+    if (bot_lvl == B_PACIFIST) { best = 255; if (nd <= 4) nd = 2; } /* ei ammu, karkaa ajoissa */
     if (best != 255 && !pl.overheat) {
         if (pl.pdir != bdir) { pl.joy = JB[bdir]; return; }
         pl.joy = 16;
@@ -270,12 +278,19 @@ static void bot_night(void) {
     }
     bnav(PSTART - 2 + pi);
 }
+/* horjahtaa uuteen suuntaan noin kolmesti sekunnissa, liipaisin pohjassa puolet ajasta */
+static u8 bsway[4];
+static void bot_drunk(void) {
+    if (((u8)(frame >> 1) & 7) == 0) bsway[pi] = JB[rnd() & 7] | (rnd() & 16);
+    pl.joy = bsway[pi];
+}
 /* kutsutaan joka toinen ruutu, pelaajat vuorotellen: kevyempi, ja reaktio on inhimillisempi */
 static void bot(void) {
     pl.joy = 0;
     if ((u8)frame & bot_lag) return;
     if (bot_lvl == 2 || pl.on != ALIVE) return;
-    if (phase == 1) { if (!bot_lvl) bot_day(); else if (!bfetch()) bnav(PSTART - 1 + pi); }
+    if (bot_lvl == B_DRUNK) { bot_drunk(); return; }
+    if (phase == 1) { if (bot_lvl != 1) bot_day(); else if (!bfetch()) bnav(PSTART - 1 + pi); }
     else if (phase == 2) bot_night();
 }
 #pragma codesize(pop)
