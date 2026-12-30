@@ -1,8 +1,8 @@
 """Pelitestaus: bot.h pelaa oikeaa peliä pelkillä ohjainbiteillä, kunnes kuolee (tai yöraja).
-käyttö: bal.py <1p-4p> <build|novice|shoot|nshoot|idle> <siemenet> <portti> [yöraja] [alkuyö] [pyssy 0-3: pidä se, älä hae lahjoja]"""
+käyttö: bal.py <1p-4p> <build|novice|shoot|nshoot|idle|greedy|drunk|pacifist> <siemenet> <portti> [yöraja] [alkuyö] [pyssy 0-3: pidä se, älä hae lahjoja]"""
 import os, sys
 from vh import *
-LVL = dict(build=0, novice=0, shoot=1, nshoot=1, idle=2)  # n...: seisoo puolet ajasta
+LVL = dict(build=0, novice=0, shoot=1, nshoot=1, idle=2, greedy=3, drunk=4, pacifist=5)  # n...: seisoo puolet ajasta
 
 
 def run(np, lvl, seed, port, limit=10, first=1, gun=None, secs=280):
