@@ -197,10 +197,11 @@ A new game starts with the pyssy.
     for the presents Santa throws.
   - Spruces with red baubles, snow-capped rocks and ice holes.
   - Grey snowfield by day, black snowy night.
-  - Snowfall: the three floor characters are rewritten every 2–4 frames (`snow_step` in `sys.s`).
+  - Snowfall: the floor characters are rewritten every 2–4 frames (`snow_step` in `sys.s`).
+    The gore and rubble characters get the same flakes, so they read as ground.
     It drifts gently by day and blows diagonally at night. It also snows on the title screen.
 - **Gore:** wounded enemies leave blood trails in the snow, and big kills also splatter
-  diagonally.
+  diagonally. A first hit leaves drops, a kill or more blood on the same spot makes a pool. Three shapes of each.
 - **Music:** `music.s` is a small SID player called from the line-250 raster IRQ. `music.py`
   compiles the songs into `musicdata.s`. The player does a hard restart before notes (gate off and
   ADSR `$0F00` two frames ahead, then a test-bit frame), delayed vibrato, a pulse-width sweep

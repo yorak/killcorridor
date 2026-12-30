@@ -225,13 +225,17 @@ _drawc:
         beq :+
         lda #8+2
         sta _d_cl
-        lda #69
+        lda #62
         jmp @store
-:       lda (p1),y
-        and #1
-        clc
-        adc #67
+:       lda df
+        and #16
+        cmp #16                 ; C = lammikko
+        lda (p1),y
+        bcc :+
+        adc #67-1
         jmp @store
+:       adc #35
+        bne @store
 @tile:  tax
         lda tcl,x
         sta _d_cl
@@ -255,13 +259,15 @@ _drawc:
         beq :+
         cpx #5                  ; T_RUBBLE
         bne @plain
+        lda #95                 ; valkoinen, jotta lumi näkyy
+        bne @store
 :       lda p1+1
         eor #MAPH ^ HPH
         sta p1+1
         lda (p1),y
         cmp #1
         bne :+
-        lda #8+4                ; melkein tai aivan täynnä ruumiita
+        lda #8+4                ; melkein täynnä ruumiita
         sta _d_cl
 :       lda tch,x
         clc

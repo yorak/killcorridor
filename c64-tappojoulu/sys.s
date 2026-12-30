@@ -785,7 +785,12 @@ setbn:  clc
         rts
 
 ; ---------------- void __fastcall__ snow_step(u8 wind): lumihiutaleet alas (ja tuulella oikealle) ----------------
-SNOWCH = $C800 + 64*8
+; pohjat ovat gfx.py:n SNOWY-järjestyksessä
+.macro SNOWOUT base, flakes, code
+        lda _snowbase+base*8,x
+        ora _snowbuf+flakes*8,x
+        sta $C800+code*8,x
+.endmacro
 .macro SHIFTC base
         lda _snowbuf+base+7
         pha
@@ -806,22 +811,30 @@ _snow_step:
         beq sn_out
         ldx #23
 sn_w:   lda _snowbuf,x
+        beq :++                 ; suurin osa riveistä on tyhjiä
+        lsr
         lsr
         bcc :+
-        ora #$80
-:       lsr
-        bcc :+
-        ora #$80
+        ora #$C0                ; hiutale on aina kokonainen pikselipari
 :       sta _snowbuf,x
-        dex
+:       dex
         bpl sn_w
-sn_out: ldx #23
-sn_o:   lda _snowbase,x
-        ora _snowbuf,x
-        sta SNOWCH,x
+sn_out: ldx #7
+sn_o:   SNOWOUT 0, 0, 64        ; lumi
+        SNOWOUT 1, 1, 65
+        SNOWOUT 2, 2, 66
+        SNOWOUT 3, 0, 35        ; veriroiske
+        SNOWOUT 4, 1, 36
+        SNOWOUT 5, 2, 37
+        SNOWOUT 6, 0, 67        ; verilammikko
+        SNOWOUT 7, 1, 68
+        SNOWOUT 8, 2, 69
+        SNOWOUT 9, 0, 94        ; raunio
+        SNOWOUT 10, 1, 95       ; raunio+veri
         dex
-        bpl sn_o
-        rts
+        bmi :+
+        jmp sn_o
+:       rts
 
 ; ---------------- void __fastcall__ swap_pl(u8 k): vaihtaa pelaajien tilat (pl <-> pn[k - 1]), k = 1-3 ----------------
 PLSIZE = 33                     ; sizeof(Player), main.c tarkistaa

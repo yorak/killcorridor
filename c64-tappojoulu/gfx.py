@@ -40,11 +40,21 @@ SNOWBASE = [mc(["....", "....", "....", "....", "....", "....", "....", "...."])
 SNOWFL = [mc(["c...", "....", "....", "..c.", "....", "....", "....", "...."]),
           mc(["....", "...c", "....", "....", "....", ".c..", "....", "...."]),
           mc(["....", "....", ".c..", "....", "....", "....", "....", "..c."])]
-for k in range(3):
-    chars[64 + k] = [a | b for a, b in zip(SNOWBASE[k], SNOWFL[k])]
-chars[67] = mc([".r..", "rrr.", ".rrr", "rrr.", "..rr", "r...", "..rr", "...r"])  # lumi+veri a
-chars[68] = mc(["r..r", "..r.", ".rr.", "rrrr", "rrr.", ".rr.", "r...", ".r.r"])  # lumi+veri b
-chars[69] = mc(["....", "....", "....", ".cc.", ".cc.", "....", "....", "...."])  # reittipiste (solun väri)
+# lattiamerkit, joiden päällä sataa: koodi -> pohjakuva. sys.s:n snow_step piirtää hiutaleet samassa järjestyksessä
+SNOWY = dict(zip((64, 65, 66), SNOWBASE))
+# veri lumella: roiske 35-37 ja lammikko 67-69 (lumen kolmen muunnelman mukaan). Merkkejä #$% ei ole teksteissä
+SNOWY.update(zip((35, 36, 37, 67, 68, 69), [
+    mc(["....", ".r..", "rr..", "....", "....", "...r", "....", "...."]),
+    mc(["....", "....", "..r.", ".rr.", "....", "....", "r...", "...."]),
+    mc(["...r", "....", "....", "r...", "....", ".rr.", ".r..", "...."]),
+    mc([".r..", "rrr.", "rrrr", "rrrr", ".rrr", ".rr.", "....", "..r."]),
+    mc(["....", ".rr.", "rrrr", "rrdr", "rrrr", "rrr.", ".r..", "...."]),
+    mc(["r...", "..rr", ".rrr", "rrrr", "rdrr", "rrr.", "..r.", "...."])]))
+SNOWY[94] = mc(["....", ".d..", "ddd.", "....", "..dd", ".dd.", "....", "d..."])  # raunio (lattia)
+SNOWY[95] = mc(["..r.", ".dr.", "ddd.", "rr..", "..dd", "rdd.", "..r.", "d..."])  # raunio+veri
+for k, (code, base) in enumerate(SNOWY.items()):
+    chars[code] = [a | b for a, b in zip(base, SNOWFL[k % 3])]
+chars[62] = mc(["....", "....", "....", ".cc.", ".cc.", "....", "....", "...."])  # reittipiste (solun väri)
 chars[70] = mc(["dddd", "dddd", "cccc", "cccc", "cdcc", "cccc", "ccdc", "cccc"])  # kuoppa
 chars[71] = mc(["dddd", "dddd", "crcc", "rrrc", "crrc", "ccrc", "cccc", "rccc"])  # kuoppa+veri
 chars[72] = mc(["dddd", "dddd", "cccc", "crrc", "crrc", "cccc", "cccc", "cccc"])  # kuoppa+reitti
@@ -72,8 +82,6 @@ chars[91] = mc(["r..r", ".rr.", "ccrc", "ccrc", "rrrr", "ccrc", "ccrc", "ccrc"])
 chars[92] = hr(["........", "########", "########", ".##..###", "......##", "......##", "........", "........"])  # haulikko
 chars[93] = hr(["........", "..#.....", "########", "..######", "..##.##.", ".##..##.", ".##.....", "........"])  # sarjatuli
 chars[136] = hr(["........", "#######.", "########", "########", "#######.", "..#..#..", "..#..#..", "........"])  # singko
-chars[94] = mc(["....", ".d..", "dcd.", "....", "..dd", ".dc.", "....", "d..."])  # raunio (lattia)
-chars[95] = mc(["..r.", ".dr.", "dcd.", "rr..", "..dd", "rdc.", "..r.", "d..."])  # raunio+veri
 
 # ---------------- hires: jäljet, palkit ----------------
 chars[96] = hr(["........", "........", "........", "########", "########", "........", "........", "........"])
@@ -284,7 +292,7 @@ with open(sys.argv[1] if len(sys.argv) > 1 else 'gfx.s', 'w') as f:
     f.write('.segment "RODATA"\n_bedch:\n')
     for k in range(0, len(BEDCH), 24):
         f.write('  .byte %s\n' % ','.join('$%02x' % b for b in BEDCH[k:k + 24]))
-    f.write('_snowbase:\n  .byte %s\n' % ','.join('$%02x' % b for c in SNOWBASE for b in c))
+    f.write('_snowbase:\n  .byte %s\n' % ','.join('$%02x' % b for c in SNOWY.values() for b in c))
     f.write('.segment "DATA"\n_snowbuf:\n  .byte %s\n.segment "GFX"\n' % ','.join('$%02x' % b for c in SNOWFL for b in c))
     f.write('_gfx_sprites:\n')
     for s in sprites:

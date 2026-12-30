@@ -318,7 +318,7 @@ def guns(port):
         v.wait_frames(10); assert v.peek('phase')[0] == 1 and not gifts()  # lahja lentää 18 ruutua: pidempi askel voisi hypätä sen yli
         if v.peek('sl_st')[0] == 2 and v.peek('sl_item')[0] not in parked: parked.append(v.peek('sl_item')[0])
     check('lahjoja vasta päivän viimeisestä reestä', parked == [1, 2, 3, 4] and v.peek('sl_item')[0] == 4, parked)
-    v.wait_frames(8); v.shot(SC + 'p_heitto.png'); v.wait_frames(62)
+    v.wait_frames(8); v.shot(SC + 'p_heitto.png'); v.wait_frames(52)  # lahjat maassa 53 ruudun päästä, reki lähtee 79:n; silmukka huomaa heiton 0-9 ruutua myöhässä
     check('lahjat ehtivät ennen lähtöä', v.peek('sl_st')[0] == 2 and not v.peek('pr_n')[0] and not v.peek('pr_t')[0], (v.peek('sl_st'), v.peek('pr_n'), v.peek('pr_t')))
     a = gifts(); fl = v.peek(FL, 920)
     check('pukki heittää lähtiessään kolme lahjaa, ei reitille', len(a) == 3 and not any(fl[i] & 8 for i in a), a)

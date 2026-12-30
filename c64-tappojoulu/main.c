@@ -51,7 +51,8 @@ typedef signed int s16;
 #define FL_PBOX 64
 #define FL_GUN 128 /* pyssyn tyyppi on ruudun hp:ssä */
 #define FL_THING (FL_MED | FL_GIFT | FL_GUN)
-#define FL_KEEP (FL_BLOOD | FL_PBOX | FL_PATH)
+#define FL_POOL 16 /* FL_BLOODin lisäksi: roiske on kasvanut lammikoksi */
+#define FL_KEEP (FL_BLOOD | FL_POOL | FL_PBOX | FL_PATH)
 
 /* sivurajoille kohdistetut taulukot vapaassa muistissa (ohjelma < $9800, pino $B800-$BFFF) */
 #define map ((u8 *)0x9800)
@@ -449,7 +450,7 @@ void tmp_clear(void);
 #define tmp_add(c, ch, col) (tac = (c), tach = (ch), tacl = (col), tmp_put())
 static void blood(u16 c) {
     if (map[c] != T_WATER && map[c] != T_BEDROCK && map[c] != T_SPAWN) {
-        fl[c] |= FL_BLOOD;
+        fl[c] |= (fl[c] & FL_BLOOD) ? FL_POOL : FL_BLOOD;
         if (!occ[c]) draw(c);
     }
 }
@@ -936,6 +937,7 @@ static void zkill(u8 i, u8 big) {
     combo_add(c);
     for (k = 4; ; --k) { if (++kdig[k] < 10) break; kdig[k] = 0; if (!k) break; }
     hud_dirty |= H_KILLS;
+    fl[c] |= FL_BLOOD; /* kuolinpaikalle suoraan lammikko */
     blood(c);
     for (k = 0; k < 4; ++k) if (rnd() & 1) blood(c + NOFF[k]);
     if (big || t >= 2) for (k = 0; k < 4; ++k) if (rnd() & 1) blood(c + DOFF[(k << 1) + 1]);
@@ -963,7 +965,7 @@ void zhurt(u8 i, u8 dmg) {
         for (k = 0; k < 4; ++k) { c = zc[i] + QOFF[k]; tmp_add(c, FS[c], 8 + 1); }
         return;
     }
-    fl[zc[i]] |= FL_BLOOD;
+    fl[zc[i]] |= (fl[zc[i]] & FL_BLOOD) ? FL_POOL : FL_BLOOD;
     zset_ch(i);
     tmp_add(zc[i], zch[i], 8 + 1);
 }
