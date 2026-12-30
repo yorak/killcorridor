@@ -201,7 +201,8 @@ A new game starts with the pyssy.
     The gore and rubble characters get the same flakes, so they read as ground.
     It drifts gently by day and blows diagonally at night. It also snows on the title screen.
 - **Gore:** wounded enemies leave blood trails in the snow, and big kills also splatter
-  diagonally. A first hit leaves drops, a kill or more blood on the same spot makes a pool. Three shapes of each.
+  diagonally. A first hit leaves drops, a kill or more blood on the same spot makes a pool,
+  three shapes of each. A pool that is hit again turns the whole tile red.
 - **Music:** `music.s` is a small SID player called from the line-250 raster IRQ. `music.py`
   compiles the songs into `musicdata.s`. The player does a hard restart before notes (gate off and
   ADSR `$0F00` two frames ahead, then a test-bit frame), delayed vibrato, a pulse-width sweep

@@ -228,6 +228,13 @@ _drawc:
         lda #62
         jmp @store
 :       lda df
+        and #32
+        beq :+
+        lda (p1),y
+        and #1
+        adc #30                 ; C = 0
+        jmp @store
+:       lda df
         and #16
         cmp #16                 ; C = lammikko
         lda (p1),y

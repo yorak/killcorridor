@@ -831,6 +831,8 @@ sn_o:   SNOWOUT 0, 0, 64        ; lumi
         SNOWOUT 8, 2, 69
         SNOWOUT 9, 0, 94        ; raunio
         SNOWOUT 10, 1, 95       ; raunio+veri
+        SNOWOUT 11, 0, 30       ; verta yltympäriinsä
+        SNOWOUT 12, 1, 31
         dex
         bmi :+
         jmp sn_o

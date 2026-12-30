@@ -52,7 +52,8 @@ typedef signed int s16;
 #define FL_GUN 128 /* pyssyn tyyppi on ruudun hp:ssä */
 #define FL_THING (FL_MED | FL_GIFT | FL_GUN)
 #define FL_POOL 16 /* FL_BLOODin lisäksi: roiske on kasvanut lammikoksi */
-#define FL_KEEP (FL_BLOOD | FL_POOL | FL_PBOX | FL_PATH)
+#define FL_DRENCH 32 /* ja lammikko täysin punaiseksi */
+#define FL_KEEP (FL_BLOOD | FL_POOL | FL_DRENCH | FL_PBOX | FL_PATH)
 
 /* sivurajoille kohdistetut taulukot vapaassa muistissa (ohjelma < $9800, pino $B800-$BFFF) */
 #define map ((u8 *)0x9800)
@@ -448,9 +449,15 @@ void tmp_put(void);
 void tmp_update(void);
 void tmp_clear(void);
 #define tmp_add(c, ch, col) (tac = (c), tach = (ch), tacl = (col), tmp_put())
+/* joka osuma samaan ruutuun: roiske -> lammikko -> täysin punainen */
+static void bleed(u16 c) {
+    static u8 f;
+    f = fl[c];
+    fl[c] = f | (!(f & FL_BLOOD) ? FL_BLOOD : !(f & FL_POOL) ? FL_POOL : FL_DRENCH);
+}
 static void blood(u16 c) {
     if (map[c] != T_WATER && map[c] != T_BEDROCK && map[c] != T_SPAWN) {
-        fl[c] |= (fl[c] & FL_BLOOD) ? FL_POOL : FL_BLOOD;
+        bleed(c);
         if (!occ[c]) draw(c);
     }
 }
@@ -965,7 +972,7 @@ void zhurt(u8 i, u8 dmg) {
         for (k = 0; k < 4; ++k) { c = zc[i] + QOFF[k]; tmp_add(c, FS[c], 8 + 1); }
         return;
     }
-    fl[zc[i]] |= (fl[zc[i]] & FL_BLOOD) ? FL_POOL : FL_BLOOD;
+    bleed(zc[i]);
     zset_ch(i);
     tmp_add(zc[i], zch[i], 8 + 1);
 }

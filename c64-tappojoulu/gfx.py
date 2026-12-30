@@ -52,8 +52,11 @@ SNOWY.update(zip((35, 36, 37, 67, 68, 69), [
     mc(["r...", "..rr", ".rrr", "rrrr", "rdrr", "rrr.", "..r.", "...."])]))
 SNOWY[94] = mc(["....", ".d..", "ddd.", "....", "..dd", ".dd.", "....", "d..."])  # raunio (lattia)
 SNOWY[95] = mc(["..r.", ".dr.", "ddd.", "rr..", "..dd", "rdd.", "..r.", "d..."])  # raunio+veri
+SNOWY.update(zip((30, 31), [
+    mc([".rr.", "rrrr", "rrrr", "rrdr", "rrrr", "rrrr", "rrrr", "r.rr"]),
+    mc(["rr.r", "rrrr", "rrrr", "rrrr", "rdrr", "rrrr", "rrrr", ".rr."])]))  # verta yltympäriinsä, reunat rosoiset
 for k, (code, base) in enumerate(SNOWY.items()):
-    chars[code] = [a | b for a, b in zip(base, SNOWFL[k % 3])]
+    chars[code] = [a | b for a, b in zip(base, SNOWFL[(k if code > 31 else code - 30) % 3])]
 chars[62] = mc(["....", "....", "....", ".cc.", ".cc.", "....", "....", "...."])  # reittipiste (solun väri)
 chars[70] = mc(["dddd", "dddd", "cccc", "cccc", "cdcc", "cccc", "ccdc", "cccc"])  # kuoppa
 chars[71] = mc(["dddd", "dddd", "crcc", "rrrc", "crrc", "ccrc", "cccc", "rccc"])  # kuoppa+veri
