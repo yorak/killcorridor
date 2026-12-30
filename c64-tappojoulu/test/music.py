@@ -14,7 +14,7 @@ if name != 'title':
         v.poke('night', {'night': 0, 'god': 1, 'troll': 2, 'tree': 0, 'sleeves': 1}[name])
         v.poke('sl_st', 0); v.poke('day_t', 2, 0); v.wait_frames(6)
         if name in ('tree', 'sleeves'):
-            v.poke('to_spawn', 0); v.wait_frames(110)
+            v.poke('to_spawn', 0); v.wait_frames(170)
         else:
             v.poke('to_spawn', 200); v.poke('spawn_t', 250)
 song = v.peek('music_song')[0]

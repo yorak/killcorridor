@@ -159,10 +159,10 @@ pat('dh', 'ihat C4/2 iarpmin C4/2 ihat C4/2 C4/2 isnare C4/2 iarpmin C4/2 ihat C
 pat('dhM', 'ihat C4/2 iarpmaj C4/2 ihat C4/2 C4/2 isnare C4/2 iarpmaj C4/2 ihat C4/2 iarpmaj C4/2')
 pat('dhf', 'isnare C4/2 C4/2 C4/2 C4/2 C4/1 C4/1 C4/1 C4/1 C4/1 C4/1 C4/1 C4/1')
 
-# --- aamun fanfaari ja kuolema
-pat('f_lead', 'ipower C5/2 E5/2 G5/2 ising C6/10')
-pat('f_bass', 'ikbass C3/2 ibass C3/2 G3/2 isbass C3/10')
-pat('f_dr', 'isnare C4/2 C4/2 C4/2 icrash C4/10')
+# --- aamun fanfaari ja kuolema. Fanfaari soi yön kappaleen tempossa: isku = 4 askelta, loppusävel osuu iskulle
+pat('f_lead', 'ipower C5/2 E5/2 G5/4 ising C6/16')
+pat('f_bass', 'ikbass C3/2 ibass C3/2 G3/4 isbass C3/16')
+pat('f_dr', 'isnare C4/2 C4/2 C4/4 icrash C4/16')
 pat('x_lead', 'ising G4/4 F4/4 Eb4/4 D4/4 C4/16 r/16')
 pat('x_bass', 'isbass C3/16 Ab2/8 G2/8 r/16')
 pat('x_dr', 'icrash C4/16 iarpmin C4/8 iarpmaj G3/8 r/16')

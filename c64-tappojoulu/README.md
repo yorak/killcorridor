@@ -218,7 +218,7 @@ A new game starts with the pyssy.
   | Dawn | Fanfare, then the song of the coming day |
   | Death | Short dirge |
 
-  Night songs loop until the last monster is dead, then the dawn fanfare cuts in. Days and nights each go round in threes. From night 4 the night songs play faster: Carol of the Bells by a third.
+  Night songs loop until the last monster is dead. The dawn fanfare then starts on the next beat, in the night song's tempo. Days and nights each go round in threes. From night 4 the night songs play faster: Carol of the Bells by a third.
   Tempo is in sixteenths of a frame per step, so a song can speed up smoothly.
 
   The melodies are public domain: Jingle Bells (James Lord Pierpont, 1857), the Shchedryk

@@ -11,7 +11,7 @@
 ; Tempo on ruutua askelta kohti kuudestoistaosina ($48 = 4,5): murto-osa kertyy laskuriin mfrac,
 ; joten kiihdytys on tasainen. Pienin tempo on $30, koska ennakkoluku vaatii kolmen ruudun askeleen.
 ; Järjestyslistan komennot: $f0 n = tempo, $f1 n = suotimen pohja, $fe n = hyppy, $ff = loppu.
-.export _music_start, _music_play, _music_speed, _music_song, _music_slow, _music_fast, _music_next
+.export _music_start, _music_play, _music_speed, _music_song, _music_slow, _music_fast, _music_next, _music_queue
 .import _slen
 .import freq_lo, freq_hi, ins_ad, ins_sr, ins_pw, ins_pwm, ins_pwl, ins_pwh, ins_wt, ins_vib, ins_flt
 .import wt_ctrl, wt_note
@@ -34,6 +34,7 @@ _music_song:  .byte $ff
 music_on:     .byte 0
 mtick:        .byte 0
 _music_next:  .byte $ff        ; kappale tämän jälkeen, $ff = ei mitään
+_music_queue: .byte $ff        ; kappale, joka alkaa seuraavalta iskulta samassa tahdissa, $ff = ei mitään
 endbyte:      .byte $ff
 vreg:         .byte 0, 7, 14
 
@@ -68,6 +69,7 @@ v_skip:  .res 3                 ; ensimmäinen ruutu soi testibitillä
 v_on:    .res 3
 groove:  .res 1
 gpos:    .res 1
+mstep:   .res 1                 ; askelia kappaleen alusta, iskulla jaollinen neljällä
 mfrac:   .res 1
 fcut:    .res 1
 fbase:   .res 1
@@ -89,6 +91,8 @@ _music_start:
 
 mstart:
         sta _music_song
+        ldy #$ff
+        sty _music_queue
         cmp #$ff
         bne @go
         lda #0
@@ -116,6 +120,7 @@ mstart:
         sta mtick
         lda #0
         sta flfo
+        sta mstep
         sta mfrac
         sta $d415
         lda song_res,y          ; resonanssi ja suodatettavat äänet
@@ -203,19 +208,38 @@ gateoff:
 ; ---------------- music_play: kerran ruudussa IRQ:sta ----------------
 _music_play:
         lda music_on
-        beq @r
-        dec mtick
+        bne @go
+        rts
+@go:    dec mtick
         bmi @step
         lda mtick
         cmp #1
         bne @fx
-        ldx #2
+        lda _music_queue        ; jonossa oleva kappale: ensimmäinen askel osuu iskulle, tempo jatkuu
+        bmi @noq
+        lda mstep
+        and #3
+        bne @noq
+        lda _music_speed
+        pha
+        lda _music_next         ; jonottaja on jo valinnut jatkon
+        pha
+        lda _music_queue
+        jsr mstart
+        pla
+        sta _music_next
+        pla
+        sta _music_speed
+        lda #1                  ; ennakkoluku heti, askel kahden ruudun päästä kuten muutenkin
+        sta mtick
+@noq:   ldx #2
 @pf:    jsr prefetch
         dex
         bpl @pf
         bmi @fx
         ; uusi askel. Groove: kaksi askelta pitkänä, kaksi lyhyenä = kolmimuunteinen kahdeksasosa
-@step:  ldx gpos
+@step:  inc mstep
+        ldx gpos
         inx
         txa
         and #3

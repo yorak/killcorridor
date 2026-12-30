@@ -14,7 +14,7 @@ def load(path):
         p = line.split()
         if len(p) >= 3:
             t += int(p[0]); ev.append((t, int(p[1]), int(p[2])))
-    k = max(i for i, e in enumerate(ev) if e[1] == 24 and e[2] & 15 == 15 and (i == 0 or e[0] - ev[i - 1][0] < 5000))
+    k = next(i for i, e in enumerate(ev) if e[1:] == (24, 0x1f))  # music_start
     return [(t - ev[k][0], r, x) for t, r, x in ev[k:]]
 
 

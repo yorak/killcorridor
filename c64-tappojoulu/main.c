@@ -73,11 +73,11 @@ void __fastcall__ swap_pl(u8 k);
 extern u8 pcx[4], pcy[4], pal[4], cl_d;
 u8 __fastcall__ closest(u8 cx, u8 cy); /* lähin pelaaja, etäisyys cl_d:hen (255 = ei ketään) */
 #ifdef BOT /* bottikäännös on ilman musiikkia: tilaa botille */
-u8 music_slow, music_fast, music_next;
+u8 music_slow, music_fast, music_next, music_queue;
 #define music_start(s) ((void)0)
 #else
 void __fastcall__ music_start(u8 song);
-extern u8 music_slow, music_fast, music_next; /* bullet time, nopeat yöt, seuraava kappale */
+extern u8 music_slow, music_fast, music_next, music_queue; /* bullet time, nopeat yöt, seuraava kappale, iskua odottava kappale */
 #endif
 void __fastcall__ snow_step(u8 wind);
 #define M_TITLE 0
@@ -1843,8 +1843,8 @@ static void start_day(void) {
     fade_t = 32;
     fade_dir = 0;
     hud_all();
-    music_start(M_DAWN);
     music_next = DSONG[night % 3]; /* fanfaarin jälkeen */
+    music_queue = M_DAWN; /* alkaa seuraavalta iskulta yön kappaleen tahdissa */
     msg(TR("aamu! +40hp", "okay, now is morning. +40hp"), 7, 80);
 }
 static const u8 FADEN[4] = {15, 12, 11, 0};
