@@ -53,6 +53,10 @@ func (w *World) Unwrapping(c int) float64 {
 	return -1
 }
 
+// bored is after how many steps a monster gives up on lights that it cannot get to, for a wall or a rock. Without it
+// some would walk to and fro behind one for ever, and the night would not end.
+const bored = 40
+
 func apart(a, b int) int { return abs(a%W-b%W) + abs(a/W-b/W) }
 
 // party gives z its next cell on the way to a parcel being unwrapped, z's own cell if it is as close
@@ -65,7 +69,7 @@ func (w *World) party(z *Zombie) int {
 		}
 	}
 	fresh := false // nobody has touched it yet
-	if at < 0 && w.Rules.Spruces > 0 {
+	if at < 0 && w.Rules.Spruces > 0 && z.lured < bored {
 		d = int(w.Rules.Glow) + 1
 		for _, c := range w.lit {
 			if n := apart(c, z.Cell); n < d {
@@ -84,6 +88,9 @@ func (w *World) party(z *Zombie) int {
 	for i := range nb4 {
 		c := z.Cell + nb4[(i+k)&3]
 		if w.Map[c] < Solid && w.Map[c] != Water && w.Occ[c] == nil && w.pbox[c] == 0 && apart(at, c) < d {
+			if fresh {
+				z.lured++
+			}
 			return c
 		}
 	}

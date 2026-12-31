@@ -50,6 +50,7 @@ type Zombie struct {
 	chill  int
 	lane   int   // which of the ways to the tree it takes
 	jam    int   // ticks it has been stuck in a queue or in pits, forgotten little by little
+	lured  int   // steps it has taken towards lights nobody had touched yet
 	over   bool  // on its way across the mountains
 	from   int32 // how far it had to go when it went up there
 }
@@ -471,10 +472,7 @@ func (w *World) stepZombie(z *Zombie) {
 		z.wait(8)
 		return
 	}
-	home := &w.Flow
-	if w.TreeHP > 0 && z.Type != Elf && z.Type != Boss && !w.lured(z) { // elves and the boss hunt Santas
-		home = &w.Lanes[z.lane]
-	}
+	home := w.home(z)
 	f := home
 	if z.Owner >= 0 && !z.done {
 		if p := w.Players[z.Owner]; p.Flag >= 0 {
@@ -549,7 +547,7 @@ func (w *World) stepZombie(z *Zombie) {
 			}
 		}
 		if alt < 0 {
-			if o := w.Occ[n]; o != nil && w.swap(z, o, step) {
+			if o := w.Occ[n]; o != nil && w.swap(z, o, f, step) {
 				return
 			}
 			if o := w.Occ[n]; o != nil && f != home && f[z.Cell] <= 6 {
@@ -780,10 +778,31 @@ func (w *World) setFlag(i, c int) {
 	w.ev(EvFlag, fx, fy, i, 1)
 }
 
-// swap lets two monsters of different lanes pass that have met head-on, or both would wait for ever.
-func (w *World) swap(z, o *Zombie, step int) bool {
-	g := &w.Lanes[o.lane]
-	if z.over || o.over || o.lane == z.lane || o.Type == Boss || w.TreeHP <= 0 || w.Frozen(o) || w.Pinned(o) || w.Map[z.Cell] == Spike || w.Map[o.Cell] == Spike ||
+// home is the field that leads z to what it is after.
+func (w *World) home(z *Zombie) *Field {
+	if w.TreeHP > 0 && z.Type != Elf && z.Type != Boss && !w.lured(z) { // elves and the boss hunt Santas
+		return &w.Lanes[z.lane]
+	}
+	return &w.Flow
+}
+
+// heading is the field z follows right now.
+func (w *World) heading(z *Zombie) *Field {
+	if z.over {
+		return w.over()
+	}
+	if z.Owner >= 0 && !z.done {
+		if p := w.Players[z.Owner]; p.Flag >= 0 {
+			return &p.field
+		}
+	}
+	return w.home(z)
+}
+
+// swap lets two monsters on different ways pass that have met head-on, or both would wait for ever. f is the way of z.
+func (w *World) swap(z, o *Zombie, f *Field, step int) bool {
+	g := w.heading(o)
+	if g == f || o.Type == Boss || w.TreeHP <= 0 || w.Frozen(o) || w.Pinned(o) || w.Map[z.Cell] == Spike || w.Map[o.Cell] == Spike ||
 		w.Map[z.Cell] >= Solid || w.Map[o.Cell] >= Solid || g[z.Cell] >= g[o.Cell] {
 		return false
 	}

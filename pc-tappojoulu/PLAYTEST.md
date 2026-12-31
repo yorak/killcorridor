@@ -51,6 +51,11 @@ five are trampled. Pits are as slow as before.
 walls: average bots 4.6, 4.7, 4.7 and 4.2, 4.8, 4.4; experts 8.2, 8.5, 8.7 and 7.5, 8.0, 8.5. Each has a standard error of 0.3-0.5,
 so it may have become a little harder for experts, but that is not certain.
 
+**Rows of walls against climbers:** nobody is trapped between them. A lone monster chews through a palisade in under half a minute, and
+a pistol reaches it through at least three rows, though not through rock. Bots' worlds with rings of walls showed two older ways to
+stall a night, both gone: monsters that paced for ever before a lit spruce behind a wall, and an elf that met another monster head-on
+in a narrow alley. Since then none was left in 500 fortresses with 12 monsters each.
+
 **To find out next time**
 
 - Is the ring round the gates understood without being told?
