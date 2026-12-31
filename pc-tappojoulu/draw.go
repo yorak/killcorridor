@@ -193,6 +193,24 @@ func (v *view) drawWorld(w *sim.World, frame int) {
 		v.queueSleigh(w, frame)
 	}
 	v.queueParticles()
+	for _, c := range w.Spawners[:w.NSpawners] { // the naughtiness radiates as far as Santas can stand it
+		x, y := sim.XY(c)
+		near := 0.0
+		for _, p := range w.Players {
+			if d := math.Hypot(p.X-x, p.Y-y) - w.Aura(); !p.Dead {
+				near = math.Max(near, 1-math.Max(0, d)/40)
+			}
+		}
+		halo := func(k float64, c rgb, a f32) { // a true circle, unlike the rings at the feet; the line is at 0.9 of the sprite
+			r := w.Aura() * k / 0.9
+			sc.under.streak(g.frame("ring", 0), x-r, y, x+r, y, 2*r, S, c, a)
+		}
+		for i := range 3 {
+			k := math.Mod(v.clock*0.35+float64(i)/3, 1)
+			halo(k, cPurple, f32((0.12+0.4*near)*(1-k)))
+		}
+		halo(1, cSick, f32(0.08+0.35*near))
+	}
 	for _, c := range w.Route {
 		x, y := sim.XY(c)
 		if w.Map[c] >= sim.Solid { // it would rather break this than walk around
@@ -356,6 +374,7 @@ func (v *view) queueTiles(w *sim.World, frame int) {
 				l.scale *= 0.8
 			}
 			sc.put(g.frame("boulder", int(h>>9&7)), x+3*f(15), y+2.5+2*f(21), y+2+2*f(21), l, 1)
+			v.queueRamp(w, c, x, y)
 		}
 		if k := w.Pick[c]; k != 0 {
 			bob := math.Sin(v.clock*3+float64(c)) * 0.8
@@ -560,7 +579,11 @@ func (v *view) queueSanta(w *sim.World, p *sim.Player, frame int) {
 		l.sink = 5
 	}
 	order0 := y
-	if p.Kneel {
+	if p.Sick() { // doubled up with every heave and none too steady
+		k := p.Heaves()
+		l.rot = 0.16*math.Sin(v.clock*7+float64(p.Idx)) + 0.4*k*math.Copysign(1, math.Cos(p.Aim))
+		l.sink = 2 * k
+	} else if p.Kneel {
 		l.sink = 3.5
 	} else if p.Up {
 		y -= 8
@@ -604,7 +627,7 @@ func (v *view) queueSanta(w *sim.World, p *sim.Player, frame int) {
 		sc.put(g.frame("spade", d*2+f), x+co*reach, y+s*reach, order0+order, look{sink: l.sink}, 0)
 		return
 	}
-	if !w.Armed() { // empty hands
+	if !w.Armed() || p.Sick() { // empty hands
 		return
 	}
 	gl := look{sink: l.sink}
@@ -801,6 +824,8 @@ func (v *view) queueParticles() {
 		switch p.k {
 		case pDrop:
 			sc.over.streak(g.frame("dot", 0), x-p.vx*0.9-0.3, y-(p.vy-p.vz*0.8)*0.9, x+p.size*0.6, y, p.size*0.9, S, cBlood.mul(1.1), 0.95)
+		case pPuke:
+			sc.over.streak(g.frame("dot", 0), x-p.vx*1.2-0.3, y-(p.vy-p.vz*0.8)*1.2, x+p.size*0.6, y, p.size*1.3, S, p.c, 0.95)
 		case pPiece:
 			sc.put(g.frame(p.name, p.i), x, y, p.y+3, v.pieceLook(p), 0.5)
 		case pSpark:

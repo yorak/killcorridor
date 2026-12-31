@@ -187,6 +187,9 @@ no choice:
 - Rocks and walls only slow them down. Climbing a rock takes a monster four seconds, so the horde prefers a detour of up to
   about 60 cells. But when five or more are jammed against a rock or palisade, they trample their weakest, three of them
   to death, and the rest walk up over the bodies.
+- A crowd held up for six seconds, in a queue or in a long trench, does the same to the mountain beside it, also to the
+  boulders round the battlefield. When the gate itself is blocked, everybody near it loses patience much sooner. Three
+  pits in a row are still a corridor.
 
 **Weapons.** You start with a pistol and three baubles, for the nights only. Everything else comes in presents.
 
@@ -228,7 +231,7 @@ Baubles have a pocket of their own. Two more every morning.
 | Lights | A hit or a fire lights the fuse, also when they are in your hands. Throw them.  |
 | Fire | Burns down trees and chars palisades: a third of one goes each time. Burning monsters run faster and spread it. Water puts a Santa out |
 | Ice | You slide. Digging or blowing it up opens a hole |
-| Hell gates | Standing on one at night burns and throws you off |
+| Hell gates | The naughtiness radiating from them makes a Santa throw up and reel away, five cells from the gate, day and night. Nothing can be dug or built inside the ring, and what stands there when a new gate opens is gone |
 
 **It gets worse.** Elves come from night 2, snowmen from night 3, trolls from night 4. From night 3 a dark sleigh
 bombs you with sizzling lights, and some of Santa's own deliveries arrive already burning. From night
@@ -266,6 +269,7 @@ Needs Go 1.27, Python 3 and, for Linux, a C compiler and headers
 | `draw.go`, `gfx.go`, `assets/shaders/` | Deferred renderer, 1920×1080: lights, shadows, bloom, gore decals |
 | `view.go` | Turns the simulation's events into blood, sparks and sounds |
 | `hud.go`, `hints.go`, `settings.go` | HUD, title, pause, advice, settings |
+| `sim/gate.go` | What radiates from the gates, and the way over the mountains |
 | `sim/day.go` | The sleigh and the stages of the day |
 | `tools/render/` | Models all sprites as distance fields and ray-marches them into `assets/*.png`. Run `go run ./tools/render assets` after changing a model (4 minutes on 4 cores). `go run ./tools/render /tmp/look sleigh,rail` renders only those, for a look |
 | `assets/fonts/` | Bebas Neue and Creepster, SIL Open Font License |

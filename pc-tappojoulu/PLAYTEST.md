@@ -31,3 +31,28 @@ little over 8. Night 6 is between them, so the difficulty was left alone.
 - Did the PS3 pads get the right button names? On Windows their driver may present them as Xbox pads.
 - Not noted this time: sound.
 - Not tried yet: several couches over the network.
+
+## 2. December 2026
+
+Number of players, nights reached and hardware were not noted.
+
+| What they said | Changed |
+|---|---|
+| The gate gets too crowded in the first nights: mountains around it, a trench dug right up to it, and the monsters crawl and pile up | Santas get sick within five cells of a gate, so nobody digs or builds there. A jammed horde tramples its way over the mountains, the ones at the edge too |
+
+**Why it happened:** a pit takes a monster eight times longer than snow. With a trench up to the gate only 3 monsters of the first
+night of four players came out in 20 s, against 33 without. Trampling did not help, because it took five monsters in a square of
+3 x 3 cells, and a trench between rocks never holds that many.
+
+**Now:** with the longest trench that can still be dug, 25-30 of 37 get out in 30 s, against 12 without the climbing. Three to
+five are trampled. Pits are as slow as before.
+
+**Compared with the bots:** nights that four players last in 24 worlds, before and now, for the castle, the ambush and the long
+walls: average bots 4.6, 4.7, 4.7 and 4.2, 4.8, 4.4; experts 8.2, 8.5, 8.7 and 7.5, 8.0, 8.5. Each has a standard error of 0.3-0.5,
+so it may have become a little harder for experts, but that is not certain.
+
+**To find out next time**
+
+- Is the ring round the gates understood without being told?
+- Is five cells too much where the gate is close to the tree?
+- Are the climbers noticed in time?

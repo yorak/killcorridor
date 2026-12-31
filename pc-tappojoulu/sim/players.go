@@ -81,8 +81,13 @@ type Player struct {
 	SwingT int
 	HoT    int // ticks left of being the most interesting thing around
 	WipeT  int
-	Kneel  bool
-	Up     bool // standing on a rock
+	SickT  int // ticks left of throwing up
+	queasy int // and until the next time
+	sickOf int // the gate that did it
+
+	fineX, fineY float64 // the last place where the air was good
+	Kneel        bool
+	Up           bool // standing on a rock
 
 	dashX, dashY          float64
 	trench                bool // digging while dashing
@@ -137,7 +142,7 @@ func (w *World) AddPlayer() *Player {
 func (w *World) revive(p *Player) {
 	at := C(W/2-3+(p.Idx%3)*3, H/2-1+(p.Idx/3)*3)
 	c := w.openNear(at, func(c int) bool {
-		return (w.Map[c] == Snow || w.Map[c] == Rubble) && w.pbox[c] == 0 && w.Occ[c] == nil
+		return (w.Map[c] == Snow || w.Map[c] == Rubble) && !w.Naughty(c) && w.pbox[c] == 0 && w.Occ[c] == nil
 	})
 	p.X, p.Y = XY(c)
 	p.Dead = false
@@ -150,6 +155,7 @@ func (w *World) revive(p *Player) {
 	p.wiggle, p.reloadT = 0, 0
 	w.outfit(p)
 	p.Face, p.DashT, p.HoT, p.WipeT, p.Up, p.Kneel = 0, 0, 0, 0, false, false
+	p.SickT, p.queasy, p.fineX, p.fineY = 0, 0, p.X, p.Y
 	p.lastCell = -1
 	w.setBox(p)
 	w.dirty = true
@@ -286,6 +292,11 @@ func (w *World) updatePlayer(p *Player, in Input) {
 		in = Input{AX: in.AX, AY: in.AY, Pointer: in.Pointer, PX: in.PX, PY: in.PY, Dash: in.Dash}
 		fire, use, alt, ready, gren = false, false, false, false, false
 		p.fireLock = true
+	}
+
+	w.sicken(p, &in)
+	if p.Sick() {
+		fire, use, alt, ready, gren = false, false, false, false, false
 	}
 
 	// ---- moving and aiming
@@ -732,7 +743,7 @@ func (w *World) hurtPlayer(p *Player, dmg, by, squad int) {
 		p.LiftT = 0
 	}
 	w.outfit(p)
-	p.Up, p.Kneel, p.DashT, p.HoT = false, false, 0, 0
+	p.Up, p.Kneel, p.DashT, p.HoT, p.SickT = false, false, 0, 0, 0
 	p.Dead = true
 	p.Deaths++
 	p.Ready = false
@@ -842,7 +853,7 @@ func (w *World) CanPlace(kind uint8, c int) bool {
 	if w.Occ[c] != nil || w.pbox[c] > 0 || w.Pick[c] != 0 || w.bundleAt(c) != nil {
 		return false
 	}
-	if w.berthed(c) && w.Map[c] < Solid {
+	if w.berthed(c) && w.Map[c] < Solid || w.Naughty(c) {
 		return false
 	}
 	if kind == KSpike {
@@ -860,5 +871,5 @@ func (w *World) CanPlace(kind uint8, c int) bool {
 // CanDig tells whether anything can be done to cell c with empty hands.
 func (w *World) CanDig(c int) bool {
 	t := w.Map[c]
-	return w.Phase == Day && t != Border && t != Yule && t != Rock && t != Spawn && t != Water && w.bundleAt(c) == nil
+	return w.Phase == Day && t != Border && t != Yule && t != Rock && t != Spawn && t != Water && w.bundleAt(c) == nil && !w.Naughty(c)
 }

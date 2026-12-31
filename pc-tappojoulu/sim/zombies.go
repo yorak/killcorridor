@@ -48,7 +48,10 @@ type Zombie struct {
 	pin    int // tick until which it is nailed to the ground
 	frozen int // tick until which it is a block of ice
 	chill  int
-	lane   int // which of the ways to the tree it takes
+	lane   int   // which of the ways to the tree it takes
+	jam    int   // ticks it has been stuck in a queue or in pits, forgotten little by little
+	over   bool  // on its way across the mountains
+	from   int32 // how far it had to go when it went up there
 }
 
 const inf = int32(1) << 29
@@ -57,9 +60,15 @@ const inf = int32(1) << 29
 type Field [NC]int32
 
 func (w *World) enter(c int) int32 {
+	if w.high {
+		return w.enterOver(c)
+	}
 	t := w.Map[c]
 	if t == Border {
 		return inf
+	}
+	if w.careful && w.Naughty(c) {
+		return 400
 	}
 	if t == Yule {
 		return 1
@@ -188,7 +197,7 @@ func (w *World) solve(f *Field, goals []int) {
 }
 
 // passable tells whether a route may go through t, digging or chewing if need be.
-func (w *World) passable(t uint8) bool { return t != Border && (t != Yule || w.toTree) }
+func (w *World) passable(t uint8) bool { return (t != Border || w.high) && (t != Yule || w.toTree) }
 
 func (w *World) updateFlow() {
 	w.flowAge++
@@ -196,7 +205,7 @@ func (w *World) updateFlow() {
 		return
 	}
 	changed := w.dirty
-	w.dirty, w.moved = false, false
+	w.dirty, w.moved, w.overOK = false, false, false
 	w.flowAge = 0
 	var goals []int
 	for _, p := range w.Players {
@@ -310,7 +319,11 @@ func (w *World) updateSpawning() {
 	if len(w.Zombies) >= 40+25*(len(w.Players)-1)+5*late {
 		return
 	}
-	w.SpawnZombie(w.Spawners[w.rng.IntN(w.NSpawners)], w.pickType())
+	s := w.Spawners[w.rng.IntN(w.NSpawners)]
+	if w.Occ[s] != nil {
+		w.press(s)
+	}
+	w.SpawnZombie(s, w.pickType())
 }
 
 // SpawnZombie puts one zombie into cell c if it is free.
@@ -472,6 +485,12 @@ func (w *World) stepZombie(z *Zombie) {
 			}
 		}
 	}
+	if z.over && w.Map[z.Cell] < Solid && home[z.Cell] < z.from { // past the jam
+		z.over = false
+	}
+	if z.over {
+		f = w.over()
+	}
 	k := w.rng.IntN(4)
 	if w.Rules.Herd > 0 && w.rng.Float64() < w.Rules.Herd {
 		k = 0 // as in Trace
@@ -479,10 +498,12 @@ func (w *World) stepZombie(z *Zombie) {
 	back := func() {}
 	if f == &w.Lanes[z.lane] {
 		back = w.toLane(z.lane)
+	} else if z.over {
+		back = w.toOver()
 	}
 	n := w.downhill(f, z.Cell, k)
 	back()
-	if len(w.lit) > 0 && w.Rules.Lure > 0 && z.Type != Boss && z.Burn == 0 {
+	if len(w.lit) > 0 && w.Rules.Lure > 0 && z.Type != Boss && z.Burn == 0 && !z.over {
 		if c := w.party(z); c == z.Cell {
 			z.Bite = 16
 			z.wait(16 + w.rng.IntN(8))
@@ -491,8 +512,16 @@ func (w *World) stepZombie(z *Zombie) {
 			n = c
 		}
 	}
-	if w.Rules.Heap > 0 && z.Type != Boss && w.trample(z, f) {
+	if w.Rules.Heap > 0 && z.Type != Boss && !z.over && w.trample(z, f) {
 		return
+	}
+	if w.Rules.Jam > 0 && z.Type != Boss && z.jam > impatient {
+		if was := z.over; w.mount(z, home) {
+			return
+		} else if z.over != was { // from now on it goes another way
+			z.wait(1)
+			return
+		}
 	}
 	if n < 0 { // nobody left to eat: mill around
 		n = z.Cell + nb4[k]
@@ -511,7 +540,10 @@ func (w *World) stepZombie(z *Zombie) {
 		alt := -1
 		for i := range 4 {
 			c := z.Cell + nb4[(i+k)&3]
-			if w.Map[c] < Solid && w.Occ[c] == nil && w.pbox[c] == 0 && f[c] <= f[z.Cell] {
+			if w.Occ[c] != nil || w.pbox[c] > 0 {
+				continue
+			}
+			if w.Map[c] < Solid && f[c] <= f[z.Cell] || z.over && w.mountain(c) && f[c] <= f[z.Cell]+3 { // up beside each other
 				alt = c
 				break
 			}
@@ -524,6 +556,7 @@ func (w *World) stepZombie(z *Zombie) {
 				z.done = true // the crowd at the flag is as close as it gets
 			}
 			z.wait(step/2 + w.rng.IntN(4))
+			z.jam += z.t
 			return
 		}
 		n = alt
@@ -575,8 +608,14 @@ func (w *World) stepZombie(z *Zombie) {
 	w.Occ[n] = z
 	if t := w.Map[n]; t == Pit || t == Spike {
 		step = int(float64(step) * w.Rules.PitHold)
-	} else if t == Water {
-		step *= 2
+		z.jam += step // the whole queue crawls
+	} else {
+		if !z.over {
+			z.jam = z.jam * 3 / 4
+		}
+		if t == Water {
+			step *= 2
+		}
 	}
 	z.t, z.tt = step, step
 	if w.Map[n] == Spike {
@@ -657,7 +696,7 @@ func (w *World) hurtZombie(z *Zombie, dmg, by int, big bool) {
 		}
 	} else if z.Type == Snowman {
 		w.booms = append(w.booms, boom{z.Cell, 1, 4, by})
-	} else if w.Map[z.Cell] == Snow && w.Pick[z.Cell] == 0 {
+	} else if w.Map[z.Cell] == Snow && w.Pick[z.Cell] == 0 && !w.Naughty(z.Cell) {
 		if k := w.rng.IntN(256); k < 7 {
 			w.Pick[z.Cell] = PickBaubles
 		} else if k < 13 {
@@ -744,7 +783,7 @@ func (w *World) setFlag(i, c int) {
 // swap lets two monsters of different lanes pass that have met head-on, or both would wait for ever.
 func (w *World) swap(z, o *Zombie, step int) bool {
 	g := &w.Lanes[o.lane]
-	if o.lane == z.lane || o.Type == Boss || w.TreeHP <= 0 || w.Frozen(o) || w.Pinned(o) || w.Map[z.Cell] == Spike || w.Map[o.Cell] == Spike ||
+	if z.over || o.over || o.lane == z.lane || o.Type == Boss || w.TreeHP <= 0 || w.Frozen(o) || w.Pinned(o) || w.Map[z.Cell] == Spike || w.Map[o.Cell] == Spike ||
 		w.Map[z.Cell] >= Solid || w.Map[o.Cell] >= Solid || g[z.Cell] >= g[o.Cell] {
 		return false
 	}
@@ -765,6 +804,8 @@ const (
 // Up there it is one level.
 func (w *World) scales(z *Zombie, n int) bool {
 	switch t := w.Map[n]; {
+	case z.over && w.mountain(n):
+		return true
 	case w.Rules.Climb <= 0 || t != Rock && t != Wood:
 		return false
 	case t == Rock || w.Ramp[n] >= pile:
@@ -786,8 +827,24 @@ func (w *World) trample(z *Zombie, f *Field) bool {
 	if w.Map[z.Cell] >= Solid {
 		return false
 	}
-	n := 0
-	var low *Zombie
+	low, n := w.crowded(z)
+	if n < int(w.Rules.Heap) || low == nil {
+		z.climb = max(0, z.climb-5)
+		return false
+	}
+	for _, o := range nb4 {
+		c, to := z.Cell+o, z.Cell+2*o
+		if to < 0 || to >= NC || w.Map[c] != Rock && w.Map[c] != Wood || !w.passable(w.Map[to]) || f[to] >= f[z.Cell] || w.Occ[c] != nil || w.pbox[c] > 0 {
+			continue
+		}
+		w.tread(z, c, low)
+		return true
+	}
+	return false
+}
+
+// crowded counts the monsters in and round z's cell, and finds the smallest of the others.
+func (w *World) crowded(z *Zombie) (low *Zombie, n int) {
 	for dy := -W; dy <= W; dy += W {
 		for dx := -1; dx <= 1; dx++ {
 			c := z.Cell + dy + dx
@@ -800,38 +857,32 @@ func (w *World) trample(z *Zombie, f *Field) bool {
 			}
 		}
 	}
-	if n < int(w.Rules.Heap) || low == nil {
-		z.climb = max(0, z.climb-5)
-		return false
-	}
-	for _, o := range nb4 {
-		c, to := z.Cell+o, z.Cell+2*o
-		if to < 0 || to >= NC || w.Map[c] != Rock && w.Map[c] != Wood || !w.passable(w.Map[to]) || f[to] >= f[z.Cell] || w.Occ[c] != nil || w.pbox[c] > 0 {
-			continue
-		}
-		z.Dir = math.Atan2(float64(o/W), float64(o%W))
-		if w.Ramp[c] >= pile {
-			z.fx, z.fy = XY(z.Cell)
-			w.Occ[z.Cell], w.Occ[c] = nil, z
-			z.Cell, z.climb = c, 0
-			z.t = int(w.Rules.Climb*TPS) / 3
-			z.tt = z.t
-			w.ev(EvClimb, z.fx, z.fy, 0, c)
-			return true
-		}
-		z.Bite = 16
-		z.wait(20)
-		if z.climb += 20; z.climb >= 60 {
-			z.climb = 0
-			x, y := XY(c)
-			w.aimAt(x-low.X, y-low.Y)
-			w.cause = ByOwn
-			w.hurtZombie(low, low.HP, -1, false)
-			if w.Ramp[c]++; w.Ramp[c] >= pile {
-				w.dirty = true
-			}
-		}
+	return
+}
+
+// tread lets z up on c if enough bodies lie there, and tells whether it did. If not, it adds low to them in a while.
+func (w *World) tread(z *Zombie, c int, low *Zombie) bool {
+	z.Dir = math.Atan2(float64(c/W-z.Cell/W), float64(c%W-z.Cell%W))
+	if w.Ramp[c] >= pile {
+		z.fx, z.fy = XY(z.Cell)
+		w.Occ[z.Cell], w.Occ[c] = nil, z
+		z.Cell, z.climb = c, 0
+		z.t = int(w.Rules.Climb*TPS) / 3
+		z.tt = z.t
+		w.ev(EvClimb, z.fx, z.fy, 0, c)
 		return true
+	}
+	z.Bite = 16
+	z.wait(20)
+	if z.climb += 20; z.climb >= 60 {
+		z.climb = 0
+		x, y := XY(c)
+		w.aimAt(x-low.X, y-low.Y)
+		w.cause = ByOwn
+		w.hurtZombie(low, low.HP, -1, false)
+		if w.Ramp[c]++; w.Ramp[c] >= pile {
+			w.dirty = true
+		}
 	}
 	return false
 }

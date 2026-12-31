@@ -573,7 +573,7 @@ func (w *World) check(t *testing.T) {
 			continue
 		}
 		n++
-		if z.Dead || z.Cell != c || w.Map[c] >= Solid && w.Map[c] != Rock && w.Map[c] != Wood && w.Map[c] != Parcel || w.pbox[c] > 0 {
+		if z.Dead || z.Cell != c || w.Map[c] >= Solid && w.Map[c] != Rock && w.Map[c] != Wood && w.Map[c] != Parcel && !w.mountain(c) || w.pbox[c] > 0 {
 			t.Fatalf("tick %d: bad zombie in cell %d: dead=%v cell=%d tile=%d box=%d", w.Tick, c, z.Dead, z.Cell, w.Map[c], w.pbox[c])
 		}
 	}

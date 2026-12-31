@@ -497,7 +497,7 @@ func (w *World) Offer(p *Player) Deed {
 // canFill tells whether c is a hole that snow can be pushed into: by day, whatever the stage.
 func (w *World) canFill(c int) bool {
 	t := w.Map[c]
-	return w.Phase == Day && (t == Pit || t == Water || t == Ice) && w.Occ[c] == nil && w.bundleAt(c) == nil
+	return w.Phase == Day && (t == Pit || t == Water || t == Ice) && w.Occ[c] == nil && w.bundleAt(c) == nil && !w.Naughty(c)
 }
 
 func (w *World) looseNear(p *Player) (best *Bundle) {
@@ -586,6 +586,8 @@ func (p *Player) Shovelling() bool { return p.HasShovel() || p.whackT > 0 }
 func (w *World) refuse(p *Player) {
 	w.ev(EvDeny, p.X, p.Y, p.Idx, 0)
 	switch {
+	case w.Phase == Day && w.Naughty(p.Target()):
+		w.say("TOO NAUGHTY TO DIG OR BUILD HERE", TPS)
 	case p.Carry == int(KSpike)+1:
 		w.say("SPIKES GO INTO A PIT", TPS)
 	case p.Carry == int(KParcel)+1:
@@ -664,7 +666,7 @@ func (w *World) dig(p *Player, c int) {
 
 // trench digs the cells a dashing Santa with the shovel down leaves behind.
 func (w *World) trench(p *Player, from int) {
-	if t := w.Map[from]; w.Phase == Day && !w.berthed(from) && (t == Snow || t == Rubble) && w.bundleAt(from) == nil {
+	if t := w.Map[from]; w.Phase == Day && !w.berthed(from) && (t == Snow || t == Rubble) && w.bundleAt(from) == nil && !w.Naughty(from) {
 		w.dig(p, from)
 	}
 }

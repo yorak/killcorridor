@@ -52,6 +52,8 @@ type Rules struct {
 	Spruces    float64 // 1: explosives are strings of lights, and only go on a spruce; 0: parcels to put anywhere
 	Glow       float64 // from how far a lit spruce draws monsters, in cells
 	Heap       float64 // this many monsters jammed at a rock or a palisade trample some of their own and climb over; 0: never
+	Jam        float64 // seconds in a queue or in pits after which three or more trample their way up the mountain beside it; 0: never
+	Gate       float64 // how close to a gate Santas can go before they get sick, in cells; 0: all the way
 	Climb      float64 // seconds it takes to get up on a rock; a third of that over trampled bodies; 0: they cannot
 	RockCost   float64 // how far they go round a rock rather than climb it, in cells
 	Reload     float64 // 1: guns have magazines, to be reloaded by hand; 0: they overheat
@@ -81,5 +83,5 @@ var Default = Rules{
 	PitHold: 8, PitWound: 1, Pace: 1.4, Bite: 4, Tough: 0.08, GunHeat: 24, BurnHurt: 0.6, TreeHP: 700,
 	TreeMend: 0.1, TreeCrate: 50, GiftCost: 1, Blast: 10, Herd: 0.9, CrateTough: 80,
 	CrateBlast: 1200, Director: 0.3, Mishap: 0.25, Thorns: 25, MineReach: 4, CrateCost: 80, LastStand: 6,
-	MineBite: 4, Splinter: 1, Lure: 12, Unwrap: 4, Fan: 5, Stray: 2.5, Stakes: 20, Damp: 5, Heap: 5, Climb: 4, RockCost: 60, Reload: 1, Presents: 1, Spruces: 1, Glow: 7,
+	MineBite: 4, Splinter: 1, Lure: 12, Unwrap: 4, Fan: 5, Stray: 2.5, Stakes: 20, Damp: 5, Heap: 5, Jam: 6, Gate: 5, Climb: 4, RockCost: 60, Reload: 1, Presents: 1, Spruces: 1, Glow: 7,
 }

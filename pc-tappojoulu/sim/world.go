@@ -161,6 +161,7 @@ const (
 	EvHop    // onto a rock, off the shoulders of N, -1: alone
 	EvStage  // the sleigh now offers the goods of stage N
 	EvFade   // something left lying about vanishes
+	EvSick   // a Santa has come too close to a gate
 )
 
 // Event tells the front end about something worth drawing or hearing.
@@ -218,7 +219,10 @@ type World struct {
 	ground          *[NC]uint8 // the lane being looked at
 	moved           bool       // a Santa went to another cell, nothing else changed
 	flowAge         int
-	toTree          bool // solve routes for someone who wants to eat the tree
+	Over            Field // the way of those up on the mountains
+	overOK          bool  // it is up to date
+	high            bool  // solve routes for them
+	toTree          bool  // solve routes for someone who wants to eat the tree
 	queue           buckets
 
 	wave      int  // size of tonight's wave
@@ -419,6 +423,7 @@ func (w *World) setSpawners() {
 	for _, s := range w.Spawners[:w.NSpawners] {
 		w.Map[s], w.HP[s], w.Pick[s] = Spawn, 0, 0
 	}
+	w.purge()
 	w.dirty = true
 }
 
@@ -538,7 +543,7 @@ func (w *World) startDay() {
 func (w *World) settle(b *Bundle) {
 	c := w.openNear(At(b.X, b.Y), func(c int) bool {
 		o := w.bundleAt(c)
-		return w.Map[c] < Solid && w.Map[c] != Spawn && w.Map[c] != Water && (o == nil || o == b)
+		return w.litterable(c) && (o == nil || o == b)
 	})
 	b.X, b.Y = XY(c)
 	if b.Kind == KPresent {

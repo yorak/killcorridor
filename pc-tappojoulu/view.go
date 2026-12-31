@@ -24,6 +24,7 @@ var (
 	cIce    = hex(0x9fdcff)
 	cGrey   = hex(0x8a93a8)
 	cPurple = hex(0xc77dff)
+	cSick   = rgb{0.5, 0.62, 0.12}
 )
 
 type pkind int
@@ -35,6 +36,7 @@ const (
 	pSmoke              // puff over everything
 	pDust               // light puff at ground level
 	pSpark              // glowing streak
+	pPuke               // like blood, but one's own fault
 )
 
 type particle struct {
@@ -323,6 +325,16 @@ func (v *view) boom(x, y float64, r int) {
 	}
 }
 
+// vomit lets what p had for Christmas dinner out: a stream forward from the beard, and a puddle that stays.
+func (v *view) vomit(p *sim.Player) {
+	s, c := math.Sincos(p.Aim)
+	for range 3 {
+		k := rnd(0.5, 1.1)
+		tint := cSick.mul(f32(rnd(0.7, 1.15)))
+		v.add(particle{k: pPuke, x: p.X + c*4, y: p.Y + s*3, z: 9, vx: c*k + rnd(-.12, .12), vy: s*k*0.8 + rnd(-.12, .12), vz: rnd(0, 0.5), life: 90, size: rnd(0.8, 1.6), c: tint})
+	}
+}
+
 func (v *view) say(s string) { v.banner, v.bannerT = s, 0 }
 
 // consume turns the simulation's events into light, noise and mess.
@@ -585,6 +597,9 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			v.spray(x, y-8, 6, 1, 0, 1, 6)
 			v.stamp("streak", rand.IntN(8), x+5, y+3, look{rot: rnd(-0.4, 0.4), scale: 0.3})
 			snd("wipe")
+		case sim.EvSick:
+			v.pop(x, y-18, 46, "BLEURGH!", cSick)
+			snd("sick")
 		case sim.EvHo:
 			v.pop(x, y-18, 52, [4]string{"HO HO HO!", "YOU'RE ON MY NAUGHTY LIST!", "ANY NAUGHTY CHILDREN HERE?", "HO HO HO! COME AND GET IT!"}[e.N%4], cRed)
 			v.shocks = append(v.shocks, shock{x, y, 6, 1.5})
@@ -777,6 +792,9 @@ func (v *view) step(w *sim.World) {
 		if p.Burn > 0 {
 			v.flames(p.X, p.Y, 3)
 		}
+		if p.Heaves() > 0.5 {
+			v.vomit(p)
+		}
 		if p.CarryFuse > 0 && w.Tick%2 == 0 {
 			v.sparks(p.X+2, p.Y, 20, 2, 0.8, cGold)
 		}
@@ -830,6 +848,12 @@ func (v *view) step(w *sim.World) {
 				} else {
 					v.stamp("drip", rand.IntN(8), p.x, p.y, look{rot: a, scale: p.size * 0.4})
 				}
+				continue
+			}
+		case pPuke:
+			p.vz -= 0.09
+			if p.z <= 0 {
+				v.stamp("dot", 0, p.x, p.y, look{tint: p.c, all: 1, scale: p.size * 0.22, alpha: 0.85})
 				continue
 			}
 		case pPiece:

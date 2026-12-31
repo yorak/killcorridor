@@ -295,7 +295,7 @@ func (w *World) equip(p *Player, it Held) {
 const maxDrops = 18
 
 func (w *World) addDrop(it Held, x, y float64) *Drop {
-	c := w.openNear(At(x, y), func(c int) bool { return w.Map[c] < Solid && w.Map[c] != Spawn && w.Map[c] != Water })
+	c := w.openNear(At(x, y), w.litterable)
 	x, y = XY(c)
 	drop := &Drop{X: x, Y: y, K: it.K, N: it.N}
 	w.Drops = append(w.Drops, drop)
@@ -817,7 +817,7 @@ func (w *World) hammer(p *Player) {
 		w.damage(n, 999, p.Idx)
 	case t == Ice:
 		w.Map[n] = Water
-	case (t == Snow || t == Rubble) && w.bundleAt(n) == nil && w.pbox[n] == 0:
+	case (t == Snow || t == Rubble) && w.bundleAt(n) == nil && w.pbox[n] == 0 && !w.Naughty(n):
 		w.Map[n], w.Pick[n], w.Fire[n] = Pit, PickNone, 0
 	default:
 		return
