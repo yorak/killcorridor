@@ -441,7 +441,7 @@ pat('k_toe', 'r/8 itoe B5/2 r/6')
 pat('d_cr16', 'icrash C4/16')
 
 
-SONGS = [  # (nimi, tempo ruutua/askel, groove, suotimen pohja, seuraava, resonanssi+äänet, tyyppi, nopeutus (yöt neljännestä alkaen, neljän pelaajan lyhyempi päivä), äänet)
+SONGS = [  # (nimi, tempo ruutua/askel, groove, suotimen pohja, seuraava, resonanssi+äänet, tyyppi, nopeutus (yöt neljännestä alkaen, päivät kerran jokaista lisäpelaajaa kohti), äänet)
     ('title', 6, 0, 0x30, 255, 0xa4, 0x1f, 0, title),
     ('day', 5, 1, 0x40, 255, 0xa4, 0x1f, 0, day),
     ('night', 4, 0, 0x30, 255, 0xa4, 0x1f, 1, night),

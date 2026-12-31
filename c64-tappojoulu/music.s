@@ -29,7 +29,7 @@ N_STOP = 4
 .segment "DATA"
 _music_speed: .byte $40
 _music_slow:  .byte 0          ; 1 = puolinopeus (bullet time)
-_music_fast:  .byte 0          ; 1 = yön kappaleet nopeampina (song_fast)
+_music_fast:  .byte 0          ; kuinka monta kertaa song_fast nopeutetaan: yöt neljännestä 1, päivät pelaajia - 1
 _music_song:  .byte $ff
 music_on:     .byte 0
 mtick:        .byte 0
@@ -168,23 +168,30 @@ mstart:
         sta music_on
         rts
 
-; tempo A käyttöön; nopeina öinä vähennetään kappaleen oma määrä. Säilyttää X:n ja Y:n.
+; tempo A käyttöön; kappaleen oma määrä vähennetään music_fast kertaa. Säilyttää X:n ja Y:n.
 setspeed:
         sta _music_speed
         lda _music_fast
         beq @r
+        txa
+        pha
         tya
         pha
+        ldx _music_fast
         ldy _music_song
         lda _music_speed
-        sec
+@l:     sec
         sbc song_fast,y
+        dex
+        bne @l
         cmp #$30
         bcs @ok
         lda #$30
 @ok:    sta _music_speed
         pla
         tay
+        pla
+        tax
 @r:     rts
 
 ; portti kiinni äänelle X (ei ääneen 0 jos tehoste soi). Säilyttää Y:n.
