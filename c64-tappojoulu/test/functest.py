@@ -677,10 +677,12 @@ def quad(port):
     v.joy(R, R, R, R); v.wait_frames(6); v.joy(0, 0, 0, 0)
     while v.peek('frame')[0] & 31 != 4: v.wait_frames(1)
     cu = [v.peekw(v.addr('curc') + 2 * p) for p in range(4)]
-    check('kohdemerkit pelaajien edessä', all(c == cell(v, p) + 1 and v.peek(0xC050 + c)[0] == 35 and v.peek(0xD850 + c)[0] & 15 == 5 for p, c in enumerate(cu)), (cu, [cell(v, p) for p in range(4)]))
+    check('kohdemerkit pelaajien edessä', all(c == cell(v, p) + 1 and v.peek(0xC050 + c)[0] == 39 and v.peek(0xD850 + c)[0] & 15 == 5 for p, c in enumerate(cu)), (cu, [cell(v, p) for p in range(4)]))
     v.shot(SC + 'p_nelja2.png')
+    ic = v.peek(0xC800 + 39 * 8, 32); v.wait_frames(40)
+    check('lumisade ei koske kohdemerkkeihin', v.peek(0xC800 + 39 * 8, 32) == ic and ic[:2] == [0x3C, 0x24], ic)
     for p in range(4): v.setpl(p, 'item', 0)
-    v.wait_frames(4); check('merkit pois tavaran mukana', not any(35 <= c <= 38 for c in v.peek(0xC050, 920)))
+    v.wait_frames(4); check('merkit pois tavaran mukana', not any(39 <= c <= 42 for c in v.peek(0xC050, 920)))
     v.poke('sl_item', 4); v.poke('sl_t', 90, 0); v.poke('ngift', 0);  # päivän viimeinen reki
     v.wait_frames(25); v.shot(SC + 'p_nelja3.png')
     check('lahja lentää neljänkin aikana', v.peek('pr_n')[0] == 3 and v.peek('pr_t')[0] and v.peek(0xD015)[0] & 0xFF == 0xFF and v.peek(0xC3FF)[0] == 152, (v.peek('pr_n'), v.peek('pr_t'), v.peek(0xD015)))
@@ -696,7 +698,47 @@ def quad(port):
     v.quit()
 
 
-T = dict(adapter=adapter, quad=quad, giant=giant,spikes=spikes,  boxin=boxin, ports=ports, cargo=cargo, tools=tools, coop=coop, guns=guns, combo=combo, route=route)
+def crew(port):
+    """Neljän pelaajan päivä ja yöt: suunnitteluaika, lyhyempi päivä, rajallinen lasti, uudet lajit yö kerrallaan."""
+    v = boot(port, (16, 16, 16, 16)); v.wait_frames(3)
+    d0 = v.peekw('day_t'); check('neljän päivä alkaa 3220 ruudusta', 3190 <= d0 <= 3220, d0)
+    seen, pieces = [], {}
+    for p in range(4): v.setpl(p, 'px', 188, 0, 88)  # kaikki lavalla: jokainen uusi tavara lähtee heti
+    while v.peek('phase')[0] == 1:
+        v.wait_frames(4); st, it = v.peek('sl_st')[0], v.peek('sl_item')[0]
+        if st == 2:
+            if it not in seen: seen.append(it); check('reki %d laskeutuu' % it, abs(3220 - v.peekw('day_t') - (400, 920, 1640, 2340)[it - 1]) <= 6, 3220 - v.peekw('day_t'))
+            if it > 1:
+                for p in range(4):
+                    if v.pl(p, 'item') == it: pieces[it] = pieces.get(it, 0) + 1; give(v, p, 0)
+        if it == 4 and st == 3: break
+    check('lastit järjestyksessä', seen == [1, 2, 3, 4], seen)
+    check('piikkejä noin 12, seiniä noin 9', 11 <= pieces[2] <= 14 and 8 <= pieces[3] <= 11, pieces)
+    t = v.peekw('day_t'); check('viimeisen reen jälkeen 10 s', 480 <= t <= 500, t)
+    kinds = {}
+    for n in range(1, 5):
+        v.poke('night', n - 1); v.poke('day_t', 1, 0); v.poke('phase', 1); v.wait_frames(3)
+        check('yön %d hirviömäärä' % n, v.peek('to_spawn')[0] == 10 + 30 * n, v.peek('to_spawn'))
+        v.poke('gi_n', 0); ks = set()
+        for _ in range(60):
+            for p in range(4): v.setpl(p, 'php', 100)
+            v.poke('spawn_int', 2); v.wait_frames(12); nz = v.peek('nz')[0]
+            z = v.peek('zlist', nz) if nz else []; zt = v.peek('zt', 36); ks |= {zt[i] for i in z}
+            if nz > 20:  # tilaa uusille: kentän hirviöt pois
+                for i in range(36): v.poke(v.addr('zt') + i, 255)
+                v.poke('nz', 0); v.poke('dbg_cmd', 1)
+                for y in range(23): v.poke(OCC + y * 40, *[0] * 40)  # koko kenttä kerralla olisi monitorille liian pitkä rivi
+                v.poke('to_spawn', 100)
+        kinds[n] = ks
+    check('yönä 1 vain krampuksia', kinds[1] == {0}, kinds)
+    check('yönä 2 lisäksi tontut ja lumiukot', kinds[2] == {0, 1, 3}, kinds)
+    check('yöstä 3 myös peikot', kinds[3] == {0, 1, 2, 3}, kinds)
+    v.quit()
+    v = boot(port + 100, (16, 16, 16)); v.wait_frames(3)
+    d0 = v.peekw('day_t'); check('kolmella vanha päivä', 3560 <= d0 <= 3590, d0); v.quit()
+
+
+T = dict(crew=crew, adapter=adapter, quad=quad, giant=giant,spikes=spikes,  boxin=boxin, ports=ports, cargo=cargo, tools=tools, coop=coop, guns=guns, combo=combo, route=route)
 if __name__ == '__main__':
     if len(sys.argv) > 2 and sys.argv[1] == '-one':
         T[sys.argv[2]](6700 + list(T).index(sys.argv[2]))

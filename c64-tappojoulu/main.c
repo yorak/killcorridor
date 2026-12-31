@@ -145,12 +145,12 @@ u8 team; /* pelaajia yön alussa - 1 */
 #define D_I0 2     /* syntyväli ruutuina I0 - n * IK, vähintään IMIN */
 #define D_IK 3
 #define D_IMIN 4
-#define D_T 5      /* pahemmat lajit näin monta yötä aiemmin */
+#define D_T 5      /* pahemmat lajit näin monta yötä aiemmin; neljällä pelaajalla etumatka kasvaa yö kerrallaan yöstä 3 */
 #define D_PAIR 6   /* tästä yöstä alkaen syntyy myös pareja */
 #define D_G0 7     /* Suurkrampuksen ensimmäinen yö */
 #define D_GK 8     /* Suurkrampuksia 1 + (n - G0) * GK / 2 */
 u8 dif[4][9] = {{9, 9, 38, 5, 6, 1, 3, 5, 2}, {14, 22, 14, 2, 4, 4, 0, 4, 3},
-                {22, 34, 10, 2, 3, 6, 0, 3, 4}, {30, 46, 7, 2, 2, 8, 0, 2, 6}};
+                {22, 34, 10, 2, 3, 6, 0, 3, 4}, {10, 30, 24, 7, 2, 5, 2, 4, 6}};
 u8 spike_cap = 3; /* näin monta ruumista täyttää piikkikuopan, sitten siitä kävellään yli */
 u8 spike_dmg = 5; /* kaataa krampuksen ja tontun yhdellä askeleella */
 u8 gi_n, gi_t, gi_step; /* Suurkrampuksia tulossa, syntymää seuraavaan, väli */
@@ -193,7 +193,7 @@ u8 zmax[4] = {36, 28, 28, 36}; /* neljä ampuu 28 liian helposti */
 u8 pmc; /* pelaajien 3-4 spritebitit, kun he ovat kentällä */
 u16 curc[4]; /* ruutu, jossa pelaajan kohdemerkki on, 0 = ei missään */
 #define MCOL 0x73 /* moniväriset spritet: pelaajat 1-2 ja sisälmykset; pelaajat 3-4 pmc:stä */
-#define CURCH 34 /* kohdemerkit 35-38, tavara 1-4 */
+#define CURCH 38 /* kohdemerkit 39-42, tavara 1-4 (35-37 ovat veriroiskeita) */
 u8 pmoving, pdead_t;
 #ifdef BOT
 u16 dbg_dmg[5];
@@ -228,11 +228,14 @@ static const char *const GUNN[NGUN] = {"pyssy     ", "haulikko  ", "sarjatuli ",
 #define SL_FLY 60
 #define SL_THROW 80 /* näin kauan ennen päivän viimeistä lähtöä pukki alkaa heittää lahjoja: neljä lentoa ehtii */
 /* lapio, piikit, puuseinät, valot: reen odotusaika ja hetki (päivän alusta), jolloin se lähtee tulemaan */
-static const u16 SLPARK[5] = {0, 400, 650, 900, 600};
-static const u16 SLCALL[5] = {0, 30, 580, 1380, 2430};
-#define DAY_T 3590 /* viimeinen reki lähtee hetkellä 3090: 10 s aikaa avata lahjat ja valita pyssy */
-static const u8 SLRESP[5] = {45, 45, 22, 15, 11}; /* noudetun tilalle uusi, pelaajia 0-4 */
-#define SL_RESP SLRESP[nalive]
+/* [1] = neljän pelaajan päivä: ensin 8 s aikaa sopia suunnitelmasta, sitten lyhyet pysähdykset, joiden välissä ehtii rakentaa */
+u16 SLPARK[2][5] = {{0, 400, 650, 900, 600}, {0, 300, 500, 480, 380}};
+u16 SLCALL[2][5] = {{0, 30, 580, 1380, 2430}, {0, 340, 860, 1580, 2280}};
+u16 DAY_T[2] = {3590, 3220}; /* viimeinen reki lähtee 500 ruutua ennen iltaa: 10 s aikaa avata lahjat ja valita pyssy */
+u8 crew; /* 1 = tämä päivä alkoi neljällä pelaajalla */
+static const u8 SLRESP[4] = {45, 45, 22, 15}; /* noudetun tilalle uusi, pelaajia 0-3 */
+u8 SLRESP4[5] = {0, 11, 45, 60, 30}; /* neljälle tavaroittain: noin 12 piikkiä ja 9 seinää päivässä, ei koko linnaketta kerralla */
+#define SL_RESP (crew ? SLRESP4[sl_item] : SLRESP[nalive & 3])
 u8 sl_st, sl_item, sl_y, sl_b, sl_rt; /* sl_b: paikat lavalla, 1 = vasen, 2 = oikea */
 u8 ngift, pr_n, pr_t, pr_y; /* avaamattomat lahjat kentällä; lähtiessä heitettävät, lento, korkeus */
 u16 pr_c, pr_x;
@@ -993,7 +996,13 @@ static void spike_hit(u8 i, u16 c) {
 static u8 ztype(void) {
     static u8 k, b, n;
     k = rnd() & 63;
-    n = night + dif[team][D_T];
+    n = dif[team][D_T];
+    if (team == 3) { /* yö 1 pelkkiä krampuksia, yönä 2 tontut ja lumiukot, yöstä 3 peikot */
+        k = night < 3 ? 0 : (night - 2) << 1;
+        if (n > k) n = k;
+        k = rnd() & 63;
+    }
+    n += night;
     if (n > 12) n = 12;
     b = n < 3 ? 0 : (u8)(n * n) / 3; /* peikkoja: yö 4: 5/64, 8: 21/64, 12: 48/64 */
     if (k < b) return 2;
@@ -1727,7 +1736,7 @@ static void sleigh_update(void) {
     if (--sl_t == 0) {
         if (sl_st == SL_IN) {
             sl_st = SL_PARK;
-            sl_t = SLPARK[sl_item];
+            sl_t = SLPARK[crew][sl_item];
             bed_chars();
             bed_draw(1);
             if (!ex_t) spr_off(7);
@@ -1810,6 +1819,11 @@ static void start_night(void) {
     music_start(NSONG[(u8)(night - 1) % 3]);
     msg(TR("y]! krampukset tulevat!", "now is night. krampus come!"), 2, 90);
 }
+static void day_begin(void) {
+    crew = nalive > 3;
+    day_t = DAY_T[crew];
+    music_fast = crew; /* päivän kappaleiden loput osuvat iltaan lyhyempänäkin päivänä */
+}
 /* aamulla: +40 hp, kaatunut herää */
 static void dawn_player(u16 c) {
     if (pl.on == FALLEN) place_player(c, 50);
@@ -1838,13 +1852,13 @@ static void start_day(void) {
     if (rk_on) { spr_off(rk_on); rock_off(); }
     phase = 1;
     ++nightsurv;
-    day_t = DAY_T;
     dawn_player(PSTART);
     for (k = 1; k < 4; ++k) {
         SWAP(k);
         dawn_player(PST[k]);
         SWAP(k);
     }
+    day_begin();
     grow_trees(3);
     set_spawners(spawners_for(night + 1));
     route_clear();
@@ -1913,7 +1927,6 @@ static void game_init(void) {
     POKE(0xD01C, MCOL);
     pmc = 0;
     phase = 1;
-    day_t = DAY_T;
     set_spawners(1);
     fieldbg = basebg = 15;
     grasscol = 8 + 1;
@@ -1939,6 +1952,7 @@ static void game_init(void) {
         place_player(PST[k], 100);
         SWAP(k);
     }
+    day_begin();
     route_dirty = 1;
     music_start(M_DAY);
     msg(TR("pukki tuo tavaraa: hae reest[", "now santa come. you take from sleigh"), 1, 50);
@@ -2058,8 +2072,8 @@ static void game_update(void) {
     if (phase == 1) {
         /* päivän lastit järjestyksessä: lapio, piikit, puuseinät, valot */
         static u16 el;
-        el = DAY_T - day_t;
-        for (k = 1; k < 5; ++k) if (el == SLCALL[k]) sleigh_call(k);
+        el = DAY_T[crew] - day_t;
+        for (k = 1; k < 5; ++k) if (el == SLCALL[crew][k]) sleigh_call(k);
         --day_t;
         if ((day_t % 50) == 0) hud_dirty |= H_PHASE;
         if (day_t == 0) start_night();

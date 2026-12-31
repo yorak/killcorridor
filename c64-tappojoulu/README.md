@@ -113,7 +113,12 @@ status line switches to four columns, and the time and kill count move to the se
 
 By day the sleigh flies in from the top four times, always in this order, and waits 8–18 seconds. It
 carries two items at a time in its bed. Take one, place it and come back (you can't build where the bed stands):
-a new one appears about a second later, twice as fast with two players and four times as fast with four.
+a new one appears about a second later, twice as fast with two players and three times as fast with three.
+
+**Four players** get a shorter day of their own, 64 seconds instead of 72. The route shows at once but the first sleigh lands
+only after 8 seconds, so there is time to agree on a plan. The sleigh stays 6–10 seconds, and there are about 4 seconds
+between visits. It carries about 12 spikes and 9 walls a day for the whole team: a trap and a section of wall, not a whole
+fort. A day that starts with fewer players, such as the first one when the others join late, has the ordinary timing.
 
 | Load | Use |
 |---|---|
@@ -125,17 +130,17 @@ a new one appears about a second later, twice as fast with two players and four 
 - **Day:** at dawn, red dots show the route the monsters will take that night, from their caves to the
   middle of the field. A red X marks something they will break through. The route doesn't change while
   you build, so plan traps along it. Walls and traps left standing shape the next dawn's route.
-  Night falls after about 72 seconds, and anything still in your hands is lost.
+  Night falls after about 72 seconds (64 with four players), and anything still in your hands is lost.
 - **Monsters** follow the route until they come within 6 cells of a player, are shot at (a near miss is
   enough) or reach the end. Then they hunt the nearest player. In a crowd some walk beside the route.
 - **Night:** guns overheat, so fire in bursts. Shooting a tree with lights sets it off at once. The lights never hurt the players.
 - **Enemies:**
   - **Krampus:** purple, horned, tongue out. The basic horde.
-  - **Elf** (from night 2, or from night 1 with two or more players): small, green, red cap. Fast and weak.
+  - **Elf** (from night 1, or from night 2 with four players): small, green, red cap. Fast and weak.
   - **Snowman:** top hat, red eyes, dynamite belt. Explodes when killed, so kill it at range. The blast hurts
     you and breaks walls.
   - **Troll:** a lump of blue ice. Tough and breaks walls fast.
-  - **Grand Krampus** (*Suurkrampus*, from night 5, night 4 with two players, 3 with three or 2 with four): 2×2 cells, with long horns, a
+  - **Grand Krampus** (*Suurkrampus*, from night 5, night 4 with two or four players, 3 with three): 2×2 cells, with long horns, a
     chain and a stolen Santa hat. It rips out walls, trees and boulders in its way and throws the walls at you.
     Ripping one out stuns it for a moment. Step aside when you see a wall coming; it stays standing where it
     lands. Every hit makes the Grand Krampus flinch, so concentrated fire brings it down early, and so does one
@@ -149,8 +154,9 @@ a new one appears about a second later, twice as fast with two players and four 
   players scored in a short chain, it is JOULUDUO!. After bullet time there is a 5 s break before the next.
 - **Difficulty:** each kind of monster is equally tough, fast and strong every night. Later nights bring more
   of them, faster, with more of the nasty kinds. Each number of players has its own numbers (`dif` in
-  `main.c`). Night 1 has 18, 36, 56 and 76 monsters for one to four players, and each later night adds 9, 22, 34 or 46,
-  up to 200.
+  `main.c`). Night 1 has 18, 36, 56 and 40 monsters for one to four players, and each later night adds 9, 22, 34 or 30,
+  up to 200. With four players the kinds arrive one night at a time: only Krampuses on night 1, elves and
+  snowmen on night 2, trolls on night 3 and the Grand Krampus on night 4.
 - **Boxing monsters in doesn't work:** they chew through wooden walls, and boulders never seal a cave (the
   game checks each new field and draws another if they do).
 
@@ -278,15 +284,18 @@ Results as the night the last player fell. The bot starts from night 1 and opens
 
 | Bot | 1 player, seeds 1–6 | 2 players, seeds 1–6 | 3 players, seeds 1–3 | 4 players, seeds 1–3 |
 |---|---|---|---|---|
-| Good builder | 6, 7, 6, 4, 7, 8 | 8, 6, 8, 7, 6, 6 | 6, 7, 8 | 9+, 7+, 5 |
+| Good builder | 6, 7, 6, 4, 7, 8 | 8, 6, 8, 7, 6, 6 | 6, 7, 8 | 10+, 11+, 11+ |
 | Greedy builder (`greedy`) | 7, 5, 7, 7, 5, 6 | 6, 6, 6, 7, 6, 7 | – | – |
-| Clumsy builder (`novice`) | 4, 4, 4, 4, 5, 4 | 6, 4, 4, 5, 4, 3 | – | – |
-| Only shoots | 3, 4, 6, 5, 4, 6 | 5, 8, 4, 6, 6, 5 | 5, 10+, 4 | 10+, 8, 6 |
-| Only shoots, clumsy (`nshoot`, seeds 1–3) | 2, 2, 2 | 2, 3, 3 | 3, 3, 2 | 3, 4, 2 |
+| Clumsy builder (`novice`) | 4, 4, 4, 4, 5, 4 | 6, 4, 4, 5, 4, 3 | – | 5, 5, 6+ |
+| Only shoots | 3, 4, 6, 5, 4, 6 | 5, 8, 4, 6, 6, 5 | 5, 10+, 4 | 10+, 11+, 7 |
+| Only shoots, clumsy (`nshoot`, seeds 1–3) | 2, 2, 2 | 2, 3, 3 | 3, 3, 2 | 5, 5, 5 |
 | Pacifist (`pacifist`, seeds 1–3) | 2, 1, 1 | 2, 1, 1 | – | – |
 | Drunk (`drunk`, seeds 1–3) | 1, 1, 1 | 1, 1, 1 | – | – |
 
 `+`: still alive when the test's time ran out.
+
+Four players used to meet 76 monsters on night 1, 45% elves, 42% trolls and no Krampuses, and could carry nearly 30 walls on day 1.
+On those numbers the clumsy builders fell on night 3 or 4, and so did the clumsy shooters: building made no difference.
 
 Presents used to come from every sleigh, with a day 4 seconds shorter. The same bots on that rule (48 pairs of games with
 one and two players) lasted on average 0.4 nights less, so presents once a day do not make the game harder for them.
