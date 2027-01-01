@@ -376,7 +376,6 @@ const (
 	GiftGun = iota
 	GiftTwo
 	GiftElf
-	GiftBomb
 )
 
 const liftTicks = 75
@@ -396,8 +395,6 @@ func (w *World) openPresent(d *Drop) {
 		what = GiftTwo
 	case n < 18 && w.NightNo > 0:
 		what = GiftElf
-	case n < 25 && w.NightNo > 0:
-		what = GiftBomb
 	}
 	w.ev(EvPresent, d.X, d.Y, 0, what)
 	switch what {
@@ -408,17 +405,6 @@ func (w *World) openPresent(d *Drop) {
 			z.wait(30)
 		}
 		w.ToSpawn = toSpawn
-	case GiftBomb: // proudly held up, and sizzling
-		if p != nil {
-			p.Carry, p.CarryN, p.CarryFuse = int(KParcel)+1, 1, 120
-			w.ev(EvLit, p.X, p.Y, p.Idx, 1)
-			return
-		}
-		b := &Bundle{Kind: KParcel, N: 1, X: d.X, Y: d.Y, by: -1}
-		w.settle(b)
-		w.Bundles = append(w.Bundles, b)
-		w.light(b, 100)
-		return
 	case GiftTwo:
 		w.addDrop(loaded(w.randomWeapon()), d.X-Cell, d.Y)
 	}

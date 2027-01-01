@@ -720,7 +720,6 @@ func (w *World) explode(b boom) {
 			if d < reach {
 				w.aimAt(dx, dy)
 				w.hurtPlayer(p, 25, b.by, -1)
-				w.lightCarried(p)
 			}
 		}
 	}

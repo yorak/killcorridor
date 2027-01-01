@@ -14,7 +14,6 @@ type Rocket struct {
 
 const (
 	fuseShot   = 30 // a loose parcel that was hit
-	fuseCarry  = 80 // a parcel lit in someone's hands
 	burnZombie = 300
 	burnSanta  = 110
 )
@@ -118,20 +117,11 @@ func (w *World) burnP(p *Player) {
 		w.ev(EvIgnite, p.X, p.Y, p.Idx, 2)
 	}
 	p.Burn = burnSanta
-	w.lightCarried(p)
 }
 
 func (w *World) light(b *Bundle, ticks int) {
 	b.Fuse = ticks + w.rng.IntN(12)
 	w.ev(EvLit, b.X, b.Y, 0, 0)
-}
-
-func (w *World) lightCarried(p *Player) {
-	if p.Carry == int(KParcel)+1 && p.CarryFuse == 0 {
-		p.CarryFuse = fuseCarry
-		w.ev(EvLit, p.X, p.Y, p.Idx, 1)
-		w.say(""+Names[p.Idx]+" HOLDS SIZZLING LIGHTS - THROW THEM!", 90)
-	}
 }
 
 func (w *World) updateBundles() {

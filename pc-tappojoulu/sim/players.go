@@ -603,9 +603,6 @@ fly:
 				q.stuck = 45
 			}
 			w.hurtPlayer(q, friend, p.Idx, -1)
-			if !q.Dead {
-				w.lightCarried(q)
-			}
 			break
 		}
 		if d > 12 { // parcels lying about do not like bullets

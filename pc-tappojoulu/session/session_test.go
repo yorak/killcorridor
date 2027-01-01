@@ -1,11 +1,13 @@
 package session
 
 import (
+	"io/fs"
 	"math"
 	"math/rand/v2"
 	"reflect"
 	"slices"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"tappojoulu/link"
@@ -365,7 +367,7 @@ func TestAllCouchesNeedTheSameVersion(t *testing.T) {
 
 // Every number in the rules makes another version, also those that the short game behind it does not need.
 func TestVersionTellsRulesApart(t *testing.T) {
-	if version() != fingerprint(sim.Default) {
+	if version() != fingerprint(sim.Default, sim.Source, source) {
 		t.Fatal("the version is not always the same")
 	}
 	for i := range reflect.TypeFor[sim.Rules]().NumField() {
@@ -374,10 +376,35 @@ func TestVersionTellsRulesApart(t *testing.T) {
 			r := sim.Default
 			f := reflect.ValueOf(&r).Elem().Field(i)
 			f.SetFloat(f.Float() + 0.5)
-			if fingerprint(r) == version() {
+			if fingerprint(r, sim.Source, source) == version() {
 				t.Error("no difference")
 			}
 		})
+	}
+}
+
+// So does any change to the program, even one that only matters late in a long game.
+func TestVersionTellsProgramsApart(t *testing.T) {
+	of := func(name, text string) uint32 {
+		return fingerprint(sim.Default, fstest.MapFS{"a.go": {Data: []byte("package sim\n")}, name: {Data: []byte(text)}})
+	}
+	was := of("b.go", "one\ntwo\n")
+	if of("b.go", "one\nthree\n") == was {
+		t.Error("a change goes unnoticed")
+	}
+	if of("b.go", "one\r\ntwo\r\n") != was {
+		t.Error("line ends matter")
+	}
+	if of("b_test.go", "one") != of("b_test.go", "two") {
+		t.Error("tests matter")
+	}
+	for _, f := range []struct {
+		src  fs.FS
+		name string
+	}{{sim.Source, "day.go"}, {source, "host.go"}} {
+		if b, err := fs.ReadFile(f.src, f.name); err != nil || len(b) == 0 {
+			t.Error(f.name, "is not part of it")
+		}
 	}
 }
 

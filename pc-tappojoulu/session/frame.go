@@ -10,10 +10,14 @@
 package session
 
 import (
+	"bytes"
+	"embed"
 	"encoding/binary"
 	"fmt"
 	"hash/fnv"
+	"io/fs"
 	"math"
+	"strings"
 	"sync"
 	"time"
 
@@ -188,15 +192,26 @@ const (
 
 // version is a fingerprint of the rules: it differs if this program would play another game from the
 // same input, because it is of another version or runs on an odd processor.
-var version = sync.OnceValue(func() uint32 { return fingerprint(sim.Default) })
+var version = sync.OnceValue(func() uint32 { return fingerprint(sim.Default, sim.Source, source) })
 
-// fingerprint is that of a program that plays by r: the numbers themselves, for a short game does not come
-// across them all, and how such a game goes.
-func fingerprint(r sim.Rules) uint32 {
+//go:embed *.go
+var source embed.FS
+
+// fingerprint is that of a program that plays by r and is made from src: both themselves, for a short game does not
+// come across all there is in them, and how such a game goes on this processor.
+func fingerprint(r sim.Rules, src ...fs.FS) uint32 {
 	w := sim.NewWith(1224, r)
 	f := frame{Add: 4}
 	sum := fnv.New32a()
 	fmt.Fprintf(sum, "%+v", r)
+	for _, f := range src {
+		names, _ := fs.Glob(f, "*.go") // in order
+		for _, n := range names {
+			if b, _ := fs.ReadFile(f, n); !strings.HasSuffix(n, "_test.go") {
+				sum.Write(bytes.ReplaceAll(b, []byte("\r"), nil)) // as git may check it out on Windows
+			}
+		}
+	}
 	h := sum.Sum32()
 	for t := range 7000 {
 		for i := range 4 {

@@ -793,23 +793,59 @@ func TestShotgunShovesZombieOntoSpikes(t *testing.T) {
 	}
 }
 
-func TestShotCarrierHoldsLitParcel(t *testing.T) {
-	w := arena(2)
-	w.night()
-	q := w.Players[1]
-	q.Carry, q.CarryN = int(KParcel)+1, 1
-	run(w, 1, Input{Fire: true, AX: 1})
-	if q.CarryFuse == 0 {
-		t.Fatal("not lit")
+// Lights in somebody's hands never go off by themselves, whatever happens to him.
+func TestLightsAreSafeInHand(t *testing.T) {
+	for name, harm := range map[string]func(w *World, q *Player){
+		"shot":  func(w *World, q *Player) { run(w, 1, Input{Fire: true, AX: 1}) },
+		"fire":  func(w *World, q *Player) { w.burnP(q) },
+		"blast": func(w *World, q *Player) { w.booms = append(w.booms, boom{At(q.X, q.Y) + 1, 2, 1, -1}) },
+	} {
+		w := arena(2)
+		w.night()
+		q := w.Players[1]
+		q.Carry, q.CarryN = int(KParcel)+1, 1
+		hp := q.HP
+		harm(w, q)
+		run(w, 1)
+		if q.HP == hp && q.Burn == 0 {
+			t.Fatalf("%s: unharmed", name)
+		}
+		if q.CarryFuse != 0 || q.Carry != int(KParcel)+1 {
+			t.Fatalf("%s: lit", name)
+		}
 	}
-	run(w, 1, Input{}, Input{Fire: true, AX: 1})
-	if q.Carry != 0 || len(w.Bundles) != 1 {
+	for night := range 12 { // nor do those from the sleigh
+		for range 20 {
+			w := arena(1)
+			p := w.Players[0]
+			w.NightNo = night
+			w.park(p, StageLights)
+			run(w, 1, Input{Use: true})
+			if p.Carry != int(KParcel)+1 || p.CarryFuse != 0 {
+				t.Fatalf("night %d: carries %d, fuse %d", night, p.Carry, p.CarryFuse)
+			}
+		}
+	}
+}
+
+// One that the dark sleigh has dropped can be thrown back.
+func TestSizzlingLightsCanBeThrownBack(t *testing.T) {
+	w := arena(1)
+	w.night()
+	p := w.Players[0]
+	w.Bundles = []*Bundle{{Kind: KParcel, N: 1, X: p.X, Y: p.Y, Fuse: 100}}
+	run(w, 1, Input{Use: true})
+	if p.Carry != int(KParcel)+1 || p.CarryFuse == 0 {
+		t.Fatal("not picked up")
+	}
+	run(w, 1, Input{Fire: true, AX: 1})
+	if p.Carry != 0 || len(w.Bundles) != 1 {
 		t.Fatal("not thrown")
 	}
-	hp := q.HP
+	hp := p.HP
 	run(w, 120)
-	if len(w.Bundles) != 0 || q.HP != hp {
-		t.Fatalf("bundles %d hp %d->%d", len(w.Bundles), hp, q.HP)
+	if len(w.Bundles) != 0 || p.HP != hp {
+		t.Fatalf("bundles %d hp %d->%d", len(w.Bundles), hp, p.HP)
 	}
 }
 

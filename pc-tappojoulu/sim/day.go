@@ -605,9 +605,6 @@ func (w *World) use(p *Player, pressed bool) {
 		w.tossShovel(p)
 		p.Carry, p.CarryN = w.Stage.Goods()+1, 1
 		w.ev(EvPick, p.X, p.Y, p.Idx, 0)
-		if w.Stage == StageLights && w.NightNo >= 3 && w.rng.IntN(9) == 0 { // the elves are getting careless
-			w.lightCarried(p)
-		}
 	case DoReturn:
 		if !pressed {
 			return

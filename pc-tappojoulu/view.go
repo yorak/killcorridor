@@ -511,8 +511,6 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			case sim.GiftElf:
 				v.pop(x, y-24, 48, "STOWAWAY ELF!", cGreen)
 				snd("roar")
-			case sim.GiftBomb:
-				v.pop(x, y-24, 48, "WRONG PRESENT!", cRed)
 			case sim.GiftTwo:
 				v.pop(x, y+10, 40, "TWO OF THEM!", cGold)
 			}
@@ -623,9 +621,6 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			}
 			snd("swap")
 		case sim.EvLit:
-			if e.N == 1 {
-				v.pop(x, y-16, 48, "THROW IT!", cRed)
-			}
 			snd("hot")
 		case sim.EvIgnite:
 			for range 6 {
