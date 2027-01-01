@@ -30,6 +30,9 @@ type scene struct {
 	under, shadows, body, over, light batch
 	add                               batch
 	lights                            batch
+	cover                             batch        // the part of body that matters to what glows
+	glows                             [][4]f32     // where something glows: left, top, right, bottom
+	shiny                             map[f32]bool // the sprites that glow, see key
 }
 
 var sc scene
@@ -40,6 +43,45 @@ func (s *scene) put(f frame, x, y, d float64, l look, shade f32) {
 	}
 	s.items = append(s.items, item{d: d, f: f, x: x, y: y, l: l, shade: shade})
 }
+
+// hide fills cover with the sprites that glow and those that may hide something glowing. All the others,
+// most of the rocks and trees, would only darken what is dark already.
+func (s *scene) hide() {
+	s.cover.reset()
+	s.glows = s.glows[:0]
+	box := func(v []ebiten.Vertex) (r [4]f32) {
+		r = [4]f32{v[0].DstX, v[0].DstY, v[0].DstX, v[0].DstY}
+		for _, p := range v[1:4] {
+			r[0], r[1], r[2], r[3] = min(r[0], p.DstX), min(r[1], p.DstY), max(r[2], p.DstX), max(r[3], p.DstY)
+		}
+		return
+	}
+	for i := 0; i < len(s.under.v); i += 4 {
+		s.glows = append(s.glows, box(s.under.v[i:]))
+	}
+	for i := 0; i < len(s.body.v); i += 4 {
+		v := s.body.v[i : i+4]
+		r := box(v)
+		need := s.shiny[key(v[0].SrcX, v[0].SrcY)]
+		if need {
+			s.glows = append(s.glows, r)
+		}
+		for _, g := range s.glows {
+			if need {
+				break
+			}
+			need = r[0] < g[2] && g[0] < r[2] && r[1] < g[3] && g[1] < r[3]
+		}
+		if need {
+			n := uint32(len(s.cover.v))
+			s.cover.v = append(s.cover.v, v...)
+			s.cover.i = append(s.cover.i, n, n+1, n+2, n+1, n+3, n+2)
+		}
+	}
+}
+
+// key tells sprites apart by their corner in the atlas.
+func key(x, y f32) f32 { return y*4096 + x }
 
 func sector(a float64, n int) int {
 	return ((int(math.Round(a/(2*math.Pi)*float64(n)))%n + n) % n)
@@ -121,7 +163,7 @@ func (v *view) paintGround(w *sim.World) {
 		}
 		q.draw(dst, v.g.sh["ground"], b.mapA, b.mapB, ebiten.BlendCopy, un)
 	}
-	v.ground, v.dug = false, v.dug[:0]
+	v.ground, v.dug, v.rebase = false, v.dug[:0], true
 }
 
 func (v *view) paintDecals() {
@@ -129,11 +171,11 @@ func (v *view) paintDecals() {
 	if v.wipe {
 		b.decalA.Clear()
 		b.decalN.Clear()
-		v.wipe = false
+		v.wipe, v.rebase = false, true
 	}
 	var q batch
 	if v.thaw { // the night's blood sinks under new snow
-		v.thaw = false
+		v.thaw, v.rebase = false, true
 		op := &ebiten.DrawImageOptions{Blend: ebiten.BlendDestinationOut}
 		op.GeoM.Scale(pw*b.S, ph*b.S)
 		op.ColorScale.ScaleAlpha(0.3)
@@ -147,8 +189,12 @@ func (v *view) paintDecals() {
 			}
 			q.sprite(d.f, d.x, d.y, b.S, d.l)
 		}
-		q.draw(b.decalA, g.sh["albedo"], g.albedo, g.mask, ebiten.BlendSourceOver, nil)
-		q.draw(b.decalN, g.sh["normal"], g.albedo, g.normal, ebiten.BlendSourceOver, nil)
+		for _, d := range []*ebiten.Image{b.decalA, b.baseA} {
+			q.draw(d, g.sh["albedo"], g.albedo, g.mask, ebiten.BlendSourceOver, nil)
+		}
+		for _, d := range []*ebiten.Image{b.decalN, b.baseN} {
+			q.draw(d, g.sh["normal"], g.albedo, g.normal, ebiten.BlendSourceOver, nil)
+		}
 		v.stamps = v.stamps[:0]
 	}
 	if len(v.cleared) > 0 {
@@ -159,7 +205,15 @@ func (v *view) paintDecals() {
 		}
 		q.draw(b.decalA, g.sh["shadow"], g.albedo, nil, ebiten.BlendDestinationOut, nil)
 		q.draw(b.decalN, g.sh["shadow"], g.albedo, nil, ebiten.BlendDestinationOut, nil)
-		v.cleared = v.cleared[:0]
+		v.cleared, v.rebase = v.cleared[:0], true
+	}
+	if v.rebase { // otherwise the new decals are on it already
+		v.rebase = false
+		cp := &ebiten.DrawImageOptions{Blend: ebiten.BlendCopy}
+		b.baseA.DrawImage(b.groundA, cp)
+		b.baseA.DrawImage(b.decalA, nil)
+		b.baseN.DrawImage(b.groundN, cp)
+		b.baseN.DrawImage(b.decalN, nil)
 	}
 }
 
@@ -242,15 +296,13 @@ func (v *view) drawWorld(w *sim.World, frame int) {
 	}
 
 	cp := &ebiten.DrawImageOptions{Blend: ebiten.BlendCopy}
-	b.colour.DrawImage(b.groundA, cp)
-	b.colour.DrawImage(b.decalA, nil)
+	b.colour.DrawImage(b.baseA, cp)
 	sc.under.draw(b.colour, g.sh["shadow"], g.albedo, nil, ebiten.BlendSourceOver, nil)
 	sc.shadows.draw(b.colour, g.sh["shadow"], g.albedo, nil, ebiten.BlendSourceOver, nil)
 	sc.body.draw(b.colour, g.sh["albedo"], g.albedo, g.mask, ebiten.BlendSourceOver, nil)
 	sc.over.draw(b.colour, g.sh["shadow"], g.albedo, nil, ebiten.BlendSourceOver, nil)
 
-	b.normal.DrawImage(b.groundN, cp)
-	b.normal.DrawImage(b.decalN, nil)
+	b.normal.DrawImage(b.baseN, cp)
 	sc.body.draw(b.normal, g.sh["normal"], g.albedo, g.normal, ebiten.BlendSourceOver, nil)
 
 	b.glow.Clear()
@@ -258,7 +310,8 @@ func (v *view) drawWorld(w *sim.World, frame int) {
 		sc.under.v[i].ColorA *= 0.12 + 0.38*n
 	}
 	sc.under.draw(b.glow, g.sh["shadow"], g.albedo, nil, ebiten.BlendSourceOver, nil)
-	sc.body.draw(b.glow, g.sh["glow"], g.albedo, g.glow, ebiten.BlendSourceOver, nil)
+	sc.hide()
+	sc.cover.draw(b.glow, g.sh["glow"], g.albedo, g.glow, ebiten.BlendSourceOver, nil)
 	sc.add.draw(b.glow, g.sh["shadow"], g.albedo, nil, ebiten.BlendLighter, nil)
 
 	v.queueLights(w)
@@ -272,17 +325,17 @@ func (v *view) drawWorld(w *sim.World, frame int) {
 		}
 	}
 	g.full(b.final, "final", map[string]any{"Scale": f32(S), "Night": n, "Time": f32(math.Mod(v.clock, 3600)), "Storm": f32(v.storm),
-		"Wind": []f32{f32(v.windX), f32(v.windY)}, "Shock": sh}, b.colour, b.normal, b.light, b.glow)
+		"Wind": []f32{f32(v.windX), f32(v.windY)}, "Shock": sh, "Shocks": f32(min(6, len(v.shocks)))}, b.colour, b.normal, b.light, b.glow)
 
 	src := b.glow
 	for _, d := range b.bloom {
-		scaleTo(d, src, 1, ebiten.BlendCopy)
+		g.scaleTo(d, src, 1, ebiten.BlendCopy)
 		src = d
 	}
 	for i := len(b.bloom) - 1; i > 0; i-- {
-		scaleTo(b.bloom[i-1], b.bloom[i], 0.75, ebiten.BlendLighter)
+		g.scaleTo(b.bloom[i-1], b.bloom[i], 0.75, ebiten.BlendLighter)
 	}
-	scaleTo(b.final, b.bloom[0], 0.24+0.14*n, ebiten.BlendLighter)
+	g.scaleTo(b.final, b.bloom[0], 0.24+0.14*n, ebiten.BlendLighter)
 }
 
 func (v *view) queueTiles(w *sim.World, frame int) {

@@ -60,6 +60,10 @@ type game struct {
 	entry  *string // the room code being typed
 	notice string  // why the room is closed
 	quit   bool
+	direct bool // draw to the screen itself, see Draw
+	filmed bool
+	panel  *ebiten.Image // the top of the screen, as of panelT
+	panelT int
 }
 
 // shoot draws instead of Draw when development builds film a trailer.
@@ -86,6 +90,7 @@ func (g *game) toLobby() {
 	g.lobby, g.paused, g.setup, g.held = true, false, false, nil
 	g.w = sim.New(g.newSeed())
 	g.v.reset(g.w)
+	g.panelT = -1
 	g.v.lobby, g.v.night = true, 1
 	for range 7 { // somebody has been here already
 		g.v.gore(rand.IntN(3), pw*rand.Float64(), ph*rand.Float64(), 0, 0, true)
@@ -309,7 +314,17 @@ func (g *game) updateLobby(joining []*device) error {
 func (g *game) Layout(int, int) (int, int) { return screenW, screenH }
 
 func (g *game) DrawFinalScreen(dst ebiten.FinalScreen, src *ebiten.Image, geo ebiten.GeoM) {
-	dst.DrawImage(src, &ebiten.DrawImageOptions{GeoM: geo, Filter: ebiten.FilterLinear})
+	full, ok := dst.(*ebiten.Image)
+	same := ok && !g.filmed && geo == ebiten.GeoM{}
+	if g.direct && same {
+		g.draw(full)
+		return
+	}
+	if g.direct && !g.filmed { // the size has just changed: src is empty
+		g.draw(src)
+	}
+	g.direct = same
+	dst.DrawImage(src, &ebiten.DrawImageOptions{GeoM: geo, Filter: ebiten.FilterLinear, Blend: ebiten.BlendCopy})
 }
 
 func main() {
@@ -361,6 +376,7 @@ func main() {
 			log.Fatal(err)
 		}
 		p.SetBufferSize(50 * time.Millisecond)
+		go g.snd.ahead()
 		p.Play()
 	}
 	ebiten.SetWindowTitle("Tappojoulu")
@@ -368,6 +384,7 @@ func main() {
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	ebiten.SetFullscreen(!*window)
 	ebiten.SetTPS(sim.TPS)
+	ebiten.SetScreenClearedEveryFrame(false) // the battlefield and the panel cover all of it
 	err := ebiten.RunGame(g)
 	if g.on != nil {
 		g.on.link.Close()

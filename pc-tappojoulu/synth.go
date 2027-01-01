@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"math"
 	"sync"
+	"time"
 )
 
 // The sound: effects, the choir of the lobby and the band, mixed.
@@ -18,6 +19,8 @@ type sfxVoice struct {
 	lp       float64
 	nclock   float64
 	pan, vol float64
+	fr       float64 // the frequency now
+	sweep    float64 // and how it changes from one sample to the next
 }
 
 // sfxDef sweeps from f0 to f1 Hz. wave: 'n' noise, 'p' pulse, 's' saw, 't' triangle.
@@ -82,6 +85,7 @@ type synth struct {
 	solo     float64 // how far the music has stepped back for the choir
 	mu       sync.Mutex
 	band     band
+	tape     [][2]float64 // music made ahead of time, see ahead
 	sfx      []*sfxVoice
 	lastSfx  map[string]int
 	now      int // samples produced
@@ -105,9 +109,45 @@ func (s *synth) volumes(v settings) {
 func (s *synth) play(n int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.band.cur != n {
-		s.band.start(n)
+	if s.band.cur == n {
+		return
 	}
+	s.band.start(n)
+	s.tape = s.tape[:min(len(s.tape), sampleRate/30)] // no need to hear out the old tune, but no click either
+	for i := range s.tape {
+		l, r := s.band.next()
+		k := float64(i+1) / float64(len(s.tape))
+		s.tape[i] = [2]float64{s.tape[i][0]*(1-k) + l*k, s.tape[i][1]*(1-k) + r*k}
+	}
+}
+
+// ahead keeps 0.3 s of music ready, so that it goes on if the computer is busy for a moment. It works in
+// small pieces, because nobody else can use the synth meanwhile.
+func (s *synth) ahead() {
+	for {
+		s.mu.Lock()
+		short := s.musicVol > 0 && len(s.tape) < sampleRate*3/10
+		if short {
+			for range sampleRate / 200 {
+				l, r := s.band.next()
+				s.tape = append(s.tape, [2]float64{l, r})
+			}
+		}
+		s.mu.Unlock()
+		if !short {
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+}
+
+// music is the next sample of it: from the tape, or played now if there is none.
+func (s *synth) music() (l, r float64) {
+	if len(s.tape) == 0 {
+		return s.band.next()
+	}
+	o := s.tape[0]
+	s.tape = s.tape[1:]
+	return o[0], o[1]
 }
 
 // heat tells the band how high things are running; the tunes of score.go say what that means.
@@ -169,7 +209,11 @@ func (f *sfxVoice) sample() (o float64, done bool) {
 	if k >= 1 {
 		return 0, true
 	}
-	fr := f.s.f0 * math.Pow(f.s.f1/f.s.f0, k)
+	if f.fr == 0 {
+		f.fr, f.sweep = f.s.f0, math.Pow(f.s.f1/f.s.f0, 1/(f.s.dur*sampleRate))
+	}
+	fr := f.fr
+	f.fr *= f.sweep
 	env := (1 - k) * (1 - k)
 	if f.s.repeat > 0 {
 		r := math.Mod(f.age, f.s.repeat) / f.s.repeat
@@ -212,7 +256,7 @@ func (s *synth) next() (l, r float64) {
 	m := s.musicVol * 0.9 * (1 - 0.6*s.duck) * (1 - s.solo)
 	s.duck *= 0.99994
 	if m > 0.0005 { // nobody hears it anyway
-		bl, br := s.band.next()
+		bl, br := s.music()
 		l, r = bl*m, br*m
 	}
 	cl, cr := s.choir.next()
@@ -228,7 +272,7 @@ func (s *synth) next() (l, r float64) {
 		l += o * (1 - s.sfx[i].pan) * 0.7 * s.sfxVol
 		r += o * (1 + s.sfx[i].pan) * 0.7 * s.sfxVol
 	}
-	return math.Tanh(l), math.Tanh(r)
+	return tanh(l), tanh(r)
 }
 
 // Read implements io.Reader for the audio player: 16-bit stereo.

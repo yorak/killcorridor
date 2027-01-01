@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"image"
 	"math"
 	"math/rand/v2"
 	"strings"
@@ -27,30 +28,40 @@ func (g *gfx) icon(dst *ebiten.Image, n string, i int, x, y, k float64, l look) 
 	b.draw(dst, g.sh["albedo"], g.albedo, g.mask, ebiten.BlendSourceOver, nil)
 }
 
+// Draw leaves the work to DrawFinalScreen if the screen has the size of the picture: that saves
+// slow graphics cards a copy of the whole screen.
 func (g *game) Draw(screen *ebiten.Image) {
-	if shoot != nil && shoot(g, screen) {
+	if g.filmed = shoot != nil && shoot(g, screen); g.filmed {
 		return
 	}
+	if g.direct {
+		fill(screen, 0, 0, 1, 1, rgb{}, 1) // Ebitengine shows no picture if nothing was drawn
+		return
+	}
+	g.draw(screen)
+}
+
+func (g *game) draw(screen *ebiten.Image) {
 	v, w := &g.v, g.w
 	v.adapt()
 	v.drawWorld(w, g.frame)
 	k := 4 / v.b.S
-	op := &ebiten.DrawImageOptions{Filter: ebiten.FilterLinear}
+	var m ebiten.GeoM
 	z := 1.0
 	if v.shake > 0.5 && !g.paused && !g.lobby {
 		z = 1 + v.shake*0.0012
-		op.GeoM.Translate(-pw*v.b.S/2, -ph*v.b.S/2)
-		op.GeoM.Rotate((rand.Float64() - 0.5) * v.shake * 0.0012)
-		op.GeoM.Translate(pw*v.b.S/2+(rand.Float64()-0.5)*v.shake*2/k, ph*v.b.S/2+(rand.Float64()-0.5)*v.shake*2/k)
+		m.Translate(-pw*v.b.S/2, -ph*v.b.S/2)
+		m.Rotate((rand.Float64() - 0.5) * v.shake * 0.0012)
+		m.Translate(pw*v.b.S/2+(rand.Float64()-0.5)*v.shake*2/k, ph*v.b.S/2+(rand.Float64()-0.5)*v.shake*2/k)
 	}
-	op.GeoM.Scale(k*z, k*z)
-	op.GeoM.Translate(-(z-1)*pw*2, hudH-(z-1)*ph*2)
+	m.Scale(k*z, k*z)
+	m.Translate(-(z-1)*pw*2, hudH-(z-1)*ph*2)
 	if g.lobby {
-		op.GeoM.Reset()
-		op.GeoM.Scale(k*1.125, k*1.125)
-		op.GeoM.Translate(-120, 0)
+		m.Reset()
+		m.Scale(k*1.125, k*1.125)
+		m.Translate(-120, 0)
 	}
-	screen.DrawImage(v.b.final, op)
+	v.g.stretch(screen, v.b.final, m, 1, ebiten.BlendCopy)
 	if g.lobby {
 		g.drawLobby(screen)
 		return
@@ -114,7 +125,16 @@ func (g *game) Draw(screen *ebiten.Image) {
 		x := math.Max(half+8, math.Min(screenW-half-8, p.x*4))
 		gx.writeS(screen, p.s, x, math.Max(hudH+4, hudH+p.y*4-p.size), math.Round(p.size*k), center, p.c, a)
 	}
-	g.drawHUD(screen)
+	// The panel is many small things that change little: a few times a second is enough.
+	if g.panel == nil {
+		g.panel = ebiten.NewImageWithOptions(image.Rect(0, 0, screenW, hudH+12), &ebiten.NewImageOptions{Unmanaged: true})
+	}
+	if t := g.frame / 4; t != g.panelT {
+		g.panelT = t
+		g.panel.Clear()
+		g.drawHUD(g.panel)
+	}
+	screen.DrawImage(g.panel, nil)
 	g.drawCalls(screen)
 	if g.on != nil && !g.paused {
 		g.drawLine(screen)

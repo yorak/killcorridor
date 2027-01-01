@@ -266,7 +266,7 @@ Needs Go 1.27, Python 3 and, for Linux, a C compiler and headers
 | `synth.go`, `choir.go` | Sound effects, the choir of the title screen, the mix |
 | `music.go` | The band: synthesizer, drums, reverb, echo, and the conductor that follows the game |
 | `score.go` | The tunes |
-| `draw.go`, `gfx.go`, `assets/shaders/` | Deferred renderer, 1920×1080: lights, shadows, bloom, gore decals |
+| `draw.go`, `gfx.go`, `assets/shaders/` | Deferred renderer, 1920×1080: lights, shadows, bloom, gore decals. On a 1920×1080 screen it draws straight to the screen |
 | `view.go` | Turns the simulation's events into blood, sparks and sounds |
 | `hud.go`, `hints.go`, `settings.go` | HUD, title, pause, advice, settings |
 | `sim/gate.go` | What radiates from the gates, and the way over the mountains |

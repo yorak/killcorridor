@@ -9,6 +9,12 @@ var Scale float
 
 func Fragment(dst vec4, src vec2, color vec4, custom vec4) vec4 {
 	pix := dst.xy - imageDstOrigin()
+	// What stands here is lit where its foot is, up to 32 further down. If no such foot is in reach, stop early.
+	e := custom.xy - pix/Scale
+	e.y -= clamp(e.y, 0, 32)
+	if dot(e, e) > custom.z*custom.z {
+		return vec4(0)
+	}
 	n4 := imageSrc0UnsafeAt(pix + imageSrc0Origin())
 	h := n4.z * 40
 	p := pix/Scale + vec2(0, 0.8*h)
@@ -24,7 +30,7 @@ func Fragment(dst vec4, src vec2, color vec4, custom vec4) vec4 {
 		beam := dot(-d/(l+0.001), vec2(cos(a), sin(a)))
 		att *= smoothstep(0.80, 0.96, beam) * smoothstep(2, 14, l)
 	}
-	if att < 0.003 {
+	if att*max(color.r, max(color.g, color.b)) < 0.0039 { // less than the smallest step of a colour
 		return vec4(0)
 	}
 	n := vec3(n4.xy*2-1, 0)
@@ -35,8 +41,12 @@ func Fragment(dst vec4, src vec2, color vec4, custom vec4) vec4 {
 		j := fract(sin(dot(pix, vec2(12.9898, 78.233))) * 43758.5453)
 		o := imageSrc1Origin()
 		in := imageSrc1UnsafeAt(o + clamp(p/8, vec2(0.5), vec2(59.5, 29.5))).r
-		st := d / 22
+		steps := clamp(ceil(l/8), 1, 22) // one in every cell on the way
+		st := d / steps
 		for i := 0; i < 22; i++ {
+			if float(i) >= steps {
+				break
+			}
 			c := imageSrc1UnsafeAt(o + clamp((p+st*(float(i)+j))/8, vec2(0.5), vec2(59.5, 29.5))).r
 			in = min(in, c)
 			lit = min(lit, 1-(c-in)*0.93)
