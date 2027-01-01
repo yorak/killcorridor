@@ -129,17 +129,8 @@ var drums = func() map[string]*drum {
 
 // ---------------- one note ----------------
 
+// filter is the state of a state variable low-pass (after Simper); the note has its coefficients.
 type filter struct{ a, b float64 }
-
-// low is a state variable low-pass (after Simper); g and k are set by the note.
-func (f *filter) low(x, g, k float64) float64 {
-	a1 := 1 / (1 + g*(g+k))
-	v3 := x - f.b
-	v1 := a1*f.a + g*a1*v3
-	v2 := f.b + g*a1*f.a + g*g*a1*v3
-	f.a, f.b = 2*v1-f.a, 2*v2-f.b
-	return v2
-}
 
 type note struct {
 	p        *patch
@@ -153,7 +144,7 @@ type note struct {
 	ph2      float64 // of the sub, or the modulator
 	bend     float64
 	f        [2]filter
-	g, k     float64
+	c        [3]float64 // coefficients of the filter
 	idx      float64
 	ka, kd   float64
 	kr       float64
@@ -182,113 +173,235 @@ var sines = func() (t [4097]float64) {
 	return
 }()
 
-// wave1 is a sine of x turns.
+// wave1 is a sine of x turns, x > -64.
 func wave1(x float64) float64 {
-	x = (x - math.Floor(x)) * 4096
+	x = x*4096 + 64*4096
 	i := int(x)
-	return sines[i] + (sines[i+1]-sines[i])*(x-float64(i))
+	a := sines[i&4095]
+	return a + (sines[i&4095+1]-a)*(x-float64(i))
 }
 
-func (n *note) next() (l, r float64) {
-	p := n.p
-	t := float64(n.age) / sampleRate
-	if n.age&15 == 0 { // slow things
-		if p.vib > 0 {
-			n.bend = p.vib / 1200 * math.Ln2 * math.Sin(2*math.Pi*5.4*t) * math.Min(1, math.Max(0, t-0.15)*4)
-		}
-		if p.cut > 0 {
-			c := p.cut
-			if p.fdecay > 0 {
-				c += p.sweep * n.vol / p.vol * math.Exp(-t/p.fdecay)
-			}
-			n.g = math.Tan(math.Pi * math.Min(0.4, math.Max(90, n.freq*c)/sampleRate))
-			n.k = 2 - 1.9*p.res
-		}
-		if p.wave == 'f' {
-			n.idx = p.index * math.Exp(-t/p.idecay)
-		}
+// tanh is good to 0.0003, and much faster than math.Tanh.
+func tanh(x float64) float64 {
+	x = max(-4.5, min(4.5, x))
+	q := x * x
+	return x * (10395 + q*(1260+q*21)) / (10395 + q*(4725+q*(210+q)))
+}
+
+const block = 16 // samples; what changes slowly is worked out once for so many
+
+// slow works out what changes slowly.
+func (n *note) slow() {
+	p, t := n.p, float64(n.age)/sampleRate
+	if p.vib > 0 {
+		n.bend = p.vib / 1200 * math.Ln2 * math.Sin(2*math.Pi*5.4*t) * math.Min(1, math.Max(0, t-0.15)*4)
 	}
-	switch {
-	case n.off <= 0:
-		if n.env *= n.kr; n.env < 0.0004 {
-			n.finished = true
-			return
+	if p.cut > 0 {
+		c := p.cut
+		if p.fdecay > 0 {
+			c += p.sweep * n.vol / p.vol * math.Exp(-t/p.fdecay)
 		}
-	case n.rising:
-		if n.env += n.ka; n.env >= 1 {
-			n.env, n.rising = 1, false
-		}
-	default:
-		n.env = p.s + (n.env-p.s)*n.kd
-		if n.env < 0.0004 {
-			n.finished = true
-			return
-		}
+		g := math.Tan(math.Pi * math.Min(0.4, math.Max(90, n.freq*c)/sampleRate))
+		a := 1 / (1 + g*(g+2-1.9*p.res))
+		n.c = [3]float64{a, g * a, g * g * a}
 	}
-	n.off--
-	n.age++
-	d := n.freq / sampleRate * (1 + n.bend)
-	var o [2]float64
 	if p.wave == 'f' {
-		n.ph2 += d * p.ratio
-		m := n.idx * wave1(n.ph2) / (2 * math.Pi)
-		for i := range p.oscs {
-			n.phase[i] += d * (1 + float64(i)*p.spread*0.000578)
-			o[0] += wave1(n.phase[i] + m)
+		n.idx = p.index * math.Exp(-t/p.idecay)
+	}
+}
+
+// fill plays the next k samples, at most a block. Once the note has finished there is silence.
+func (n *note) fill(l, r *[block]float64, k int) {
+	*l, *r = [block]float64{}, [block]float64{}
+	for i := 0; i < k && !n.finished; {
+		if n.age%block == 0 {
+			n.slow()
 		}
-		o[0] /= float64(p.oscs)
-		o[1] = o[0]
+		m := min(k-i, block-n.age%block)
+		n.run(l[i:i+m], r[i:i+m])
+		i += m
+	}
+}
+
+// envelope writes the loudness of the next samples to e and returns how many there are before the end.
+func (n *note) envelope(e []float64) int {
+	p := n.p
+	for i := range e {
+		switch {
+		case n.off <= 0:
+			if n.env *= n.kr; n.env < 0.0004 {
+				n.finished = true
+				return i
+			}
+		case n.rising:
+			if n.env += n.ka; n.env >= 1 {
+				n.env, n.rising = 1, false
+			}
+		default:
+			if n.env = p.s + (n.env-p.s)*n.kd; n.env < 0.0004 {
+				n.finished = true
+				return i
+			}
+		}
+		n.off--
+		n.age++
+		e[i] = n.env
+	}
+	return len(e)
+}
+
+func (n *note) run(l, r []float64) {
+	p := n.p
+	var env [block]float64
+	m := n.envelope(env[:len(l)])
+	l, r = l[:m], r[:m]
+	e := env[:m]
+	d := n.freq / sampleRate * (1 + n.bend)
+	stereo := p.wide != 0
+	if p.wave == 'f' {
+		var mod [block]float64
+		dm, k := d*p.ratio, n.idx/(2*math.Pi)
+		for i := range l {
+			n.ph2 += dm
+			mod[i&(block-1)] = k * wave1(n.ph2)
+		}
+		for o := range p.oscs {
+			ph, q := n.phase[o], d*(1+float64(o)*p.spread*0.000578)
+			for i := range l {
+				ph += q
+				l[i] += wave1(ph + mod[i&(block-1)])
+			}
+			n.phase[o] = ph
+		}
+		k = 1 / float64(p.oscs)
+		for i := range l {
+			l[i] *= k
+		}
 	} else {
-		for i := range p.oscs {
+		for o := range p.oscs {
 			q := d
 			if p.oscs > 1 {
-				q *= 1 + p.spread*0.000578*(float64(i)/float64(p.oscs-1)-0.5)
-			}
-			ph := n.phase[i] + q
-			if ph >= 1 {
-				ph--
-			}
-			n.phase[i] = ph
-			var x float64
-			switch p.wave {
-			case 's':
-				x = 2*ph - 1 - blep(ph, q)
-			case 'q':
-				x = -1
-				if ph < 0.5 {
-					x = 1
-				}
-				x += blep(ph, q) - blep(math.Mod(ph+0.5, 1), q)
-			default:
-				x = 4*math.Abs(ph-0.5) - 1
+				q *= 1 + p.spread*0.000578*(float64(o)/float64(p.oscs-1)-0.5)
 			}
 			side := p.wide * 0.5
-			if i&1 == 1 {
+			if o&1 == 1 {
 				side = -side
 			}
-			o[0] += x * (1 - side)
-			o[1] += x * (1 + side)
+			n.phase[o] = osc(p.wave, n.phase[o], q, l, r, 1-side, 1+side, stereo)
 		}
 		k := 1 / math.Sqrt(float64(p.oscs))
-		n.ph2 += d / 2
-		sub := p.sub * wave1(n.ph2)
-		o[0] = o[0]*k + sub
-		o[1] = o[1]*k + sub
-	}
-	for i := range o {
-		if p.cut > 0 {
-			if i == 1 && p.wide == 0 {
-				o[1] = o[0]
-				break
+		for i := range l {
+			l[i] *= k
+		}
+		if stereo {
+			for i := range r {
+				r[i] *= k
 			}
-			o[i] = n.f[i].low(o[i], n.g, n.k)
+		}
+		if p.sub > 0 {
+			for i := range l {
+				n.ph2 += d / 2
+				sub := p.sub * wave1(n.ph2)
+				l[i] += sub
+				r[i] += sub
+			}
+		}
+	}
+	chans := [2][]float64{l, r}
+	gain := [2]float64{n.vol * n.gl * 1.41, n.vol * n.gr * 1.41}
+	if !stereo {
+		chans[1] = nil // it is the left one, copied in the end
+	}
+	for c, x := range chans {
+		if p.cut > 0 {
+			a, b, c0, c1, c2 := n.f[c].a, n.f[c].b, n.c[0], n.c[1], n.c[2]
+			for i, in := range x {
+				v3 := in - b
+				v1 := c0*a + c1*v3
+				v2 := b + c1*a + c2*v3
+				a, b = 2*v1-a, 2*v2-b
+				x[i] = v2
+			}
+			if x != nil {
+				n.f[c].a, n.f[c].b = a, b
+			}
 		}
 		if p.drive > 0 {
-			o[i] = math.Tanh(o[i]*p.drive) / math.Sqrt(p.drive)
+			k := 1 / math.Sqrt(p.drive)
+			for i := range x {
+				x[i] = tanh(x[i]*p.drive) * k
+			}
 		}
 	}
-	e := n.env * n.vol
-	return o[0] * e * n.gl * 1.41, o[1] * e * n.gr * 1.41
+	if !stereo {
+		copy(r, l)
+	}
+	for i, v := range e {
+		l[i] *= v * gain[0]
+		r[i] *= v * gain[1]
+	}
+}
+
+// osc adds a saw, square or triangle that advances q turns per sample to l and, if it is wanted, r.
+func osc(wave byte, ph, q float64, l, r []float64, gl, gr float64, stereo bool) float64 {
+	var buf [block]float64
+	x := buf[:len(l)]
+	iq := 1 / q
+	edge := func(t float64) float64 { // blep, without divisions
+		if t < q {
+			t *= iq
+			return t + t - t*t - 1
+		}
+		if t > 1-q {
+			t = (t - 1) * iq
+			return t*t + t + t + 1
+		}
+		return 0
+	}
+	switch wave {
+	case 's':
+		for i := range x {
+			if ph += q; ph >= 1 {
+				ph--
+			}
+			x[i] = 2*ph - 1
+			if ph < q || ph > 1-q {
+				x[i] -= edge(ph)
+			}
+		}
+	case 'q':
+		for i := range x {
+			if ph += q; ph >= 1 {
+				ph--
+			}
+			h := ph + 0.5
+			x[i] = 1
+			if h >= 1 {
+				h--
+				x[i] = -1
+			}
+			x[i] += edge(ph) - edge(h)
+		}
+	default:
+		for i := range x {
+			if ph += q; ph >= 1 {
+				ph--
+			}
+			x[i] = 4*math.Abs(ph-0.5) - 1
+		}
+	}
+	if !stereo {
+		gl = 1
+	}
+	for i, v := range x {
+		l[i] += v * gl
+	}
+	if stereo {
+		for i, v := range x {
+			r[i] += v * gr
+		}
+	}
+	return ph
 }
 
 // ---------------- the room ----------------
@@ -365,6 +478,8 @@ type band struct {
 	echoDelay int
 	air       [2]float64
 	loud      float64
+	out       [block][2]float64 // played already, from at to have
+	at, have  int
 }
 
 func (b *band) start(n int) {
@@ -448,6 +563,17 @@ func (b *band) line() {
 }
 
 func (b *band) next() (l, r float64) {
+	if b.at == b.have {
+		b.at, b.have = 0, b.play()
+	}
+	o := b.out[b.at]
+	b.at++
+	return o[0], o[1]
+}
+
+// play fills out as far as the next cue, and returns how far that is.
+func (b *band) play() int {
+	k := block
 	if b.cur >= 0 {
 		if b.clock >= b.length {
 			b.line()
@@ -466,53 +592,81 @@ func (b *band) next() (l, r float64) {
 			}
 			b.notes = append(b.notes, newNote(patches[c.part.ins], c.n.midi, c.n.len, vol))
 		}
-		b.clock++
+		k = max(1, min(k, b.length-b.clock))
+		if len(b.cues) > 0 {
+			k = min(k, b.cues[0].at-b.clock)
+		}
+		b.clock += k
 	}
 	if b.room == nil {
-		return
+		b.out = [block][2]float64{}
+		return k
 	}
-	var rl, rr, el, er float64
+	// dry, to the room, to the echo; left and right
+	var mix, room, echo [2][block]float64
+	var x, y, pump [block]float64
+	for i := range k {
+		pump[i] = b.pump
+		b.pump *= 0.99988
+	}
 	keep := b.notes[:0]
 	for _, n := range b.notes {
-		x, y := n.next()
-		if n.finished {
-			continue
+		n.fill(&x, &y, k)
+		if !n.finished {
+			keep = append(keep, n)
 		}
-		keep = append(keep, n)
-		if n.p.dip > 0 {
-			k := 1 - n.p.dip*b.pump
-			x, y = x*k, y*k
+		if p := n.p; p.dip > 0 {
+			for i := range k {
+				g := 1 - p.dip*pump[i]
+				x[i], y[i] = x[i]*g, y[i]*g
+			}
 		}
-		l, r = l+x, r+y
-		rl, rr = rl+x*n.p.room, rr+y*n.p.room
+		for i := range k {
+			mix[0][i] += x[i]
+			mix[1][i] += y[i]
+			room[0][i] += x[i] * n.p.room
+			room[1][i] += y[i] * n.p.room
+		}
 		if n.p.echo > 0 {
-			el, er = el+x*n.p.echo, er+y*n.p.echo
+			for i := range k {
+				echo[0][i] += x[i] * n.p.echo
+				echo[1][i] += y[i] * n.p.echo
+			}
 		}
 	}
 	b.notes = keep
 	hits := b.hits[:0]
 	for _, h := range b.hits {
-		o := float64(h.d.x[h.at]) * h.vol
-		x, y := o*(1-h.d.pan), o*(1+h.d.pan)
-		l, r = l+x, r+y
-		rl, rr = rl+x*h.d.room, rr+y*h.d.room
-		if h.at++; h.at < len(h.d.x) {
+		for i, v := range h.d.x[h.at:min(len(h.d.x), h.at+k)] {
+			o := float64(v) * h.vol
+			l, r := o*(1-h.d.pan), o*(1+h.d.pan)
+			mix[0][i] += l
+			mix[1][i] += r
+			room[0][i] += l * h.d.room
+			room[1][i] += r * h.d.room
+		}
+		if h.at += k; h.at < len(h.d.x) {
 			hits = append(hits, h)
 		}
 	}
 	b.hits = hits
-	b.pump *= 0.99988
-	// the echo goes from side to side
 	n := len(b.echo[0])
-	from := (b.echoAt + n - max(1, b.echoDelay)) % n
-	b.echoLow[0] += (b.echo[0][from] - b.echoLow[0]) * 0.35
-	b.echoLow[1] += (b.echo[1][from] - b.echoLow[1]) * 0.35
-	b.echo[0][b.echoAt], b.echo[1][b.echoAt] = er+el+b.echoLow[1]*0.45, b.echoLow[0]*0.9
-	if b.echoAt++; b.echoAt == n {
-		b.echoAt = 0
+	for i := range k {
+		// the echo goes from side to side
+		from := b.echoAt - max(1, b.echoDelay)
+		if from < 0 {
+			from += n
+		}
+		b.echoLow[0] += (b.echo[0][from] - b.echoLow[0]) * 0.35
+		b.echoLow[1] += (b.echo[1][from] - b.echoLow[1]) * 0.35
+		b.echo[0][b.echoAt], b.echo[1][b.echoAt] = echo[1][i]+echo[0][i]+b.echoLow[1]*0.45, b.echoLow[0]*0.9
+		if b.echoAt++; b.echoAt == n {
+			b.echoAt = 0
+		}
+		l, r := b.room.next(room[0][i]+b.echoLow[0]*0.3, room[1][i]+b.echoLow[1]*0.3)
+		b.out[i][0], b.out[i][1] = b.master(mix[0][i]+b.echoLow[0]+l, mix[1][i]+b.echoLow[1]+r)
 	}
-	x, y := b.room.next(rl+b.echoLow[0]*0.3, rr+b.echoLow[1]*0.3)
-	return b.master(l+b.echoLow[0]+x, r+b.echoLow[1]+y)
+	return k
 }
 
 // master brightens the mix and keeps the crowded bars from growing louder than the rest.
@@ -527,7 +681,7 @@ func (b *band) master(l, r float64) (float64, float64) {
 		b.loud += (p - b.loud) * 0.00006
 	}
 	k := 0.62 / math.Max(0.62, b.loud)
-	return math.Tanh(l * k), math.Tanh(r * k)
+	return tanh(l * k), tanh(r * k)
 }
 
 // ---------------- the conductor ----------------

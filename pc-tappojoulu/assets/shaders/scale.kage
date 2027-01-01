@@ -1,0 +1,14 @@
+//kage:unit pixels
+
+package main
+
+// Draws source 0 larger or smaller, smoothed. Without the bounds checks of Ebitengine's own linear
+// filter, which slow graphics cards feel on a full screen.
+func Fragment(dst vec4, src vec2, color vec4) vec4 {
+	o := imageSrc0Origin()
+	lo, hi := o+0.5, o+imageSrc0Size()-0.5
+	p0, p1 := clamp(src-0.5, lo, hi), clamp(src+0.5, lo, hi)
+	f := fract(src + 0.5)
+	return mix(mix(imageSrc0UnsafeAt(p0), imageSrc0UnsafeAt(vec2(p1.x, p0.y)), f.x),
+		mix(imageSrc0UnsafeAt(vec2(p0.x, p1.y)), imageSrc0UnsafeAt(p1), f.x), f.y) * color
+}

@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"testing"
+	"time"
 )
 
 func render(s *synth, sec float64) []float64 {
@@ -158,5 +159,38 @@ func TestChoir(t *testing.T) {
 	}
 	if bars != 16 {
 		t.Errorf("%.2f bars", bars)
+	}
+}
+
+// TestAhead: music made ahead of time is heard in full, and a new tune does not wait for the old one.
+func TestAhead(t *testing.T) {
+	s := newSynth()
+	s.play(songNight)
+	go s.ahead()
+	time.Sleep(300 * time.Millisecond)
+	if rms, _ := loudness(render(s, 3)); rms < 0.02 {
+		t.Errorf("rms %.3f", rms)
+	}
+	time.Sleep(300 * time.Millisecond)
+	s.mu.Lock()
+	n := len(s.tape)
+	s.mu.Unlock()
+	if n < sampleRate/10 {
+		t.Errorf("only %d samples ahead", n)
+	}
+	s.play(songDay)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.tape) > sampleRate/20 {
+		t.Error("the old tune is played to the end")
+	}
+}
+
+func BenchmarkChoir(b *testing.B) { // a second of six singers
+	s := newSynth()
+	s.musicVol = 0
+	s.sing(6)
+	for range b.N {
+		render(s, 1)
 	}
 }

@@ -9,9 +9,12 @@ var Time float
 var Storm float
 var Wind vec2 // how far it has blown the snow
 var Shock [6]vec4 // x, y, radius, strength
+var Shocks float // how many of them there are
 
-func hash(p vec2) float {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453)
+func hash(p vec2) float { // without sin, which is slow on old graphics cards
+	q := fract(p.xyx * vec3(0.1031, 0.1030, 0.0973))
+	q += dot(q, q.yzx+33.33)
+	return fract((q.x + q.y) * q.z)
 }
 
 func flakes(p vec2, cell, speed, seed float) float {
@@ -31,6 +34,9 @@ func Fragment(dst vec4, src vec2) vec4 {
 	pix := dst.xy - imageDstOrigin()
 	p := pix / Scale
 	for i := 0; i < 6; i++ {
+		if float(i) >= Shocks {
+			break
+		}
 		s := Shock[i]
 		if s.w > 0 {
 			d := p - s.xy
@@ -56,10 +62,12 @@ func Fragment(dst vec4, src vec2) vec4 {
 	// blood and ice shine
 	wet := smoothstep(0.06, 0.2, a.r-1.9*max(a.g, a.b)) * smoothstep(0.62, 0.4, a.r)
 	gl := smoothstep(0.14, 0.26, a.b-a.r) * smoothstep(0.2, 0.4, a.b)
-	hv := normalize(sd + vec3(0, 0.55, 0.85))
-	sp := pow(max(0, dot(n, hv)), 42)
-	c += (sun*1.1 + l*0.5) * sp * (wet*0.75 + gl*0.35)
-	c += l * wet * 0.05
+	if wet+gl > 0 {
+		hv := normalize(sd + vec3(0, 0.55, 0.85))
+		sp := pow(max(0, dot(n, hv)), 42)
+		c += (sun*1.1 + l*0.5) * sp * (wet*0.75 + gl*0.35)
+		c += l * wet * 0.05
+	}
 
 	c += e
 	c += l * 0.03 * Night // breath of the beams in the snowy air

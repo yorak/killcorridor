@@ -114,6 +114,7 @@ type view struct {
 	ground  bool  // repaint the snowfield
 	dug     []int // or only round these cells
 	wipe    bool  // clear the decals
+	rebase  bool  // put ground and decals together again
 	thaw    bool  // cover most of the blood with new snow
 	cleared []int
 	shake   float64
@@ -164,8 +165,8 @@ func (v *view) adapt() {
 	v.slow = 0
 	o := v.b
 	v.b = newBuffers(o.S - 1)
-	scaleTo(v.b.decalA, o.decalA, 1, ebiten.BlendCopy)
-	scaleTo(v.b.decalN, o.decalN, 1, ebiten.BlendCopy)
+	v.g.scaleTo(v.b.decalA, o.decalA, 1, ebiten.BlendCopy)
+	v.g.scaleTo(v.b.decalN, o.decalN, 1, ebiten.BlendCopy)
 	o.free()
 	v.ground = true
 }

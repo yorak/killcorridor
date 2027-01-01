@@ -71,16 +71,20 @@ func loadGfx() *gfx {
 		return ebiten.NewImageFromImageWithOptions(imgs[i], &ebiten.NewImageFromImageOptions{Unmanaged: true})
 	}
 	g.albedo, g.normal, g.mask, g.glow = up(0), up(1), up(2), up(3)
+	sc.shiny = map[f32]bool{}
 	var meta map[string][][6]int
 	if err := json.Unmarshal(must(assets.ReadFile("assets/atlas.json")), &meta); err != nil {
 		log.Fatal(err)
 	}
 	for n, fs := range meta {
 		for _, f := range fs {
+			if glows(imgs[3], image.Rect(f[0], f[1], f[0]+f[2], f[1]+f[3])) {
+				sc.shiny[key(f32(f[0]), f32(f[1]))] = true
+			}
 			g.at[n] = append(g.at[n], frame{f32(f[0]), f32(f[1]), f32(f[2]), f32(f[3]), f32(f[4]), f32(f[5])})
 		}
 	}
-	for _, n := range []string{"ground", "albedo", "normal", "glow", "shadow", "light", "final"} {
+	for _, n := range []string{"ground", "albedo", "normal", "glow", "shadow", "light", "final", "scale"} {
 		s, err := ebiten.NewShader(must(assets.ReadFile("assets/shaders/" + n + ".kage")))
 		if err != nil {
 			log.Fatal(n, ": ", err)
@@ -90,6 +94,18 @@ func loadGfx() *gfx {
 	g.hud = must(text.NewGoTextFaceSource(bytes.NewReader(must(assets.ReadFile("assets/fonts/hud.ttf")))))
 	g.logo = must(text.NewGoTextFaceSource(bytes.NewReader(must(assets.ReadFile("assets/fonts/logo.ttf")))))
 	return g
+}
+
+// glows tells if anything in r shines.
+func glows(im image.Image, r image.Rectangle) bool {
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		for x := r.Min.X; x < r.Max.X; x++ {
+			if r, g, b, _ := im.At(x, y).RGBA(); r|g|b > 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (g *gfx) frame(n string, i int) frame {
@@ -264,6 +280,7 @@ type buffers struct {
 	S                           float64
 	groundA, groundN            *ebiten.Image
 	decalA, decalN              *ebiten.Image
+	baseA, baseN                *ebiten.Image // the decals on the ground
 	colour, normal, light, glow *ebiten.Image
 	final                       *ebiten.Image
 	bloom                       [4]*ebiten.Image
@@ -277,6 +294,7 @@ func newBuffers(S float64) *buffers {
 		return ebiten.NewImageWithOptions(image.Rect(0, 0, w, h), &ebiten.NewImageOptions{Unmanaged: true})
 	}
 	b := &buffers{S: S, groundA: n(w, h), groundN: n(w, h), decalA: n(w, h), decalN: n(w, h),
+		baseA: n(w, h), baseN: n(w, h),
 		colour: n(w, h), normal: n(w, h), light: n(w, h), glow: n(w, h), final: n(w, h),
 		mapA: n(sim.W, sim.H), mapB: n(sim.W, sim.H), occ: n(sim.W, sim.H),
 		pixA: make([]byte, sim.NC*4), pixB: make([]byte, sim.NC*4), pixO: make([]byte, sim.NC*4)}
@@ -287,15 +305,26 @@ func newBuffers(S float64) *buffers {
 }
 
 func (b *buffers) free() {
-	for _, i := range []*ebiten.Image{b.groundA, b.groundN, b.decalA, b.decalN, b.colour, b.normal, b.light, b.glow, b.final,
+	for _, i := range []*ebiten.Image{b.groundA, b.groundN, b.decalA, b.decalN, b.baseA, b.baseN, b.colour, b.normal, b.light, b.glow, b.final,
 		b.mapA, b.mapB, b.occ, b.bloom[0], b.bloom[1], b.bloom[2], b.bloom[3]} {
 		i.Deallocate()
 	}
 }
 
-func scaleTo(dst, src *ebiten.Image, k f32, blend ebiten.Blend) {
-	op := &ebiten.DrawImageOptions{Filter: ebiten.FilterLinear, Blend: blend}
-	op.GeoM.Scale(float64(dst.Bounds().Dx())/float64(src.Bounds().Dx()), float64(dst.Bounds().Dy())/float64(src.Bounds().Dy()))
-	op.ColorScale.Scale(k, k, k, k)
-	dst.DrawImage(src, op)
+// scaleTo stretches src over all of dst.
+func (g *gfx) scaleTo(dst, src *ebiten.Image, k f32, blend ebiten.Blend) {
+	var m ebiten.GeoM
+	m.Scale(float64(dst.Bounds().Dx())/float64(src.Bounds().Dx()), float64(dst.Bounds().Dy())/float64(src.Bounds().Dy()))
+	g.stretch(dst, src, m, k, blend)
+}
+
+func (g *gfx) stretch(dst, src *ebiten.Image, m ebiten.GeoM, k f32, blend ebiten.Blend) {
+	w, h := float64(src.Bounds().Dx()), float64(src.Bounds().Dy())
+	at := func(x, y float64) [2]f32 {
+		x, y = m.Apply(x, y)
+		return [2]f32{f32(x), f32(y)}
+	}
+	var b batch
+	b.push([4][2]f32{at(0, 0), at(w, 0), at(0, h), at(w, h)}, [4][2]f32{{0, 0}, {f32(w), 0}, {0, f32(h)}, {f32(w), f32(h)}}, [4]f32{k, k, k, k}, [4]f32{})
+	b.draw(dst, g.sh["scale"], src, nil, blend, nil)
 }
