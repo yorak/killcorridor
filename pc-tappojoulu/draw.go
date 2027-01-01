@@ -511,7 +511,7 @@ func (v *view) queueThings(w *sim.World, frame int) {
 			}
 			ok = ok || w.Digs(p) != sim.DoNothing
 			x, y := sim.XY(c)
-			if p.Carry > 0 && w.CanPlace(uint8(p.Carry-1), c) {
+			if p.Carry > 0 && p.CarryFuse == 0 && w.CanPlace(uint8(p.Carry-1), c) {
 				v.preview(w, c, uint8(p.Carry-1), suits[p.Idx])
 			}
 			a := f32(0.28)

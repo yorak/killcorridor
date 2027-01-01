@@ -398,6 +398,7 @@ const (
 	DoDump
 	DoFill // a pit or a hole in the ice with it, also without a shovel
 	DoMend
+	DoThrow // lights that sizzle
 )
 
 // Digs tells what the trigger would do for p by day. Knocking things down needs no shovel from the sleigh, or
@@ -459,6 +460,9 @@ func (w *World) Offer(p *Player) Deed {
 		}
 		return DoNothing
 	}
+	if p.CarryFuse > 0 {
+		return DoThrow
+	}
 	if p.Carry > 0 {
 		if w.CanPlace(uint8(p.Carry-1), c) {
 			if w.Map[c] == Yule {
@@ -466,7 +470,7 @@ func (w *World) Offer(p *Player) Deed {
 			}
 			return DoPlace
 		}
-		if w.Phase == Day && w.AtSleigh(p) && p.CarryFuse == 0 {
+		if w.Phase == Day && w.AtSleigh(p) {
 			return DoReturn
 		}
 		return DoNothing
@@ -583,7 +587,7 @@ func (w *World) looseNear(p *Player) (best *Bundle) {
 func (w *World) use(p *Player, pressed bool) {
 	c := p.Target()
 	x, y := XY(c)
-	if p.Carry > 0 && !p.HasShovel() {
+	if p.Carry > 0 && !p.HasShovel() && p.CarryFuse == 0 {
 		w.stepBack(p, c)
 	}
 	do := w.Offer(p)
@@ -605,6 +609,9 @@ func (w *World) use(p *Player, pressed bool) {
 		w.tossShovel(p)
 		p.Carry, p.CarryN = w.Stage.Goods()+1, 1
 		w.ev(EvPick, p.X, p.Y, p.Idx, 0)
+		if w.Stage == StageLights && w.NightNo >= 3 && w.rng.IntN(25) == 0 { // the elves are getting careless
+			w.lightCarried(p)
+		}
 	case DoReturn:
 		if !pressed {
 			return
@@ -616,6 +623,10 @@ func (w *World) use(p *Player, pressed bool) {
 		w.ev(EvPlace, p.X, p.Y, p.Idx, 0)
 	case DoPlace, DoMend:
 		w.place(p, c)
+	case DoThrow:
+		if pressed {
+			w.toss(p)
+		}
 	case DoScoop, DoDump:
 		if pressed {
 			p.Snow, p.actCD = do == DoScoop, 10
@@ -675,10 +686,6 @@ func (w *World) place(p *Player, c int) {
 	default:
 		w.base[c] = w.Map[c]
 		w.Map[c], w.HP[c], w.Fire[c] = KindTile[k], w.Fresh(KindTile[k]), 0
-	}
-	if p.CarryFuse > 0 { // too late to put it down nicely
-		w.booms = append(w.booms, boom{c, 2, p.CarryFuse, p.Idx})
-		p.CarryFuse = 0
 	}
 	if p.CarryN--; p.CarryN == 0 {
 		p.Carry = 0

@@ -113,6 +113,8 @@ func prompt(w *sim.World, p *sim.Player, d *device) (s string, always bool) {
 		return u + ": PLACE", false
 	case sim.DoFill:
 		return u + ": FILL WITH SNOW", false
+	case sim.DoThrow:
+		return d.button(aFire) + " / " + u + ": THROW", true
 	case sim.DoMend:
 		return u + ": MEND THE TREE", false
 	}

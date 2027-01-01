@@ -151,15 +151,15 @@ Nothing breaks a rock.
 | 2 Walls | One palisade at a time | The horde goes round them, so you decide where it walks. One placed on the hurt tree repairs it |
 | 3 Spikes | One set at a time | Only into a pit |
 | 4 Lights | One string at a time | Onto a spruce, a rock or a palisade. Monsters passing within seven cells gather round it, fiddle with the bulbs for four seconds, and it blows up. Shoot it earlier if the party is big enough |
-| 5 Presents | Santa throws them and leaves | Walk into one and tear it open: a gun or a tool, sometimes two, sometimes a stowaway elf |
+| 5 Presents | Santa throws them and leaves | Walk into one and tear it open: a gun or a tool, sometimes two, sometimes a stowaway elf, rarely lights that are already sizzling |
 
 The first two days are longer and the first two nights small, to leave time for planning. A day lasts at most a minute and a half, the first about two minutes. The guns come out again with the
 presents and work at once, also on friends. At nightfall the shovel goes away, and so does every weapon and all litter left on the ground. The blood stays.
 
 - Spruces stay where they are and none grow back, so every blast spends one. Unlit ones are dark; a lit
   one can be seen across the map at night.
-- Lights never go off in your hands or while you hang them, unless you picked up one of the dark sleigh's that was sizzling
-  already. Fire throws them, lit or not.
+- Lights that sizzle in your hands go off in four seconds: fire or □ throws them, about seven cells the way you aim. From the
+  fourth day on one in 25 from the sleigh is like that. Everything else goes back into the sleigh.
 - What you hold stays in your hands when Santa brings the next goods, until you place it or night falls. Whoever
   picks up something else tosses the shovel far away onto the snow, where □ picks it up again until nightfall. If nothing but walls is around, it vanishes.
 - With empty hands, □ also takes a placed piece back.
@@ -231,7 +231,7 @@ Baubles have a pocket of their own. Two more every morning.
 |---|---|
 | Spikes | Santas fall on them too, and are stuck for a moment |
 | Explosions, shotgun, boss | Throw everybody nearby, often into the pit you just dug |
-| Lights | A hit lights the fuse of those on the ground, but not of those in your hands |
+| Lights | A hit or a fire lights the fuse, also when they are in your hands. Throw them |
 | Fire | Burns down trees and chars palisades: a third of one goes each time. Burning monsters run faster and spread it. Water puts a Santa out |
 | Ice | You slide. Digging or blowing it up opens a hole |
 | Hell gates | The naughtiness radiating from them glows green and makes a Santa throw up and reel away, two and a half cells from the gate, day and night. Nothing can be dug or built in the glow, and what stands there when a new gate opens is gone |
