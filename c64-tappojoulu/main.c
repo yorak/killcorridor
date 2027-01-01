@@ -46,11 +46,10 @@ typedef signed int s16;
 
 #define FL_BLOOD 1
 #define FL_GIFT 2
-#define FL_MED 4
 #define FL_PATH 8
 #define FL_PBOX 64
 #define FL_GUN 128 /* pyssyn tyyppi on ruudun hp:ssä */
-#define FL_THING (FL_MED | FL_GIFT | FL_GUN)
+#define FL_THING (FL_GIFT | FL_GUN)
 #define FL_POOL 16 /* FL_BLOODin lisäksi: roiske on kasvanut lammikoksi */
 #define FL_DRENCH 32 /* ja lammikko täysin punaiseksi */
 #define FL_KEEP (FL_BLOOD | FL_POOL | FL_DRENCH | FL_PBOX | FL_PATH)
@@ -149,8 +148,8 @@ u8 team; /* pelaajia yön alussa - 1 */
 #define D_PAIR 6   /* tästä yöstä alkaen syntyy myös pareja */
 #define D_G0 7     /* Suurkrampuksen ensimmäinen yö */
 #define D_GK 8     /* Suurkrampuksia 1 + (n - G0) * GK / 2 */
-u8 dif[4][9] = {{8, 10, 40, 6, 6, 1, 3, 5, 4}, {4, 24, 28, 6, 4, 2, 2, 4, 5},
-                {2, 32, 26, 7, 2, 3, 2, 4, 7}, {4, 36, 24, 7, 2, 4, 2, 4, 14}};
+u8 dif[4][9] = {{10, 7, 44, 6, 6, 1, 4, 5, 4}, {8, 18, 30, 6, 4, 1, 3, 4, 4},
+                {10, 24, 27, 6, 3, 2, 3, 4, 6}, {12, 28, 25, 6, 2, 2, 2, 4, 15}};
 u8 spike_cap = 3; /* näin monta ruumista täyttää piikkikuopan, sitten siitä kävellään yli */
 u8 spike_dmg = 5; /* kaataa krampuksen ja tontun yhdellä askeleella */
 u8 gi_n, gi_t, gi_step; /* Suurkrampuksia tulossa, syntymää seuraavaan, väli */
@@ -197,6 +196,7 @@ u16 curc[4]; /* ruutu, jossa pelaajan kohdemerkki on, 0 = ei missään */
 u8 pmoving, pdead_t;
 #ifdef BOT
 u16 dbg_dmg[5];
+u16 bot_kill[5] = {0, 0, 0, 0, 0}; /* tapot pelaajittain, [4] = piikit ja muut ilman tekijää */
 u8 bot_got[4][5], bot_put[4][5]; /* noudot ja käytöt tavaroittain */
 #endif
 
@@ -944,6 +944,9 @@ static void zkill(u8 i, u8 big) {
     for (k = 0; zlist[k] != i; ++k) ;
     zlist[k] = zlist[--nz];
     ++kills;
+#ifdef BOT
+    if (shooter) { for (k = 0; k < 4; ++k) if (shooter & BIT[k]) ++bot_kill[k]; } else ++bot_kill[4];
+#endif
     combo_add(c);
     for (k = 4; ; --k) { if (++kdig[k] < 10) break; kdig[k] = 0; if (!k) break; }
     hud_dirty |= H_KILLS;
@@ -959,7 +962,6 @@ static void zkill(u8 i, u8 big) {
     S_SPLAT();
     if (shake < 3) shake = 3;
     if (t == 3) explode_q(c, 1, 3);
-    else if (map[c] == T_GRASS && !(fl[c] & FL_THING) && night < 7 && (rnd() < 7 || t == T_GIANT)) fl[c] |= FL_MED;
     if (t == T_GIANT) { gdraw(c); msg(TR("suurkrampus kaatui!", "suurkrampus is finish!"), 7, 60); }
     else draw(c);
 }
@@ -1485,13 +1487,6 @@ static void player_update(void) {
                 S_PICK();
             }
         }
-        if (fl[pl.pc] & FL_MED) {
-            fl[pl.pc] &= ~FL_MED;
-            pl.php = pl.php > 70 ? 100 : pl.php + 30;
-            hudp[pi] |= H_HP;
-            draw(pl.pc);
-            S_PICK();
-        }
     }
     /* päivällä tuli käyttää kädessä olevaa tavaraa, yöllä se ampuu */
     w = 0; /* 1 = pyssy oli valmis jo edellisessä ruudussa: seuraava laukaus vastaavasti aiemmin */
@@ -1818,13 +1813,11 @@ static void day_begin(u16 el) { /* el ruutua päivän alusta */
     day_t = DAY_T[crew] - el;
     music_fast = crew; /* askelta nopeammin: päivän kappaleiden loput osuvat iltaan lyhyempänäkin päivänä */
 }
-/* aamulla: +40 hp ja kaatunut herää 50:llä. Yöstä 4 alkaen apu hupenee ja yöstä 7 karkkikepitkin loppuvat, jottei hyvä porukka jatka loputtomiin */
+/* aamulla: +40 hp, kaatunut herää */
 static void dawn_player(u16 c) {
-    static u8 h;
-    h = night < 4 ? 40 : night < 7 ? 70 - night * 10 : 0;
-    if (pl.on == FALLEN) place_player(c, h + 10);
+    if (pl.on == FALLEN) place_player(c, 50);
     else if (pl.on == ALIVE) {
-        pl.php = pl.php > 100 - h ? 100 : pl.php + h;
+        pl.php = pl.php > 60 ? 100 : pl.php + 40;
         hudp[pi] |= H_HP;
     }
 }

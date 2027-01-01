@@ -151,9 +151,7 @@ who join before the first sleigh change the day to that of the bigger team. Late
     Ripping one out stuns it for a moment. Step aside when you see a wall coming; it stays standing where it
     lands. Every hit makes the Grand Krampus flinch, so concentrated fire brings it down early, and so does one
     spruce with lights. It turns yellow when half dead.
-- **Dawn** gives +40 hp, grows three new spruces and brings a fallen player back with 50 hp. Monsters
-  sometimes drop a candy cane (+30 hp). After night 4 dawn gives 10 hp less each time (both numbers), until after night 7
-  it gives none and brings the fallen back with 10 hp. From night 7 there are no candy canes either, so even a good team's game ends.
+- **Dawn** gives +40 hp, grows three new spruces and brings a fallen player back with 50 hp. Nothing else heals.
 - **Game over:** fire starts a new game with the same players. After 40 seconds the title returns.
 - **Combos:** kills in quick succession form a chain. The 3rd, 5th, 8th and 12th kill of a chain start
   1.5 s of bullet time: monsters move at quarter speed, players at half speed, guns fire at full speed and
@@ -161,7 +159,7 @@ who join before the first sleigh change the day to that of the bigger team. Late
   players scored in a short chain, it is JOULUDUO!. After bullet time there is a 5 s break before the next.
 - **Difficulty:** each kind of monster is equally tough, fast and strong every night. Later nights bring more
   of them, faster, with more of the nasty kinds. Each number of players has its own numbers (`dif` in
-  `main.c`). Night 1 has 18, 28, 34 and 40 monsters for one to four players, and each later night adds 10, 24, 32 or 36,
+  `main.c`). Night 1 has 17, 26, 34 and 40 monsters for one to four players, and each later night adds 7, 18, 24 or 28,
   up to 200. The kinds arrive one night at a time: only Krampuses on night 1, elves and snowmen on night 2, trolls on
   night 3 and the Grand Krampus on night 4 (5 alone).
 - **Boxing monsters in doesn't work:** they chew through wooden walls, and boulders never seal a cave (the
@@ -276,7 +274,8 @@ VICE requirements are the same as in the [base game](../c64-tappokaytava/README.
 | `python3 test/screenshots.py` | Title, sleigh, day, lights, night and present screenshots. `rally`: the rally English title |
 | `python3 test/sound.py night 3 12` then `python3 test/pitch.py snd_night.wav 3.4 12 0.16 300 1000` | Records a WAV in real time and prints the dominant pitches (needs numpy) |
 | `python3 test/demo.py` | Records the demo to `demo.wav`. Convert it with `ffmpeg -ss 2.3 -i demo.wav -af loudnorm -ac 1 -b:a 128k demo.mp3` |
-| `python3 test/bal.py <1p–4p> <build\|novice\|shoot\|nshoot\|idle\|greedy\|drunk\|pacifist> <seeds> <port> [last night] [first night] [gun 0–3]` | Bot plays until it dies. With a gun number it keeps that gun and ignores presents |
+| `python3 test/bal.py <1p–4p> <build\|novice\|shoot\|nshoot\|idle\|greedy\|drunk\|pacifist\|human> <seeds> <port> [last night] [first night] [gun 0–3]` | Bot plays until it dies. With a gun number it keeps that gun and ignores presents |
+| `python3 test/human.py <1–4> <games> [mix\|sharp\|casual\|slow] [at a time]` | Groups of human-like bots: game length, close calls, nights won after somebody fell, waiting while dead, combos, how each night hurts |
 
 The bot (`bot.h`, only in `tkbot.prg`) plays through the joystick bits alone. By day it fetches
 items one by one and builds a ring of wooden walls with one opening to the east, puts pits and
@@ -284,19 +283,24 @@ spikes on the dawn route, and lights in spruces, preferably beside the route. It
 swaps the pyssy for the first gun it finds. At night it lines up shots, backs off while firing, and
 flees when the gun is hot. `shoot` skips the building, `idle` does
 nothing, and `novice` and `nshoot` stand still half the time. `greedy` builds too, but opens every present first and
-always swaps its gun. `drunk` staggers about and fires at random. `pacifist` builds by day and only runs away at night. The `DIF` environment variable tries out
+always swaps its gun. `drunk` staggers about and fires at random. `pacifist` builds by day and only runs away at night.
+`human` builds and shoots like a person: it reacts 0.2–0.56 s late, drifts off now and then, aims or builds in the wrong
+place, side-steps into line with a monster and runs when it is badly hurt. `human.py` draws a personality for each player. The `DIF` environment variable tries out
 other difficulty numbers for that number of players. The bot build has no sound.
 
-Results as the night the last player fell. The bot starts from night 1 and opens presents:
+Groups of human-like bots with mixed personalities, 8 games each (`human.py`):
 
-| Bot | 1 player | 2 players | 3 players | 4 players |
+| | 1 player | 2 | 3 | 4 |
 |---|---|---|---|---|
-| Good builder | 5, 6, 7 | 5, 6, 7 | 5, 6, 7 | 7, 7, 8 |
-| Clumsy builder (`novice`) | 3, 3, 5 | 4, 4, 5 | 4, 4, 5 | 4, 4, 6 |
-| Only shoots | 4, 5 | 5, 5 | 6, 6 | 6, 7, 7 |
-| Only shoots, clumsy (`nshoot`) | 2, 3 | 3, 4 | 4, 4 | 4, 4, 4 |
+| The last one falls on night | 3–5 | 4–5 | 4–5 | 4–5 |
+| Game length, minutes | 5–9 | 6–8 | 6–9 | 6–8 |
+| Times a player gets to 30 hp or less and still sees the dawn, per game | 0.5 | 1.2 | 1.4 | 1.1 |
+| Nights won after somebody fell, per game | – | 0.5 | 0.5 | 0.8 |
+| Share of the game spent fallen | 1% | 2% | 4% | 6% |
+| Health lost per player on nights 1, 2, 3, 4 | 2, 27, 41, 76 | 5, 67, 93, 109 | 12, 36, 86, 150 | 10, 39, 81, 146 |
 
-A good builder's game takes 8–14 minutes and a clumsy one's 5–10.
+Bots that never make mistakes last longer, 1–2 games each: the good builder until night 7 alone and with two players, 5 with three
+and 7 with four. Three that only shoot fell on night 6, four on nights 6 and 8.
 
 Presents used to come from every sleigh, with a day 4 seconds shorter. The bots on that rule (48 pairs of games with
 one and two players) lasted on average 0.4 nights less, so presents once a day do not make the game harder for them.

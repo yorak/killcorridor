@@ -3,6 +3,8 @@
    bot_lvl 0: rakentaa ja ampuu, 1: ampuu vain, 2: ei tee mitään,
    3 ahne: avaa joka lahjan ja vaihtaa aina pyssyä, rakentaa vasta sitten,
    4 glögi: hoipertelee ja räiskii umpimähkään, 5 pasifisti: rakentaa, mutta yöllä vain karkaa
+   6 ihminen: rakentaa ja ampuu, mutta reagoi viiveellä (h_del), herpaantuu (h_laps), tähtää ohi ja rakentaa
+   väärään ruutuun (h_err), sivuaskeltaa tähtäyslinjalle ja karkaa vähissä voimissa. Luonteet pelaajittain, human.py arpoo ne
    Suunnitelma: puuseinäkehä kentän keskelle, aukko itään, piikit ja kuopat aamun reitille,
    valot reitin lähimpiin kuusiin. Yöllä seistään aukon linjalla. */
 /* botin koodi on KERNALin alla kuten julkaisun soitin (c64.cfg) */
@@ -12,6 +14,15 @@
 #define B_GREEDY 3
 #define B_DRUNK 4
 #define B_PACIFIST 5
+#define B_HUMAN 6
+/* vuoro = 2 ruutua. DATA-lohkossa, koska muuttujamuisti on täynnä */
+u8 h_del[4] = {7, 8, 9, 10};  /* reaktioaika vuoroina, enintään 15 */
+u8 h_err[4] = {16, 24, 32, 40}; /* virheen todennäköisyys / 256: tähtäys, rakennusruutu */
+u8 h_laps[4] = {1, 2, 2, 3};  /* herpaantumisen todennäköisyys vuorossa / 512 */
+u8 h_greedy[4] = {0, 1, 0, 1}; /* vaihtaa pyssyä aina kun näkee uuden */
+u16 h_oops[3] = {0, 0, 0};    /* tehdyt virheet: tähtäys, rakennus, herpaantuminen */
+static u8 h_q[64] = {0}, h_i[4] = {0}, h_wait[4] = {0}, h_off[4] = {0};
+static u8 h_in = 0, h_nd = 0, h_ax = 0, h_ay = 0, h_nx = 0, h_ny = 0; /* lähimmän hirviön etäisyys ja suunta */
 u8 bot_lvl, bot_lag; /* bot_lag 32: joka toinen 0,6 s pätkä menee ihmetellessä */
 u16 bot_stuck[4];
 /* RAM I/O-alueen alla: game_update vaihtaa sen näkyviin botin ajaksi, joten botti ei saa koskea laitteisiin */
@@ -139,6 +150,11 @@ static u8 bwork(void) {
         bitem[pi] = pl.item;
         btgt[pi] = 0;
         t = bplan();
+        if (t && bot_lvl == B_HUMAN && rnd() < h_err[pi]) { /* sormi lipsahtaa: viereinen ruutu */
+            t += NOFF[rnd() & 3];
+            ++h_oops[1];
+            if (!can_use(t)) t = 0;
+        }
         if (!t) { bwait[pi] = 25; return 0; }
         if (!baim(t)) { bskip[pi] = t; btgt[pi] = 0; return 0; }
     }
@@ -169,7 +185,7 @@ static u16 bplan(void) { /* 0 = ei kohdetta */
         return bc;
     case I_BLOCK:
         for (k = 0; k < NWALL; ++k) {
-            y = pi > 1 ? (k + NWALL / 2) % NWALL : k; /* jokainen aloittaa eri kohdasta */
+            y = pi > 1 ? (k + (bot_lvl == B_HUMAN ? 4 : NWALL / 2)) % NWALL : k; /* jokainen aloittaa eri kohdasta, ihmiset vierekkäin */
             c = BWALL[pi & 1 ? NWALL - 1 - y : y];
             t = map[c];
             if ((t == T_GRASS || t == T_RUBBLE || t == T_PIT) && !(fl[c] & FL_THING) && c != bskip[pi]) return c; /* ei piikkien eikä lahjan päälle */
@@ -197,7 +213,7 @@ static u8 bfetch(void) {
     static u16 c;
     static u8 f;
     c = bgift[pi];
-    if (pl.gun && bot_lvl != B_GREEDY) return 0; /* yksi vaihto riittää, paitsi ahneelle */
+    if (pl.gun && bot_lvl != B_GREEDY && !(bot_lvl == B_HUMAN && h_greedy[pi])) return 0; /* yksi vaihto riittää, paitsi ahneelle */
     f = FL_GIFT | FL_GUN;
     if (bot_keep || (!c && ((frame >> 1) & 31))) return 0;
     if (!c || !(fl[c] & f)) {
@@ -250,7 +266,7 @@ static void bot_night(void) {
         ax = dx < 0 ? -dx : dx;
         ay = dy < 0 ? -dy : dy;
         d = ax > ay ? ax : ay;
-        if (d < nd) { nd = d; nx = (dx < 0 ? 0 : dx > 0 ? 2 : 1); ny = (dy < 0 ? 0 : dy > 0 ? 6 : 3); }
+        if (d < nd) { nd = d; h_ax = ax; h_ay = ay; nx = (dx < 0 ? 0 : dx > 0 ? 2 : 1); ny = (dy < 0 ? 0 : dy > 0 ? 6 : 3); }
         if ((dx && dy && ax != ay) || d >= bd || d >= BRANGE[pl.gun]) continue;
         dd = DIR3[(dy < 0 ? 0 : dy > 0 ? 6 : 3) + (dx < 0 ? 0 : dx > 0 ? 2 : 1)];
         if (dd == 255) continue;
@@ -259,8 +275,11 @@ static void bot_night(void) {
         if (s2 < d) continue;
         bd = d; best = 1; bdir = dd;
     }
+    h_nd = nd; h_nx = nx; h_ny = ny;
+    if (bot_lvl == B_HUMAN && pl.php < 35 && nd <= 3) best = 255, nd = 2; /* henki ennen tappoja */
     if (bot_lvl == B_PACIFIST) { best = 255; if (nd <= 4) nd = 2; } /* ei ammu, karkaa ajoissa */
     if (best != 255 && !pl.overheat) {
+        h_in = 0x80 | bdir | (bd <= 2 ? 0x40 : 0);
         if (pl.pdir != bdir) { pl.joy = JB[bdir]; return; }
         pl.joy = 16;
         /* ihminen peruuttaa ampuessaan, kun hirviö on iholla */
@@ -272,11 +291,49 @@ static void bot_night(void) {
         if (dd != 255) pl.joy = JB[(dd + 4) & 7];
         return;
     }
-    if (nd > 6 && pl.php < 70) { /* karkkikeppi läheltä */
-        for (ay = 9; ay < 14; ++ay) for (ax = 17; ax < 30; ++ax)
-            if (fl[ROW[ay] + ax] & FL_MED) { bnav(ROW[ay] + ax); return; }
+    if (bot_lvl == B_HUMAN) {
+        if (nd <= 8 && !pl.overheat) { /* askel sivuun samalle linjalle lähimmän kanssa */
+            pl.joy = h_ax < h_ay ? (nx == 0 ? 4 : nx == 2 ? 8 : 0) : (ny == 0 ? 1 : ny == 6 ? 2 : 0);
+            if (pl.joy) return;
+        }
+        bnav(CELL(19, 10) + (pi & 1) * 3 + (pi >> 1) * 80);
+        return;
     }
     bnav(PSTART - 2 + pi);
+}
+/* ihminen: sama suunnitelma kuin rakentajalla, mutta toteutus myöhässä ja välillä pielessä */
+static void bot_human(void) {
+    static u8 j, d, *q;
+    if (pl.pinv) h_wait[pi] = 0; /* osuma herättää */
+    if (h_wait[pi]) { --h_wait[pi]; return; }
+    if ((rnd() & 1) && rnd() < h_laps[pi]) {
+        h_wait[pi] = (phase == 1 ? 20 : 8) + (rnd() & 31);
+        ++h_oops[2];
+        return;
+    }
+    if (phase == 1) {
+        /* aamulla katsotaan reittiä ja sovitaan, kuka tekee mitä */
+        if (!pl.item && !sl_st && DAY_T[crew] - day_t < SLCALL[crew][1]) return;
+        bot_day();
+        return;
+    }
+    h_nd = 255;
+    h_in = 0;
+    bot_night();
+    if (h_nd > 10) return; /* rauhassa ei ole kiire */
+    /* havainto ja päätös tulevat myöhässä, mutta sormet osaavat: suunta käännetään ja tuli painetaan nykytilan mukaan.
+       h_in: $80 = ammu suuntaan (bitit 0-2), $40 = peruuta samalla; muuten ohjaimen suunta */
+    q = h_q + (pi << 4);
+    j = h_i[pi] = (h_i[pi] + 1) & 15;
+    q[j] = h_in ? h_in : pl.joy;
+    j = q[(j - h_del[pi]) & 15];
+    if (!(rnd() & 63) && rnd() < h_err[pi]) { h_off[pi] = 8; ++h_oops[0]; } /* sekoaa suunnissa kolmannessekunniksi */
+    if (j & 0x80) {
+        d = j & 7;
+        if (h_off[pi]) { --h_off[pi]; d = (d + 1) & 7; }
+        if (pl.pdir != d) pl.joy = JB[d];
+        else pl.joy = j & 0x40 ? 16 | JB[(d + 4) & 7] : 16;
+    } else pl.joy = j;
 }
 /* horjahtaa uuteen suuntaan noin kolmesti sekunnissa, liipaisin pohjassa puolet ajasta */
 static u8 bsway[4];
@@ -290,6 +347,7 @@ static void bot(void) {
     if ((u8)frame & bot_lag) return;
     if (bot_lvl == 2 || pl.on != ALIVE) return;
     if (bot_lvl == B_DRUNK) { bot_drunk(); return; }
+    if (bot_lvl == B_HUMAN) { bot_human(); return; }
     if (phase == 1) { if (bot_lvl != 1) bot_day(); else if (!bfetch()) bnav(PSTART - 1 + pi); }
     else if (phase == 2) bot_night();
 }

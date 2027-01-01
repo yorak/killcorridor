@@ -699,7 +699,7 @@ def quad(port):
 
 
 def crew(port):
-    """Pelaajamäärän päivä ja yöt: suunnitteluaika, päivän pituus, rajallinen lasti, uudet lajit yö kerrallaan, aamun apu."""
+    """Pelaajamäärän päivä ja yöt: suunnitteluaika, päivän pituus, rajallinen lasti, uudet lajit yö kerrallaan, aamun apu, ei karkkikeppejä."""
     v = boot(port, (16, 16, 16, 16)); v.wait_frames(3)
     d0 = v.peekw('day_t'); check('neljän päivä on 2510 ruutua', 2480 <= d0 <= 2510, d0)
     seen, pieces = [], {}
@@ -718,7 +718,7 @@ def crew(port):
     kinds = {}
     for n in range(1, 5):
         v.poke('night', n - 1); v.poke('day_t', 1, 0); v.poke('phase', 1); v.wait_frames(3)
-        check('yön %d hirviömäärä' % n, v.peek('to_spawn')[0] == 4 + 36 * n, v.peek('to_spawn'))
+        check('yön %d hirviömäärä' % n, v.peek('to_spawn')[0] == 12 + 28 * n, v.peek('to_spawn'))
         v.poke('gi_n', 0); ks = set()
         for _ in range(60):
             for p in range(4): v.setpl(p, 'php', 100)
@@ -730,6 +730,7 @@ def crew(port):
                 for y in range(23): v.poke(OCC + y * 40, *[0] * 40)  # koko kenttä kerralla olisi monitorille liian pitkä rivi
                 v.poke('to_spawn', 100)
         kinds[n] = ks
+    check('kaadetuista ei jää mitään poimittavaa', not any(f & 4 for f in v.peek(FL, 920)))
     check('yönä 1 vain krampuksia', kinds[1] == {0}, kinds)
     check('yönä 2 lisäksi tontut ja lumiukot', kinds[2] == {0, 1, 3}, kinds)
     check('yöstä 3 myös peikot', kinds[3] == {0, 1, 2, 3}, kinds)
@@ -745,10 +746,10 @@ def crew(port):
             while not v.peek('sl_st')[0]: v.wait_frames(10)
             v.joy(0, 0, 16, 0); v.wait_frames(3); check('reen jälkeen liittynyt ei vaihda päivää', v.pl(2, 'on') == 1 and v.peek('crew')[0] == 1)
             v.joy(0, 0, 0, 0)
-        for n, h in ((3, 40), (5, 20), (7, 0)) if np == 3 else ():  # aamun apu hupenee
+        for n, h in ((3, 40), (7, 40)) if np == 3 else ():  # aamun apu on joka yö sama
             v.poke('night', n - 1); v.poke('phase', 1); v.poke('day_t', 1, 0); v.wait_frames(3)
             v.setpl(0, 'php', 30); v.setpl(1, 'php', 0); v.wait_frames(5); v.poke('to_spawn', 0); v.wait_frames(30)
-            check('aamu %d: +%d, kaatunut %d' % (n, h, h + 10), (v.pl(0, 'php'), v.pl(1, 'php')) == (30 + h, h + 10), (v.pl(0, 'php'), v.pl(1, 'php')))
+            check('aamu %d: +%d, kaatunut %d' % (n, h, 50), (v.pl(0, 'php'), v.pl(1, 'php')) == (30 + h, 50), (v.pl(0, 'php'), v.pl(1, 'php')))
         v.quit()
 
 

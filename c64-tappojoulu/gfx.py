@@ -131,7 +131,6 @@ for t in range(4):
                 chars[104 + t * 8 + w * 4 + f * 2 + a] = mc(art)
 
 # ---------------- esineet, tuli ----------------
-chars[137] = mc([".rc.", "c..r", "r..c", "c...", "r...", "c...", "r...", "...."])  # karkkikeppi
 chars[138] = mc(["..r.", ".rc.", "rccr", "rccr", ".cr.", "rccr", ".rr.", "...."])  # tuli A
 chars[139] = mc([".r..", ".cr.", "rcc.", "rccr", "rcrr", ".cc.", "rccr", "...."])  # tuli B
 chars[140] = mc(["....", "....", ".cc.", ".cc.", "....", "....", "....", "...."])  # tuli: kipinä
