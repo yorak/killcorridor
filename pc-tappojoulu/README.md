@@ -149,7 +149,7 @@ Nothing breaks a rock.
 |---|---|---|
 | 1 Dig | A shovel each | Dig pits and trenches, fill holes with snow |
 | 2 Walls | One palisade at a time | The horde goes round them, so you decide where it walks. One placed on the hurt tree repairs it |
-| 3 Spikes | One set at a time | Only into a pit |
+| 3 Spikes | One set at a time: four a day for one player, two more for each other | Only into a pit. One set wounds, two or more kill, trolls take at least five. A set is worn out after twelve stabs |
 | 4 Lights | One string at a time | Onto a spruce, a rock or a palisade. Monsters passing within seven cells gather round it, fiddle with the bulbs for four seconds, and it blows up. Shoot it earlier if the party is big enough |
 | 5 Presents | Santa throws them and leaves | Walk into one and tear it open: a gun or a tool, sometimes two, sometimes a stowaway elf, rarely lights that are already sizzling |
 

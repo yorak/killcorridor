@@ -154,7 +154,7 @@ func (w *World) stock(s Stage) int {
 	case StageDig:
 		return n
 	case StageSpikes:
-		return 2 * (int(w.Rules.Spikes) + (n+1)/2)
+		return 2 * (int(w.Rules.Spikes) + n)
 	case StageWalls:
 		return 4 * (int(w.Rules.Crates) + n)
 	case StageLights:

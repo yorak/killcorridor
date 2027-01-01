@@ -73,3 +73,21 @@ in a narrow alley. Since then none was left in 500 fortresses with 12 monsters e
 
 **Compared with the bots:** nights that four players last in 40 worlds with the castle, before and now: average bots 4.4 and 4.4,
 experts 7.6 and 8.2, each with a standard error of 0.2-0.4.
+
+## 4. January 2027, version 1.3, one player
+
+| What they said | Changed |
+|---|---|
+| Spikes kill everybody | One set takes 3 of a monster's health instead of 24 and never kills anybody unhurt. It wears out after 12 stabs instead of 20. One player gets 4 sets a day instead of 8, two get 6 instead of 8, four still get 10 |
+| Bodies burst into a cloud of gore on the spikes | They stay there in one piece and bleed |
+
+**Why it happened:** waves grow with the number of players, but the sleigh had nearly as many spikes for one as for four. In a lane that
+nobody could leave, a single set killed the whole wave of the first two nights and 80% of the third without a shot. The smaller sick zone
+made such lanes right at the gate easier. The bots never showed it, because they were only compared in teams of four and seldom build such a lane.
+
+**Now**, in the same lane without a shot: one set kills nobody, and all four of a day kill 47% of the third wave, 17% of the fifth and 19% of
+the seventh. The rest arrive wounded.
+
+**Compared with the bots:** nights that one player lasts in 48 worlds, before and now, on average over the five plans: beginners 2.3 and 2.3,
+average bots 4.2 and 3.6, experts 5.8 and 4.8. With guns only it is 1.8, 2.7 and 3.7 as before, so building still pays. Teams of four last
+about as long as before. `go run ./tools/playtest -brief -players 1` shows this, with the share of kills by spikes.

@@ -18,9 +18,9 @@ type Rules struct {
 	Night1     float64 // share of a full wave in the first night, and in the second
 	Night2     float64
 	Crates     float64 // bundles per sleigh, on top of the ones that scale with players
-	Spikes     float64
+	Spikes     float64 // sets per sleigh: twice this and the number of players
 	Parcels    float64
-	SpikeBite  float64 // damage to a monster stepping on spikes
+	SpikeBite  float64 // damage to a monster stepping on spikes; one set alone kills nobody who is unhurt
 	BossHealth float64 // relative
 	Rush       float64 // the last third of a wave comes this much faster, 0..1
 	Punch      float64 // 1: bullets go through crates, splintering them, and over the one right in front
@@ -79,9 +79,9 @@ var Baseline = Rules{
 // Default is what New plays by; README.md tells how it was arrived at.
 var Default = Rules{
 	WaveBase: 20, WaveGrow: 2.2, Crowd: 1.9, SpawnGap: 0.8, DawnHeal: 40, ReviveHP: 60, DigT: 18, SpikeT: 14, WallT: 28, LightT: 13, GiftT: 15, Day1: 1.4, Day2: 1.2, Night1: 0.25, Night2: 0.5,
-	Crates: 3, Spikes: 3, Parcels: 4, SpikeBite: 24, BossHealth: 1, Punch: 1, PitCost: 4,
+	Crates: 3, Spikes: 1, Parcels: 4, SpikeBite: 3, BossHealth: 1, Punch: 1, PitCost: 4,
 	PitHold: 8, PitWound: 1, Pace: 1.4, Bite: 4, Tough: 0.08, GunHeat: 24, BurnHurt: 0.6, TreeHP: 700,
 	TreeMend: 0.1, TreeCrate: 50, GiftCost: 1, Blast: 10, Herd: 0.9, CrateTough: 80,
 	CrateBlast: 1200, Director: 0.3, Mishap: 0.25, Thorns: 25, MineReach: 4, CrateCost: 80, LastStand: 6,
-	MineBite: 4, Splinter: 1, Lure: 12, Unwrap: 4, Fan: 5, Stray: 2.5, Stakes: 20, Damp: 5, Heap: 5, Jam: 6, Gate: 2.5, Climb: 4, RockCost: 60, Reload: 1, Presents: 1, Spruces: 1, Glow: 7,
+	MineBite: 4, Splinter: 1, Lure: 12, Unwrap: 4, Fan: 5, Stray: 2.5, Stakes: 12, Damp: 5, Heap: 5, Jam: 6, Gate: 2.5, Climb: 4, RockCost: 60, Reload: 1, Presents: 1, Spruces: 1, Glow: 7,
 }

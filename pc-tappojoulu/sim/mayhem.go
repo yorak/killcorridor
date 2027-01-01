@@ -230,7 +230,7 @@ func (w *World) impale(z *Zombie) {
 		w.dirty = true
 	}
 	w.cause = BySpikes
-	w.hurtZombie(z, int(w.Rules.SpikeBite), z.lastBy, false)
+	w.hurtZombie(z, min(int(w.Rules.SpikeBite), z.MaxHP-1), z.lastBy, false)
 }
 
 // hazards applies the ground under a Santa.

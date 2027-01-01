@@ -664,6 +664,8 @@ func (w *World) hurtZombie(z *Zombie, dmg, by int, big bool) {
 	n := z.Type
 	if big {
 		n += 10
+	} else if w.cause == BySpikes {
+		n += 20
 	}
 	w.ev(EvKill, z.X, z.Y, by, n)
 	if by >= 0 && by < len(w.Players) {

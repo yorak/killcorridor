@@ -311,6 +311,26 @@ func (v *view) gore(t int, x, y, dx, dy float64, big bool) {
 	}
 }
 
+// skewer leaves a body of type t in one piece on the spikes that killed it. It just bleeds.
+func (v *view) skewer(t int, x, y float64) {
+	if t == sim.Snowman { // falls apart where it stands
+		for range 4 {
+			v.piece("snowball", x, y, 0, 0, 0.5, false)
+		}
+		return
+	}
+	n := "dead0"
+	switch t {
+	case sim.Elf:
+		n = "dead1"
+	case sim.Troll:
+		n = "dead2"
+	}
+	v.pools = append(v.pools, pool{x, y, 70, rand.IntN(8), rnd(0.4, 0.6)})
+	v.spray(x, y, 4, 0, 0, 0.6, 8)
+	v.add(particle{k: pPiece, name: n, i: rand.IntN(8), x: x, y: y, z: 1, life: 400, size: 1, gory: true})
+}
+
 func (v *view) boom(x, y float64, r int) {
 	k := float64(r)
 	v.shake = math.Min(22, v.shake+5+3.5*k)
@@ -401,8 +421,12 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 		case sim.EvKill:
 			kills++
 			t := e.N % 10
-			big := e.N >= 10 || t == sim.Boss
-			v.gore(t, x, y, e.DX, e.DY, big || rand.IntN(5) == 0)
+			big := e.N/10 == 1 || t == sim.Boss
+			if e.N/10 == 2 && !big {
+				v.skewer(t, x, y)
+			} else {
+				v.gore(t, x, y, e.DX, e.DY, big || rand.IntN(5) == 0)
+			}
 			if t == sim.Boss {
 				for range 4 {
 					v.gore(sim.Krampus, x+rnd(-8, 8), y+rnd(-8, 8), 0, 0, true)
@@ -428,9 +452,12 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			v.stop = 8
 			snd("die")
 		case sim.EvImpale:
-			v.spray(x, y, 3, 0, 0, 1.5, 34)
-			v.stamp("splat", rand.IntN(8), x, y, look{rot: rnd(0, 6), scale: 0.6})
-			if e.N == 9 {
+			if e.N != 9 { // a stab through the foot
+				v.spray(x, y, 3, 0, 0, 0.8, 8)
+				v.stamp("splat", rand.IntN(8), x, y, look{rot: rnd(0, 6), scale: 0.3})
+			} else {
+				v.spray(x, y, 3, 0, 0, 1.5, 34)
+				v.stamp("splat", rand.IntN(8), x, y, look{rot: rnd(0, 6), scale: 0.6})
 				v.pop(x, y-14, 44, "OUCH!", cRed)
 				v.shake = math.Min(12, v.shake+5)
 			}
