@@ -149,7 +149,7 @@ Nothing breaks a rock.
 |---|---|---|
 | 1 Dig | A shovel each | Dig pits and trenches, fill holes with snow |
 | 2 Walls | One palisade at a time | The horde goes round them, so you decide where it walks. One placed on the hurt tree repairs it |
-| 3 Spikes | One set at a time: four a day for one player, two more for each other | Only into a pit. One set wounds, two or more kill, trolls take at least five. A set is worn out after twelve stabs |
+| 3 Spikes | One set at a time: four a day for one player, two more for each other | Only into a pit. One set wounds, two or more kill, trolls take at least five. A set is worn out after twelve stabs or three bodies |
 | 4 Lights | One string at a time | Onto a spruce, a rock or a palisade. Monsters passing within seven cells gather round it, fiddle with the bulbs for four seconds, and it blows up. Shoot it earlier if the party is big enough |
 | 5 Presents | Santa throws them and leaves | Walk into one and tear it open: a gun or a tool, sometimes two, sometimes a stowaway elf, rarely lights that are already sizzling |
 
@@ -186,6 +186,8 @@ no choice:
 5. A lit spruce near the mouth gathers those who are still waiting.
 
 - Leave the gap open. If there is no way round, they chew through the wall.
+- Spikes hold a monster half as long again as an empty pit, and whoever gets out limps: a quarter slower for each stab, down to
+  half speed. Those who die on them stay there, and every body halves what the spikes do to the next one. By morning they are gone.
 - One hole is enough for the whole horde. Your own bullets, fire and explosions make most of them.
 - Rocks and walls only slow them down. Climbing a rock takes a monster four seconds, so the horde prefers a detour of up to
   about 60 cells. But when five or more are jammed against a rock or palisade, they trample their weakest, three of them

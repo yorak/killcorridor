@@ -70,6 +70,7 @@ func (w *World) Hash() uint32 {
 	b, _ = w.src.AppendBinary(b)
 	num(w.Tick, w.T, int(w.Phase), int(w.Stage), w.Stock, w.NightNo, w.Kills, w.TreeHP, w.ToSpawn)
 	b = append(b, w.Map[:]...)
+	b = append(b, w.Bodies[:]...)
 	num(w.HP[:]...)
 	num(w.Sleigh.bays[:]...)
 	for _, p := range w.Players {
@@ -78,7 +79,7 @@ func (w *World) Hash() uint32 {
 	}
 	for _, z := range w.Zombies {
 		real(z.X, z.Y)
-		num(z.ID, z.Type, z.HP, z.Cell)
+		num(z.ID, z.Type, z.HP, z.Cell, z.Limp)
 	}
 	h.Write(b)
 	return h.Sum32()

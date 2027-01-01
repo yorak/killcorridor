@@ -5,5 +5,6 @@ package main
 // Glowing parts; everything else of the sprite hides what glows behind it.
 func Fragment(dst vec4, src vec2, color vec4, custom vec4) vec4 {
 	a := imageSrc0UnsafeAt(src).a * color.a
-	return vec4(imageSrc1UnsafeAt(src).rgb*a*(1-custom.z), a)
+	lives := 1 - smoothstep(0.65, 0.72, custom.x) // nobody alive is that bloody: no light in dead eyes
+	return vec4(imageSrc1UnsafeAt(src).rgb*a*(1-custom.z)*lives, a)
 }

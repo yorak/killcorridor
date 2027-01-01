@@ -51,6 +51,7 @@ type Zombie struct {
 	lane   int   // which of the ways to the tree it takes
 	jam    int   // ticks it has been stuck in a queue or in pits, forgotten little by little
 	lured  int   // steps it has taken towards lights nobody had touched yet
+	Limp   int   // stabs in the feet
 	over   bool  // on its way across the mountains
 	from   int32 // how far it had to go when it went up there
 }
@@ -416,6 +417,10 @@ func (w *World) stepZombie(z *Zombie) {
 	if z.Type == Boss {
 		step = w.stepBoss(z)
 	}
+	whole := step
+	if z.Limp > 0 {
+		step = int(float64(step)/max(0.5, 1-w.Rules.Limp*float64(z.Limp)) + 0.5)
+	}
 	if h := w.hot(z.Cell); w.Map[z.Cell] == Water {
 		z.Burn = 0
 	} else if h == 2 || h == 1 && w.rng.IntN(5) == 0 {
@@ -606,7 +611,10 @@ func (w *World) stepZombie(z *Zombie) {
 	w.Occ[n] = z
 	if t := w.Map[n]; t == Pit || t == Spike {
 		step = int(float64(step) * w.Rules.PitHold)
-		z.jam += step // the whole queue crawls
+		if t == Spike && w.Rules.SpikeHold > 0 {
+			step = int(float64(step) * w.Rules.SpikeHold)
+		}
+		z.jam += int(float64(whole) * w.Rules.PitHold) // the whole queue crawls; nobody blames the wounded
 	} else {
 		if !z.over {
 			z.jam = z.jam * 3 / 4

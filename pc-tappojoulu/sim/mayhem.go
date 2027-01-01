@@ -229,8 +229,29 @@ func (w *World) impale(z *Zombie) {
 		w.Map[c], w.HP[c] = Pit, 0
 		w.dirty = true
 	}
+	if z.Type != Boss {
+		z.Limp++
+	}
 	w.cause = BySpikes
-	w.hurtZombie(z, min(int(w.Rules.SpikeBite), z.MaxHP-1), z.lastBy, false)
+	w.hurtZombie(z, min(w.bite(c), z.MaxHP-1), z.lastBy, false)
+	if !z.Dead || w.Map[c] != Spike || z.Type > Troll {
+		return
+	}
+	n := w.Bodies[c] & 3 // it stays there, and the next one falls softer
+	w.Bodies[c] = w.Bodies[c]&^3 | n + 1 | uint8(z.Type)<<(2+2*n)
+	if w.bite(c) == 0 {
+		w.Map[c], w.HP[c] = Pit, 0
+		w.dirty = true
+	}
+}
+
+// bite is what the spikes in c do to a monster: half as much with every body on them.
+func (w *World) bite(c int) int {
+	n := w.Bodies[c] & 3
+	if n == 3 {
+		return 0
+	}
+	return int(w.Rules.SpikeBite/float64(int(1)<<n) + 0.5)
 }
 
 // hazards applies the ground under a Santa.

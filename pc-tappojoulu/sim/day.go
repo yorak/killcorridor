@@ -684,7 +684,7 @@ func (w *World) place(p *Player, c int) {
 	case w.Map[c] == Yule:
 		w.mendTree(w.Rules.TreeCrate)
 	default:
-		w.base[c] = w.Map[c]
+		w.base[c], w.Bodies[c] = w.Map[c], 0
 		w.Map[c], w.HP[c], w.Fire[c] = KindTile[k], w.Fresh(KindTile[k]), 0
 	}
 	if p.CarryN--; p.CarryN == 0 {

@@ -72,3 +72,87 @@ func TestOneSetOfSpikesKillsNobody(t *testing.T) {
 		}
 	}
 }
+
+// Every body on the spikes halves what they do to the next one, until they are of no use.
+func TestBodiesBluntTheSpikes(t *testing.T) {
+	w := arena(1)
+	w.night()
+	c := C(30, 15)
+	w.Map[c], w.HP[c] = Spike, w.Fresh(Spike)
+	for i, want := range []int{3, 2, 1} {
+		if got := w.bite(c); got != want {
+			t.Fatalf("%d bodies: bite %d, not %d", i, got, want)
+		}
+		z := w.SpawnZombie(c, []int{Krampus, Troll, Elf}[i])
+		w.impale(z)
+		if z.Dead || w.Bodies[c]&3 != uint8(i) {
+			t.Fatal("dead at once")
+		}
+		z.HP = 1
+		w.impale(z)
+		if !z.Dead || w.Bodies[c]&3 != uint8(i+1) {
+			t.Fatalf("%d bodies, not %d", w.Bodies[c]&3, i+1)
+		}
+	}
+	if w.Map[c] != Pit {
+		t.Fatal("still sharp under three bodies")
+	}
+	p := w.Players[0]
+	w.Phase, w.Stage, p.Carry, p.CarryN = Day, StageSpikes, int(KSpike)+1, 1
+	w.place(p, c)
+	if w.bite(c) != 3 {
+		t.Fatal("new spikes are blunt")
+	}
+	w.Bodies[c] = 1
+	w.startDay()
+	if w.Bodies[c] != 0 {
+		t.Fatal("nobody takes them away")
+	}
+	w.Map[c] = Spike
+	z := w.SpawnZombie(c, Krampus)
+	z.HP, w.cause = 1, ByRifle
+	w.hurtZombie(z, 5, 0, false)
+	if w.Bodies[c] != 0 {
+		t.Fatal("that one was shot")
+	}
+}
+
+// Spikes hold a monster longer than an empty pit, and it limps from then on.
+func TestSpikesSlowAndCripple(t *testing.T) {
+	cross := func(tile uint8) (in, after int) {
+		w := pocket(Snow, 0)
+		c := w.Spawners[0] + 4
+		w.Map[c], w.HP[c] = tile, w.Fresh(tile)
+		w.dirty = true
+		z := w.SpawnZombie(w.Spawners[0], Troll)
+		for i := range 20 * TPS {
+			w.ToSpawn, w.spawnT, w.TreeHP = 1, 1<<30, w.TreeMax
+			w.Update(nil)
+			if z.Cell == c {
+				in++
+			} else if in > 0 {
+				after++
+			}
+			if z.Cell == c+4 {
+				return
+			}
+			if i == 20*TPS-1 {
+				t.Fatal("did not get through")
+			}
+		}
+		return
+	}
+	in, after := cross(Pit)
+	in2, after2 := cross(Spike)
+	t.Logf("pit %d ticks, then %d; spikes %d, then %d", in, after, in2, after2)
+	if in2 < in*13/10 || after2 < after*5/4 {
+		t.Error("not slow enough")
+	}
+	w := arena(1)
+	z := w.SpawnZombie(C(30, 15), Troll)
+	z.Limp = 9
+	w.stepZombie(z)
+	if full := int(float64(zStep[Troll])/w.Rules.Pace + 0.5); z.tt > 2*full+1 {
+		t.Errorf("slower than half: %d of %d", z.tt, full)
+	}
+}

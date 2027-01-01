@@ -91,3 +91,7 @@ the seventh. The rest arrive wounded.
 **Compared with the bots:** nights that one player lasts in 48 worlds, before and now, on average over the five plans: beginners 2.3 and 2.3,
 average bots 4.2 and 3.6, experts 5.8 and 4.8. With guns only it is 1.8, 2.7 and 3.7 as before, so building still pays. Teams of four last
 about as long as before. `go run ./tools/playtest -brief -players 1` shows this, with the share of kills by spikes.
+
+**Asked for afterwards:** spikes hold monsters half as long again as a pit, the stabbed limp (a quarter slower for each stab, down to half
+speed), and every body on the spikes halves what they do to the next monster; the third one covers them. In the lane above all four
+sets of a day now kill 33%, 13% and 7% of waves 3, 5 and 7. One player's nights did not change: 2.3, 3.7 and 4.9 over the same worlds.

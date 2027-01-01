@@ -249,6 +249,7 @@ type World struct {
 	spawnT    int
 	lastSpawn int // ticks since the last zombie of the night spawned
 	Spawners  [4]int
+	Bodies    [NC]uint8 // on the spikes tonight: two bits for how many, then two for the type of each
 	Ramp      [NC]uint8 // bodies trampled down in front of a rock or a palisade tonight
 	NSpawners int
 	Route     []int // daytime preview of the horde's route
@@ -511,7 +512,7 @@ func (w *World) judge() {
 }
 
 func (w *World) startDay() {
-	w.Ramp = [NC]uint8{}
+	w.Ramp, w.Bodies = [NC]uint8{}, [NC]uint8{}
 	w.beginDay()
 	w.Survived++
 	w.roughen()
