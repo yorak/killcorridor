@@ -94,21 +94,47 @@ func TestBodiesBluntTheSpikes(t *testing.T) {
 			t.Fatalf("%d bodies, not %d", w.Bodies[c]&3, i+1)
 		}
 	}
-	if w.Map[c] != Pit {
-		t.Fatal("still sharp under three bodies")
+	hp := w.HP[c]
+	if w.sharp(c) || w.Map[c] != Spike {
+		t.Fatal("still sharp under three bodies, or gone")
 	}
 	p := w.Players[0]
+	w.startDay()
+	if w.Bodies[c]&3 != 3 {
+		t.Fatal("somebody has taken them away")
+	}
+	w.Map[C(29, 15)], w.Sleigh.X = Snow, -1000
+	p.X, p.Y = XY(C(29, 15))
+	p.Aim, w.Zombies = 0, nil
+	w.Occ[c] = nil
+	if p.Target() != c || w.Offer(p) == DoTake {
+		t.Fatal("the bodies come along")
+	}
+	for i, want := range []int{1, 2, 3} { // without a shovel in hand, one blow each
+		if w.Digs(p) != DoHack {
+			t.Fatal("cannot be hacked")
+		}
+		w.spade(p, true)
+		if got := w.bite(c); got != want || w.Bodies[c]&3 != uint8(2-i) {
+			t.Fatalf("bite %d, not %d", got, want)
+		}
+	}
+	if w.Bodies[c] != 0 || w.HP[c] != hp || w.Map[c] != Spike || w.Digs(p) != DoNothing {
+		t.Fatal("not as they were")
+	}
+	w.Bodies[c] = 1 | Elf<<2
+	w.night()
+	w.swing(p, true)
+	if w.Bodies[c] != 0 {
+		t.Fatal("not by night")
+	}
+	w.Map[c], w.Bodies[c] = Pit, 2 // worn out
 	w.Phase, w.Stage, p.Carry, p.CarryN = Day, StageSpikes, int(KSpike)+1, 1
 	w.place(p, c)
 	if w.bite(c) != 3 {
 		t.Fatal("new spikes are blunt")
 	}
-	w.Bodies[c] = 1
-	w.startDay()
-	if w.Bodies[c] != 0 {
-		t.Fatal("nobody takes them away")
-	}
-	w.Map[c] = Spike
+	w.Occ[c] = nil
 	z := w.SpawnZombie(c, Krampus)
 	z.HP, w.cause = 1, ByRifle
 	w.hurtZombie(z, 5, 0, false)

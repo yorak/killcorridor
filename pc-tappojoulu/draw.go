@@ -369,15 +369,17 @@ func (v *view) queueTiles(w *sim.World, frame int) {
 		if w.Fire[c] > 0 && t >= sim.Solid {
 			l.char = f32(1 - 0.7*hp)
 		}
-		switch t {
-		case sim.Spike:
-			l.blood = f32(0.75 * (1 - hp))
-			sc.put(g.frame("spikes", r), x, y+2.5, y+1, l, 0)
+		if t == sim.Spike || t == sim.Pit {
 			for i, n := 0, w.Bodies[c]; i < int(n&3); i++ { // skewered
 				k := c*3 + i
 				sc.put(g.frame([4]string{"dead0", "dead1", "dead2", "dead0"}[n>>(2+2*i)&3], k), x+2.2*jitter(k, 1), y-1.5-1.5*float64(i), y+1.1+0.1*float64(i),
 					look{scale: 0.95, blood: 0.75, rot: 0.5 * jitter(k, 2)}, 0)
 			}
+		}
+		switch t {
+		case sim.Spike:
+			l.blood = f32(0.75 * (1 - hp))
+			sc.put(g.frame("spikes", r), x, y+2.5, y+1, l, 0)
 		case sim.Rock:
 			sc.put(g.frame("rock", r), x, y+2, y+2, l, 1)
 			v.queueRamp(w, c, x, y)

@@ -118,6 +118,9 @@ func prompt(w *sim.World, p *sim.Player, d *device) (s string, always bool) {
 	case sim.DoMend:
 		return u + ": MEND THE TREE", false
 	}
+	if w.Digs(p) == sim.DoHack {
+		return d.button(aFire) + ": HACK TO PIECES", false
+	}
 	if p.HasShovel() && w.Digs(p) != sim.DoNothing {
 		return d.button(aFire) + ": SHOVEL", false
 	}

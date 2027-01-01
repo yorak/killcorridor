@@ -146,6 +146,9 @@ func (w *World) swing(p *Player, pressed bool) {
 			w.hurtPlayer(q, 12, p.Idx, -1)
 		}
 	}
+	if t := p.Target(); w.gory(t) {
+		w.hack(p, t)
+	}
 	p.actCD, p.SwingT = swingWait, 10
 	w.ev(EvSwing, p.X, p.Y, p.Idx, 0)
 }

@@ -207,7 +207,7 @@ func (w *World) shove(z *Zombie, dx, dy float64, n int) {
 		z.Cell = c
 		w.Occ[c] = z
 		moved++
-		if w.Map[c] == Spike {
+		if w.sharp(c) {
 			break
 		}
 	}
@@ -216,7 +216,7 @@ func (w *World) shove(z *Zombie, dx, dy float64, n int) {
 	}
 	z.fx, z.fy = fx, fy
 	z.t, z.tt = 6*moved, 6*moved
-	if w.Map[z.Cell] == Spike {
+	if w.sharp(z.Cell) {
 		w.impale(z)
 	}
 }
@@ -238,11 +238,27 @@ func (w *World) impale(z *Zombie) {
 		return
 	}
 	n := w.Bodies[c] & 3 // it stays there, and the next one falls softer
-	w.Bodies[c] = w.Bodies[c]&^3 | n + 1 | uint8(z.Type)<<(2+2*n)
-	if w.bite(c) == 0 {
-		w.Map[c], w.HP[c] = Pit, 0
-		w.dirty = true
+	if n < 3 {
+		w.Bodies[c] = w.Bodies[c]&^3 | n + 1 | uint8(z.Type)<<(2+2*n)
 	}
+}
+
+// sharp tells whether there are spikes in c that bodies do not cover yet. Blunt ones are like an empty pit.
+func (w *World) sharp(c int) bool { return w.Map[c] == Spike && w.bite(c) > 0 }
+
+// gory tells whether there are bodies in c for the shovel.
+func (w *World) gory(c int) bool {
+	return (w.Map[c] == Spike || w.Map[c] == Pit) && w.Bodies[c]&3 > 0
+}
+
+// hack takes the topmost body in c to pieces, so that the spikes bite again.
+func (w *World) hack(p *Player, c int) {
+	n := w.Bodies[c]&3 - 1
+	t := w.Bodies[c] >> (2 + 2*n) & 3
+	w.Bodies[c] = w.Bodies[c]&(1<<(2+2*n)-1)&^3 | n
+	x, y := XY(c)
+	p.stain(0.15)
+	w.ev(EvHack, x, y, p.Idx, int(t))
 }
 
 // bite is what the spikes in c do to a monster: half as much with every body on them.
@@ -257,7 +273,7 @@ func (w *World) bite(c int) int {
 // hazards applies the ground under a Santa.
 func (w *World) hazards(p *Player, c, was int) {
 	t := w.Map[c]
-	if t == Spike && c != was && p.spiked == 0 {
+	if w.sharp(c) && c != was && p.spiked == 0 {
 		p.spiked = 90
 		w.ev(EvImpale, p.X, p.Y, p.Idx, 9)
 		if w.HP[c]--; w.HP[c] <= 0 {
@@ -273,7 +289,7 @@ func (w *World) hazards(p *Player, c, was int) {
 		if p.Dead {
 			return
 		}
-	} else if t == Pit && c != was && (was < 0 || w.Map[was] != Pit && w.Map[was] != Spike) {
+	} else if (t == Pit || t == Spike && !w.sharp(c)) && c != was && (was < 0 || w.Map[was] != Pit && w.Map[was] != Spike) {
 		p.VX, p.VY = p.VX*0.3, p.VY*0.3
 		p.stuck = 8
 		w.ev(EvFall, p.X, p.Y, p.Idx, 0)

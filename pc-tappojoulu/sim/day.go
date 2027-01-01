@@ -399,6 +399,7 @@ const (
 	DoFill // a pit or a hole in the ice with it, also without a shovel
 	DoMend
 	DoThrow // lights that sizzle
+	DoHack  // a body on the spikes
 )
 
 // Digs tells what the trigger would do for p by day. Knocking things down needs no shovel from the sleigh, or
@@ -407,6 +408,9 @@ func (w *World) Digs(p *Player) Deed {
 	c := p.Target()
 	if p.Dead || p.LiftT > 0 || w.Armed() || p.Carry > 0 && !p.HasShovel() || !w.CanDig(c) {
 		return DoNothing
+	}
+	if w.gory(c) {
+		return DoHack
 	}
 	switch w.Map[c] {
 	case Tree, Wood:
@@ -490,7 +494,9 @@ func (w *World) Offer(p *Player) Deed {
 	if w.CanDig(c) {
 		switch w.Map[c] {
 		case Wood, Parcel, Spike:
-			return DoTake
+			if !w.gory(c) { // they hold it fast
+				return DoTake
+			}
 		}
 	}
 	return DoNothing
@@ -510,7 +516,9 @@ func (w *World) trade(p *Player, c int) Deed {
 	if w.CanDig(c) {
 		switch w.Map[c] {
 		case Wood, Parcel, Spike:
-			return DoTake
+			if !w.gory(c) { // they hold it fast
+				return DoTake
+			}
 		}
 	}
 	return DoNothing
@@ -651,7 +659,7 @@ func (w *World) use(p *Player, pressed bool) {
 			p.actCD = 20
 		}
 		t := w.Map[c]
-		p.Snow, w.Map[c], w.dirty = false, Snow, true
+		p.Snow, w.Map[c], w.Bodies[c], w.dirty = false, Snow, 0, true
 		w.ev(EvDig, x, y, p.Idx, int(t))
 	}
 }
@@ -668,6 +676,8 @@ func (w *World) refuse(p *Player) {
 	switch {
 	case w.Phase == Day && w.Naughty(p.Target()):
 		w.say("TOO NAUGHTY TO DIG OR BUILD HERE", TPS)
+	case w.Phase == Day && w.Map[p.Target()] == Spike && w.gory(p.Target()):
+		w.say("HACK THE BODIES OFF THE SPIKES FIRST", TPS)
 	case p.Carry == int(KSpike)+1:
 		w.say("SPIKES GO INTO A PIT", TPS)
 	case p.Carry == int(KParcel)+1:
@@ -726,6 +736,10 @@ func (w *World) dig(p *Player, c int) {
 	x, y := XY(c)
 	p.actCD = 12
 	t := w.Map[c]
+	if w.gory(c) {
+		w.hack(p, c)
+		return
+	}
 	switch t {
 	case Tree, Wood:
 		if w.HP[c] -= 30; w.HP[c] <= 0 {
@@ -734,7 +748,7 @@ func (w *World) dig(p *Player, c int) {
 	case Ice: // nothing under it but water
 		w.Map[c] = Water
 	default:
-		w.Map[c], w.Pick[c], p.Snow = Pit, PickNone, true
+		w.Map[c], w.Pick[c], w.Bodies[c], p.Snow = Pit, PickNone, 0, true
 	}
 	w.dirty = true
 	w.ev(EvDig, x, y, p.Idx, int(t))

@@ -162,6 +162,7 @@ const (
 	EvStage  // the sleigh now offers the goods of stage N
 	EvFade   // something left lying about vanishes
 	EvSick   // a Santa has come too close to a gate
+	EvHack   // the shovel takes a body of type N off the spikes
 )
 
 // Event tells the front end about something worth drawing or hearing.
@@ -249,7 +250,7 @@ type World struct {
 	spawnT    int
 	lastSpawn int // ticks since the last zombie of the night spawned
 	Spawners  [4]int
-	Bodies    [NC]uint8 // on the spikes tonight: two bits for how many, then two for the type of each
+	Bodies    [NC]uint8 // on the spikes, until somebody hacks them off: two bits for how many, then two for the type of each
 	Ramp      [NC]uint8 // bodies trampled down in front of a rock or a palisade tonight
 	NSpawners int
 	Route     []int // daytime preview of the horde's route
@@ -512,7 +513,7 @@ func (w *World) judge() {
 }
 
 func (w *World) startDay() {
-	w.Ramp, w.Bodies = [NC]uint8{}, [NC]uint8{}
+	w.Ramp = [NC]uint8{}
 	w.beginDay()
 	w.Survived++
 	w.roughen()

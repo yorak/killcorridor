@@ -95,3 +95,6 @@ about as long as before. `go run ./tools/playtest -brief -players 1` shows this,
 **Asked for afterwards:** spikes hold monsters half as long again as a pit, the stabbed limp (a quarter slower for each stab, down to half
 speed), and every body on the spikes halves what they do to the next monster; the third one covers them. In the lane above all four
 sets of a day now kill 33%, 13% and 7% of waves 3, 5 and 7. One player's nights did not change: 2.3, 3.7 and 4.9 over the same worlds.
+
+**Then:** the bodies stay from night to night, until a Santa next to them hacks them to pieces with the shovel, a blow for each. The bots do
+some of that while they dig. One player's nights are still the same: 2.3, 3.6 and 5.0. So are those of four: 2.2, 4.0 and 8.0 in castles.

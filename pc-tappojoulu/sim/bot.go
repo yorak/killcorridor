@@ -327,7 +327,7 @@ func (b *Bot) chores(w *World, p *Player, in *Input) {
 	}
 	switch k := w.Stage.Goods(); {
 	case w.Stage == StageDig:
-		if b.Plan&Pits > 0 && b.dig(w, p, in) {
+		if b.Plan&Pits > 0 && (b.scrape(w, p, in) || b.dig(w, p, in)) {
 			return
 		}
 	case w.Stage == StageGifts:
@@ -474,6 +474,38 @@ func (b *Bot) dig(w *World, p *Player, in *Input) bool {
 	} else {
 		b.walkTo(w, p, b.spot, in)
 	}
+	return true
+}
+
+// scrape hacks last night's bodies off the spikes that can be reached.
+func (b *Bot) scrape(w *World, p *Player, in *Input) bool {
+	at, from, bd := 0, 0, math.Inf(1)
+	flooded := false
+	for c := range w.Map {
+		if w.Map[c] != Spike || !w.gory(c) || !w.CanDig(c) {
+			continue
+		}
+		if !flooded {
+			b.flood(w, At(p.X, p.Y))
+			flooded = true
+		}
+		for _, o := range nb4 {
+			x, y := XY(c + o)
+			if d := math.Hypot(x-p.X, y-p.Y); d < bd && b.dry[c+o] && !trap(w, c+o) {
+				at, from, bd = c, c+o, d
+			}
+		}
+	}
+	if at == 0 {
+		return false
+	}
+	if At(p.X, p.Y) != from {
+		b.walkTo(w, p, from, in)
+		return true
+	}
+	x, y := XY(at)
+	in.AX, in.AY = x-p.X, y-p.Y
+	in.Fire = p.Target() == at && w.Tick%40 > 2
 	return true
 }
 

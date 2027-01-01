@@ -611,7 +611,7 @@ func (w *World) stepZombie(z *Zombie) {
 	w.Occ[n] = z
 	if t := w.Map[n]; t == Pit || t == Spike {
 		step = int(float64(step) * w.Rules.PitHold)
-		if t == Spike && w.Rules.SpikeHold > 0 {
+		if w.sharp(n) && w.Rules.SpikeHold > 0 {
 			step = int(float64(step) * w.Rules.SpikeHold)
 		}
 		z.jam += int(float64(whole) * w.Rules.PitHold) // the whole queue crawls; nobody blames the wounded
@@ -624,7 +624,7 @@ func (w *World) stepZombie(z *Zombie) {
 		}
 	}
 	z.t, z.tt = step, step
-	if w.Map[n] == Spike {
+	if w.sharp(n) {
 		w.impale(z)
 	}
 }

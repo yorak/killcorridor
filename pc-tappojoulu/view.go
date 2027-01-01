@@ -485,6 +485,14 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 				v.puff(pDust, x, y, 2, 0.6, 7, rgb{0.6, 0.55, 0.5}, 26)
 			}
 			snd("break")
+		case sim.EvHack:
+			for range 3 {
+				v.piece([]string{"meat0", "meat1", "guts", "bone", "ribs"}[rand.IntN(5)], x, y, 0, 0, 1.4, true)
+			}
+			v.piece([]string{"head0", "head1", "ice0", "head0"}[e.N&3], x, y, 0, 0, 1.4, true)
+			v.stamp("splat", rand.IntN(8), x, y, look{rot: rnd(0, 6), scale: rnd(0.5, 0.8)})
+			v.spray(x, y, 6, 0, 0, 1.3, 16)
+			snd("splat")
 		case sim.EvDig:
 			c := cSnow
 			for range 7 {
