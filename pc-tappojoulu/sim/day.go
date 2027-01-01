@@ -227,7 +227,7 @@ func (w *World) updateDay() {
 	}
 	keep := w.Bundles[:0]
 	for _, b := range w.Bundles { // one thing at a time
-		if b.Fuse > 0 || b.Z > 0 {
+		if b.Fuse > 0 || b.Z > 0 || b.Kind == KShovel { // there are no more of those
 			keep = append(keep, b)
 		} else {
 			w.ev(EvFade, b.X, b.Y, 0, 0)
@@ -492,7 +492,7 @@ func (w *World) Offer(p *Player) Deed {
 	return DoNothing
 }
 
-// trade tells what p could have instead of the shovel, once the digging is over. Nobody has to part with it before.
+// trade tells what p could pick up if he tossed the shovel away, once the digging is over.
 func (w *World) trade(p *Player, c int) Deed {
 	if w.Phase != Day || w.Stage == StageDig {
 		return DoNothing
@@ -509,10 +509,58 @@ func (w *World) trade(p *Player, c int) Deed {
 			return DoTake
 		}
 	}
-	if w.AtSleigh(p) && !w.canFill(c) {
-		return DoReturn
-	}
 	return DoNothing
+}
+
+const (
+	farOff  = 7 * Cell // how far the shovel flies at least, in pixels
+	tooFar  = 12 * Cell
+	offRoad = 2.5 * Cell // from the horde's routes, where somebody will want to build
+)
+
+// tossShovel: p, who needs his hands for something else, throws the shovel onto the snow somewhere off, where it
+// can be fetched until nightfall. It flies over the sleigh and over holes, but if there is no free way, it just vanishes.
+func (w *World) tossShovel(p *Player) {
+	if !p.HasShovel() {
+		return
+	}
+	var spots []int
+	for c, t := range w.Map {
+		x, y := XY(c)
+		if d := math.Hypot(x-p.X, y-p.Y); d < farOff || d > tooFar || t != Snow || !w.litterable(c) || w.berthed(c) || w.Pick[c] != PickNone ||
+			w.bundleAt(c) != nil || w.onRoute(x, y) || !w.freeWay(p.X, p.Y, x, y) {
+			continue
+		}
+		spots = append(spots, c)
+	}
+	if len(spots) == 0 {
+		w.stow(p)
+		return
+	}
+	x, y := XY(spots[w.rng.IntN(len(spots))])
+	w.Bundles = append(w.Bundles, &Bundle{Kind: KShovel, N: 1, X: p.X, Y: p.Y, Z: 1, vx: (x - p.X) / tossTicks, vy: (y - p.Y) / tossTicks, fly: tossTicks, by: p.Idx})
+	p.Carry, p.CarryN, p.Snow = 0, 0, false
+	w.ev(EvThrow, p.X, p.Y, p.Idx, 0)
+}
+
+// freeWay tells whether nothing solid stops what is tossed from x0, y0 to x1, y1.
+func (w *World) freeWay(x0, y0, x1, y1 float64) bool {
+	for i := 1; i <= tossTicks; i++ {
+		k := float64(i) / tossTicks
+		if w.Map[At(x0+(x1-x0)*k, y0+(y1-y0)*k)] >= Solid {
+			return false
+		}
+	}
+	return true
+}
+
+func (w *World) onRoute(x, y float64) bool {
+	for _, c := range w.Route {
+		if rx, ry := XY(c); math.Hypot(rx-x, ry-y) < offRoad {
+			return true
+		}
+	}
+	return false
 }
 
 // canFill tells whether c is a hole that snow can be pushed into: by day, whatever the stage.
@@ -554,7 +602,8 @@ func (w *World) use(p *Player, pressed bool) {
 			return
 		}
 		w.takeFrom(w.BayNear(p))
-		p.Carry, p.CarryN, p.Snow = w.Stage.Goods()+1, 1, false // a shovel stays in the sleigh
+		w.tossShovel(p)
+		p.Carry, p.CarryN = w.Stage.Goods()+1, 1
 		w.ev(EvPick, p.X, p.Y, p.Idx, 0)
 		if w.Stage == StageLights && w.NightNo >= 3 && w.rng.IntN(9) == 0 { // the elves are getting careless
 			w.lightCarried(p)
@@ -580,7 +629,7 @@ func (w *World) use(p *Player, pressed bool) {
 			return
 		}
 		b := w.looseNear(p)
-		w.dropCarry(p) // the shovel, if any
+		w.tossShovel(p)
 		if b != nil {
 			w.removeBundle(b)
 			p.Carry, p.CarryN, p.CarryFuse = int(b.Kind)+1, b.N, b.Fuse

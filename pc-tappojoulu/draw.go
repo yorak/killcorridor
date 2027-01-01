@@ -426,6 +426,10 @@ func (v *view) queueThings(w *sim.World, frame int) {
 				sc.put(g.frame("chute", 0), b.X+sway, y-4, d+0.1, look{}, 0)
 			}
 			v.marker(b.X, b.Y, 6, "soft", rgb{0.05, 0.05, 0.12}, 0.6)
+			if b.Kind == sim.KShovel { // head over handle
+				sc.put(g.frame(goodsSprites[b.Kind], 0), b.X, y, d, look{scale: 0.9, rot: v.clock * 12}, 0)
+				continue
+			}
 			v.bundle(b.Kind, int(b.X), b.X+sway, y, d, b.Fuse, 0)
 			continue
 		}

@@ -286,59 +286,78 @@ func TestHandsAreEmptiedAtNightfallOnly(t *testing.T) {
 	}
 }
 
-func TestShovelIsTradedForGoods(t *testing.T) {
+func TestShovelIsTossedAway(t *testing.T) {
 	use, no := Input{Use: true, AX: 1}, Input{}
-	start := func(s Stage) (*World, *Player) {
-		w := arena(1)
-		p := w.Players[0]
-		w.Stage = s
-		p.Carry, p.CarryN, p.Snow = int(KShovel)+1, 1, true
-		return w, p
-	}
-	w, p := start(StageWalls) // it goes into the sleigh
-	w.park(p, StageWalls)
-	run(w, 1, use)
-	if p.Carry != int(KWood)+1 || p.Snow || w.Stock != w.stock(StageWalls)-1 || len(w.Bundles) > 0 {
-		t.Fatal("no palisade for the shovel")
-	}
-	w, p = start(StageWalls) // also if there is nothing left
-	w.park(p, StageWalls)
-	w.Stock = 0
-	w.fillBays()
-	run(w, 1, use)
-	if p.Carry != 0 || w.Stock != 0 {
-		t.Fatal("cannot put the shovel back")
-	}
-	shovels := func(w *World) (n int) {
-		for _, b := range w.Bundles {
-			if b.Kind == KShovel {
-				n++
+	c := C(21, 15)
+	for _, k := range []struct {
+		name  string
+		stage Stage
+		prep  func(w *World, p *Player)
+		in    Input
+		carry int
+	}{
+		{"sleigh", StageWalls, func(w *World, p *Player) { w.park(p, StageWalls) }, use, int(KWood) + 1},
+		{"ground", StageSpikes, func(w *World, p *Player) { w.Bundles = []*Bundle{{Kind: KSpike, N: 1, X: p.X, Y: p.Y}} }, use, int(KSpike) + 1},
+		{"placed", StageSpikes, func(w *World, p *Player) { w.Map[c], w.HP[c] = Wood, MaxHP[Wood] }, use, int(KWood) + 1},
+		{"present", StageGifts, func(w *World, p *Player) { w.Drops = []*Drop{{K: -1, X: p.X, Y: p.Y}} }, no, 0},
+		{"gun", StageGifts, func(w *World, p *Player) {}, Input{Fire: true, AX: 1}, 0},
+	} {
+		for _, walled := range []bool{false, true} {
+			w := arena(1)
+			p := w.Players[0]
+			w.Stage = k.stage
+			p.Carry, p.CarryN, p.Snow = int(KShovel)+1, 1, true
+			k.prep(w, p)
+			x, y := p.X, p.Y
+			if walled { // no way out for it
+				at := At(x, y)
+				for d := -4; d <= 4; d++ {
+					for _, o := range []int{d - 4*W, d + 4*W, d*W - 4, d*W + 4} {
+						w.Map[at+o] = Rock
+					}
+				}
+			}
+			run(w, 1, k.in)
+			if p.Carry != k.carry || p.Snow {
+				t.Fatalf("%s: carries %d", k.name, p.Carry)
+			}
+			if walled {
+				if len(w.Bundles) > 0 {
+					t.Fatalf("%s: tossed through a rock", k.name)
+				}
+				continue
+			}
+			run(w, tossTicks+1, no)
+			if len(w.Bundles) != 1 || w.Bundles[0].Kind != KShovel || w.Bundles[0].Z > 0 {
+				t.Fatalf("%s: no shovel on the ground", k.name)
+			}
+			b := w.Bundles[0]
+			if d := math.Hypot(b.X-x, b.Y-y); d < farOff-Cell || w.Map[At(b.X, b.Y)] != Snow || w.berthed(At(b.X, b.Y)) {
+				t.Fatalf("%s: landed %.0f pixels off on tile %d", k.name, d, w.Map[At(b.X, b.Y)])
+			}
+			if k.stage < StageGifts { // it is still there in the next stage
+				w.T = 1
+				run(w, 1, no)
+			}
+			p.Carry, p.CarryN, p.X, p.Y = 0, 0, b.X, b.Y
+			w.Sleigh, w.Drops, p.stuck, p.LiftT = Sleigh{}, nil, 0, 0
+			run(w, 1, no)
+			run(w, 1, use)
+			if !p.HasShovel() {
+				t.Fatalf("%s: cannot fetch the shovel", k.name)
 			}
 		}
-		return
 	}
-	w, p = start(StageSpikes) // or onto the ground
-	w.Bundles = []*Bundle{{Kind: KSpike, N: 1, X: p.X, Y: p.Y}}
-	run(w, 1, use)
-	if p.Carry != int(KSpike)+1 || shovels(w) != 1 || len(w.Bundles) != 1 {
-		t.Fatal("cannot pick up the spikes")
-	}
-	w, p = start(StageSpikes)
-	w.Map[C(21, 15)], w.HP[C(21, 15)] = Wood, MaxHP[Wood]
-	run(w, 1, use)
-	if p.Carry != int(KWood)+1 || w.Map[C(21, 15)] != Snow || shovels(w) != 1 {
-		t.Fatal("cannot take the palisade back")
-	}
-	w, p = start(StageGifts)
-	w.Drops = []*Drop{{K: -1, X: p.X, Y: p.Y}}
-	run(w, 1, no)
-	if p.Carry != 0 || shovels(w) != 1 || w.Drops[0].T == 0 {
-		t.Fatal("cannot open a present")
-	}
-	w, p = start(StageWalls) // elsewhere one can go on digging
-	p.Snow = false
+}
+
+// Without anything to pick up, the digging goes on.
+func TestShovelStaysInHand(t *testing.T) {
+	w := arena(1)
+	p := w.Players[0]
+	w.Stage = StageWalls
+	p.Carry, p.CarryN = int(KShovel)+1, 1
 	run(w, 1, Input{Fire: true, AX: 1})
-	if w.Map[C(21, 15)] != Pit {
+	if w.Map[C(21, 15)] != Pit || !p.HasShovel() {
 		t.Fatal("cannot dig any more")
 	}
 }

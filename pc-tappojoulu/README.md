@@ -159,8 +159,8 @@ presents and work at once, also on friends. At nightfall the shovel goes away, a
 - Spruces stay where they are and none grow back, so every blast spends one. Unlit ones are dark; a lit
   one can be seen across the map at night.
 - Lights that sizzle in your hands can be thrown with fire. Everything else goes back into the sleigh.
-- What you hold stays in your hands when Santa brings the next goods, until you place it or night falls. After the
-  digging, □ trades the shovel for the next thing at the sleigh, or for a piece that lies or stands somewhere.
+- What you hold stays in your hands when Santa brings the next goods, until you place it or night falls. Whoever
+  picks up something else tosses the shovel far away onto the snow, where □ picks it up again until nightfall. If nothing but walls is around, it vanishes.
 - With empty hands, □ also takes a placed piece back.
 - Red dots show the horde's routes. A yellow cross marks a block it would rather break.
 

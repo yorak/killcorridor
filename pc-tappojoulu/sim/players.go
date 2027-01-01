@@ -400,6 +400,9 @@ func (w *World) updatePlayer(p *Player, in Input) {
 	if p.Carry == int(KParcel)+1 && fire {
 		w.toss(p)
 		p.fireLock = true
+	} else if p.HasShovel() && fire {
+		w.tossShovel(p)
+		p.fireLock = true
 	} else if p.Carry > 0 && fire {
 		w.dropCarry(p)
 		p.fireLock = true
