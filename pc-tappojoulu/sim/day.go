@@ -175,9 +175,6 @@ func (w *World) beginDay() {
 		w.Sleigh.Dir, w.Sleigh.X = -1, W*Cell+110
 	}
 	w.fillBays()
-	for _, p := range w.Players {
-		w.stow(p)
-	}
 	w.ev(EvSleigh, w.Sleigh.X, w.Sleigh.Y, 0, 0)
 }
 
@@ -226,8 +223,7 @@ func (w *World) updateDay() {
 	w.fillBays()
 	w.Sleigh.Parked, w.Sleigh.X, w.Sleigh.Y = true, SleighX, SleighY
 	for _, p := range w.Players {
-		p.Ready = false
-		w.stow(p)
+		p.Ready = false // and keeps what is in hand
 	}
 	keep := w.Bundles[:0]
 	for _, b := range w.Bundles { // one thing at a time
@@ -449,6 +445,9 @@ func (w *World) Offer(p *Player) Deed {
 	}
 	c := p.Target()
 	if p.HasShovel() {
+		if do := w.trade(p, c); do != DoNothing {
+			return do
+		}
 		switch t := w.Map[c]; {
 		case w.canFill(c):
 			return DoFill
@@ -493,6 +492,29 @@ func (w *World) Offer(p *Player) Deed {
 	return DoNothing
 }
 
+// trade tells what p could have instead of the shovel, once the digging is over. Nobody has to part with it before.
+func (w *World) trade(p *Player, c int) Deed {
+	if w.Phase != Day || w.Stage == StageDig {
+		return DoNothing
+	}
+	if w.Sleigh.Parked && w.Stage.Goods() >= 0 && w.BayNear(p) >= 0 {
+		return DoLoad
+	}
+	if w.looseNear(p) != nil {
+		return DoTake
+	}
+	if w.CanDig(c) {
+		switch w.Map[c] {
+		case Wood, Parcel, Spike:
+			return DoTake
+		}
+	}
+	if w.AtSleigh(p) && !w.canFill(c) {
+		return DoReturn
+	}
+	return DoNothing
+}
+
 // canFill tells whether c is a hole that snow can be pushed into: by day, whatever the stage.
 func (w *World) canFill(c int) bool {
 	t := w.Map[c]
@@ -502,7 +524,7 @@ func (w *World) canFill(c int) bool {
 func (w *World) looseNear(p *Player) (best *Bundle) {
 	bd := 13.0
 	for _, b := range w.Bundles {
-		if d := math.Hypot(b.X-p.X, b.Y-p.Y); b.Z == 0 && d < bd {
+		if d := math.Hypot(b.X-p.X, b.Y-p.Y); b.Z == 0 && d < bd && !(b.Kind == KShovel && p.HasShovel()) {
 			best, bd = b, d
 		}
 	}
@@ -532,7 +554,7 @@ func (w *World) use(p *Player, pressed bool) {
 			return
 		}
 		w.takeFrom(w.BayNear(p))
-		p.Carry, p.CarryN = w.Stage.Goods()+1, 1
+		p.Carry, p.CarryN, p.Snow = w.Stage.Goods()+1, 1, false // a shovel stays in the sleigh
 		w.ev(EvPick, p.X, p.Y, p.Idx, 0)
 		if w.Stage == StageLights && w.NightNo >= 3 && w.rng.IntN(9) == 0 { // the elves are getting careless
 			w.lightCarried(p)
@@ -544,7 +566,7 @@ func (w *World) use(p *Player, pressed bool) {
 		if p.Carry-1 == w.Stage.Goods() {
 			w.putBack()
 		}
-		p.Carry, p.CarryN = 0, 0
+		p.Carry, p.CarryN, p.Snow = 0, 0, false
 		w.ev(EvPlace, p.X, p.Y, p.Idx, 0)
 	case DoPlace, DoMend:
 		w.place(p, c)
@@ -557,7 +579,9 @@ func (w *World) use(p *Player, pressed bool) {
 		if !pressed {
 			return
 		}
-		if b := w.looseNear(p); b != nil {
+		b := w.looseNear(p)
+		w.dropCarry(p) // the shovel, if any
+		if b != nil {
 			w.removeBundle(b)
 			p.Carry, p.CarryN, p.CarryFuse = int(b.Kind)+1, b.N, b.Fuse
 		} else {

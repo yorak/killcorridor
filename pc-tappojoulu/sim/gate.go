@@ -9,6 +9,8 @@ const (
 	sickTicks = 75 // of being good for nothing else
 	sickRest  = 45 // before the next bout, for a Santa who has not got away
 
+	pressed = 5 * Cell // how far from a blocked gate the others feel it, in pixels
+
 	impatient = TPS / 2 // ticks in a queue after which they take a ramp that is there already
 )
 
@@ -196,7 +198,7 @@ func (w *World) toOver() func() {
 func (w *World) press(s int) {
 	x, y := XY(s)
 	for _, z := range w.Zombies {
-		if !z.over && math.Hypot(z.X-x, z.Y-y) < w.Rules.Gate*Cell {
+		if !z.over && math.Hypot(z.X-x, z.Y-y) < pressed {
 			z.jam += 3
 		}
 	}

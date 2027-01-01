@@ -351,7 +351,8 @@ func (w *World) updateDrops() {
 				continue
 			}
 			for _, p := range w.Players {
-				if !p.Dead && p.Carry == 0 && p.LiftT == 0 && math.Hypot(p.X-d.X, p.Y-d.Y) < 9 {
+				if !p.Dead && (p.Carry == 0 || p.HasShovel()) && p.LiftT == 0 && math.Hypot(p.X-d.X, p.Y-d.Y) < 9 {
+					w.dropCarry(p)
 					d.T = 26
 					p.stuck = 26 // both hands full of paper
 				}

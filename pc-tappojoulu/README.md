@@ -139,7 +139,7 @@ comes along the routes marked by day. The game ends when the tree falls or every
 
 **Day.** Weapons are put away until the presents. Santa parks his sleigh by the tree with a row of things in it, one for each player,
 and you carry them off one at a time. Where one was taken, another appears in a second, until they run out. When
-everybody is ready, the next stage begins at once, with empty hands.
+everybody is ready, the next stage begins at once.
 
 The sleigh lands south of the tree and smashes the spruces and walls it hits, but glides over pits and spikes; rocks never lie there. Nothing can be built where it stands
 until it leaves. While building, the trigger also knocks down walls and spruces with empty hands, so nobody is walled in.
@@ -159,6 +159,8 @@ presents and work at once, also on friends. At nightfall the shovel goes away, a
 - Spruces stay where they are and none grow back, so every blast spends one. Unlit ones are dark; a lit
   one can be seen across the map at night.
 - Lights that sizzle in your hands can be thrown with fire. Everything else goes back into the sleigh.
+- What you hold stays in your hands when Santa brings the next goods, until you place it or night falls. After the
+  digging, □ trades the shovel for the next thing at the sleigh, or for a piece that lies or stands somewhere.
 - With empty hands, □ also takes a placed piece back.
 - Red dots show the horde's routes. A yellow cross marks a block it would rather break.
 
@@ -231,7 +233,7 @@ Baubles have a pocket of their own. Two more every morning.
 | Lights | A hit or a fire lights the fuse, also when they are in your hands. Throw them.  |
 | Fire | Burns down trees and chars palisades: a third of one goes each time. Burning monsters run faster and spread it. Water puts a Santa out |
 | Ice | You slide. Digging or blowing it up opens a hole |
-| Hell gates | The naughtiness radiating from them makes a Santa throw up and reel away, five cells from the gate, day and night. Nothing can be dug or built inside the ring, and what stands there when a new gate opens is gone |
+| Hell gates | The naughtiness radiating from them glows green and makes a Santa throw up and reel away, two and a half cells from the gate, day and night. Nothing can be dug or built in the glow, and what stands there when a new gate opens is gone |
 
 **It gets worse.** Elves come from night 2, snowmen from night 3, trolls from night 4. From night 3 a dark sleigh
 bombs you with sizzling lights, and some of Santa's own deliveries arrive already burning. From night

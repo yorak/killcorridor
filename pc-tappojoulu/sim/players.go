@@ -822,7 +822,7 @@ func (w *World) dropCarry(p *Player) *Bundle {
 	b := &Bundle{Kind: uint8(p.Carry - 1), N: p.CarryN, X: p.X, Y: p.Y, by: p.Idx}
 	w.settle(b)
 	w.Bundles = append(w.Bundles, b)
-	p.Carry, p.CarryN = 0, 0
+	p.Carry, p.CarryN, p.Snow = 0, 0, false
 	w.ev(EvLand, b.X, b.Y, p.Idx, 0)
 	return b
 }

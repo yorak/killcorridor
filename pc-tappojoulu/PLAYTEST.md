@@ -63,3 +63,13 @@ in a narrow alley. Since then none was left in 500 fortresses with 12 monsters e
 - Is the ring round the gates understood without being told?
 - Is five cells too much where the gate is close to the tree?
 - Are the climbers noticed in time?
+
+## 3. January 2027, version 1.2
+
+| What they said | Changed |
+|---|---|
+| The zone that makes Santas sick is too large | Two and a half cells instead of five, and it glows green day and night |
+| What one holds disappears when Santa brings the next goods | It stays until it is placed or night falls |
+
+**Compared with the bots:** nights that four players last in 40 worlds with the castle, before and now: average bots 4.4 and 4.4,
+experts 7.6 and 8.2, each with a standard error of 0.2-0.4.

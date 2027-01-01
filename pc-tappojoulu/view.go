@@ -24,6 +24,7 @@ var (
 	cIce    = hex(0x9fdcff)
 	cGrey   = hex(0x8a93a8)
 	cPurple = hex(0xc77dff)
+	cVomit  = rgb{0.2, 1, 0.1}
 	cSick   = rgb{0.5, 0.62, 0.12}
 )
 

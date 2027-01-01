@@ -176,7 +176,7 @@ func TestSickSantasGetOut(t *testing.T) {
 func TestNoDiggingOrBuildingAtTheGate(t *testing.T) {
 	w := fieldOf(5)
 	s := w.Spawners[0]
-	near, far := s+4, s+6
+	near, far := s+2, s+3
 	for _, c := range []int{near, far} {
 		w.Map[c] = Snow
 		if ok := c == far; w.CanDig(c) != ok || w.CanPlace(KWood, c) != ok {

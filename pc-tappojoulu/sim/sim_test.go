@@ -194,11 +194,12 @@ func TestDigStakeAndDrop(t *testing.T) {
 		t.Fatal("spikes not in the pit")
 	}
 	run(w, 1, no)
-	w.Stage, w.T = StageWalls, 1 // the next stage begins with empty hands
+	w.Stage, w.T = StageWalls, 1 // what is in hand stays there
 	run(w, 1, no)
-	if p.Carry != 0 || w.Stage != StageSpikes {
-		t.Fatal("still carries spikes")
+	if p.Carry != int(KSpike)+1 || p.CarryN != 2 || w.Stage != StageSpikes {
+		t.Fatal("lost the spikes")
 	}
+	p.Carry, p.CarryN = 0, 0
 	run(w, 3, Input{Use: true, Fire: true, AY: -1})
 	if w.Map[C(20, 14)] != Snow {
 		t.Fatal("dug with bare hands")
@@ -263,6 +264,82 @@ func TestSleighServesARowOneThingAtATime(t *testing.T) {
 			}
 		}
 		p.Carry = 0
+	}
+}
+
+func TestHandsAreEmptiedAtNightfallOnly(t *testing.T) {
+	for _, k := range []uint8{KShovel, KWood, KSpike, KParcel} {
+		w := arena(1)
+		p := w.Players[0]
+		p.Carry, p.CarryN = int(k)+1, 1
+		w.beginDay()
+		for w.Phase == Day {
+			if p.Carry != int(k)+1 || p.CarryN != 1 {
+				t.Fatalf("kind %d gone in stage %d", k, w.Stage)
+			}
+			w.T = 1
+			run(w, 1, Input{})
+		}
+		if p.Carry != 0 {
+			t.Fatalf("kind %d still there at night", k)
+		}
+	}
+}
+
+func TestShovelIsTradedForGoods(t *testing.T) {
+	use, no := Input{Use: true, AX: 1}, Input{}
+	start := func(s Stage) (*World, *Player) {
+		w := arena(1)
+		p := w.Players[0]
+		w.Stage = s
+		p.Carry, p.CarryN, p.Snow = int(KShovel)+1, 1, true
+		return w, p
+	}
+	w, p := start(StageWalls) // it goes into the sleigh
+	w.park(p, StageWalls)
+	run(w, 1, use)
+	if p.Carry != int(KWood)+1 || p.Snow || w.Stock != w.stock(StageWalls)-1 || len(w.Bundles) > 0 {
+		t.Fatal("no palisade for the shovel")
+	}
+	w, p = start(StageWalls) // also if there is nothing left
+	w.park(p, StageWalls)
+	w.Stock = 0
+	w.fillBays()
+	run(w, 1, use)
+	if p.Carry != 0 || w.Stock != 0 {
+		t.Fatal("cannot put the shovel back")
+	}
+	shovels := func(w *World) (n int) {
+		for _, b := range w.Bundles {
+			if b.Kind == KShovel {
+				n++
+			}
+		}
+		return
+	}
+	w, p = start(StageSpikes) // or onto the ground
+	w.Bundles = []*Bundle{{Kind: KSpike, N: 1, X: p.X, Y: p.Y}}
+	run(w, 1, use)
+	if p.Carry != int(KSpike)+1 || shovels(w) != 1 || len(w.Bundles) != 1 {
+		t.Fatal("cannot pick up the spikes")
+	}
+	w, p = start(StageSpikes)
+	w.Map[C(21, 15)], w.HP[C(21, 15)] = Wood, MaxHP[Wood]
+	run(w, 1, use)
+	if p.Carry != int(KWood)+1 || w.Map[C(21, 15)] != Snow || shovels(w) != 1 {
+		t.Fatal("cannot take the palisade back")
+	}
+	w, p = start(StageGifts)
+	w.Drops = []*Drop{{K: -1, X: p.X, Y: p.Y}}
+	run(w, 1, no)
+	if p.Carry != 0 || shovels(w) != 1 || w.Drops[0].T == 0 {
+		t.Fatal("cannot open a present")
+	}
+	w, p = start(StageWalls) // elsewhere one can go on digging
+	p.Snow = false
+	run(w, 1, Input{Fire: true, AX: 1})
+	if w.Map[C(21, 15)] != Pit {
+		t.Fatal("cannot dig any more")
 	}
 }
 

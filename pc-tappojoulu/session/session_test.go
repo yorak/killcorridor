@@ -3,6 +3,7 @@ package session
 import (
 	"math"
 	"math/rand/v2"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -300,6 +301,83 @@ func TestDifferentTruthIsRepaired(t *testing.T) {
 	}
 	if g.Repairs != 1 || g.Err != "" || g.truth.Hash() != c.truth[g.truth.Tick] {
 		t.Error(g.Repairs, g.Err)
+	}
+}
+
+// other is the line of a couch with another version of the game: it says so in all it sends, and takes what it
+// hears for just as foreign.
+type other struct{ end }
+
+func (o other) Send(to link.ID, b []byte) {
+	b = slices.Clone(b)
+	b[0] ^= 1
+	o.end.Send(to, b)
+}
+
+func (o other) Recv() []link.Packet {
+	ps := o.end.Recv()
+	for _, p := range ps {
+		if len(p.Data) > 0 {
+			p.Data[0] ^= 1
+		}
+	}
+	return ps
+}
+
+func TestAllCouchesNeedTheSameVersion(t *testing.T) {
+	c := room(newAir(2, 1, 0, false), 1)
+	same := c.guest(1, 1)
+	stranger := func(id byte) { // is turned away and told why
+		t.Helper()
+		g := c.guest(id, 2)
+		k := len(c.gs) - 1
+		g.net = other{g.net.(end)}
+		for range 60 {
+			if c.step(false); g.Err != "" {
+				break
+			}
+		}
+		if g.Err != "THE OTHER COUCH HAS A DIFFERENT VERSION" || g.W != nil {
+			t.Fatalf("couch %d: %q", id, g.Err)
+		}
+		c.gs[k] = nil // as the game does
+		for _, s := range c.h.Seats {
+			if int(s.Couch) == k+1 {
+				t.Fatalf("couch %d got a seat", id)
+			}
+		}
+	}
+	stranger(2) // in the lobby
+	c.begin(t, 9)
+	for range 200 {
+		c.step(false)
+	}
+	stranger(3) // in the middle of a game
+	tick := c.h.W.Tick
+	for range 200 {
+		c.step(false)
+	}
+	c.check(t)
+	if c.h.W.Tick != tick+200 || len(c.h.W.Players) != 2 || same.W == nil || len(same.W.Players) != 2 {
+		t.Fatal("the others cannot play")
+	}
+}
+
+// Every number in the rules makes another version, also those that the short game behind it does not need.
+func TestVersionTellsRulesApart(t *testing.T) {
+	if version() != fingerprint(sim.Default) {
+		t.Fatal("the version is not always the same")
+	}
+	for i := range reflect.TypeFor[sim.Rules]().NumField() {
+		t.Run(reflect.TypeFor[sim.Rules]().Field(i).Name, func(t *testing.T) {
+			t.Parallel()
+			r := sim.Default
+			f := reflect.ValueOf(&r).Elem().Field(i)
+			f.SetFloat(f.Float() + 0.5)
+			if fingerprint(r) == version() {
+				t.Error("no difference")
+			}
+		})
 	}
 }
 

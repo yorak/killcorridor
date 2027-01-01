@@ -193,23 +193,15 @@ func (v *view) drawWorld(w *sim.World, frame int) {
 		v.queueSleigh(w, frame)
 	}
 	v.queueParticles()
-	for _, c := range w.Spawners[:w.NSpawners] { // the naughtiness radiates as far as Santas can stand it
+	for _, c := range w.Spawners[:w.NSpawners] { // the naughtiness glows, always the same, as far as Santas cannot stand it
 		x, y := sim.XY(c)
-		near := 0.0
-		for _, p := range w.Players {
-			if d := math.Hypot(p.X-x, p.Y-y) - w.Aura(); !p.Dead {
-				near = math.Max(near, 1-math.Max(0, d)/40)
-			}
+		disc := func(q *batch, name string, r float64, a f32) { // true circles, unlike the rings at the feet
+			q.streak(g.frame(name, 0), x-r, y, x+r, y, 2*r, S, cVomit, a)
 		}
-		halo := func(k float64, c rgb, a f32) { // a true circle, unlike the rings at the feet; the line is at 0.9 of the sprite
-			r := w.Aura() * k / 0.9
-			sc.under.streak(g.frame("ring", 0), x-r, y, x+r, y, 2*r, S, c, a)
-		}
-		for i := range 3 {
-			k := math.Mod(v.clock*0.35+float64(i)/3, 1)
-			halo(k, cPurple, f32((0.12+0.4*near)*(1-k)))
-		}
-		halo(1, cSick, f32(0.08+0.35*near))
+		r := w.Aura()
+		disc(&sc.under, "dot", r, 0.5)
+		disc(&sc.under, "ring", r/0.9, 1) // the line is at 0.9 of the sprite
+		disc(&sc.add, "soft", r*1.5, 0.5)
 	}
 	for _, c := range w.Route {
 		x, y := sim.XY(c)
@@ -619,7 +611,7 @@ func (v *view) queueSanta(w *sim.World, p *sim.Player, frame int) {
 	if s < -0.2 {
 		order = -0.1
 	}
-	if p.Shovelling() && !w.Armed() {
+	if p.HasShovel() || p.Shovelling() && !w.Armed() {
 		f, reach := 0, 3.0
 		if p.Heaving() {
 			f, reach = 1, 1.5
@@ -904,6 +896,10 @@ func (v *view) queueLights(w *sim.World) {
 			c = rgb{1.6, 0.15, 0.08}
 		}
 		v.lit(w.Sleigh.X, w.Sleigh.Y+30, 90, c.mul(0.3+0.7*n), false, 0)
+	}
+	for _, c := range w.Spawners[:w.NSpawners] { // day and night
+		x, y := sim.XY(c)
+		v.lit(x, y, 1.6*w.Aura(), cVomit, false, 0)
 	}
 	if n < 0.02 {
 		return

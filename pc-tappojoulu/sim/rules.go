@@ -83,5 +83,5 @@ var Default = Rules{
 	PitHold: 8, PitWound: 1, Pace: 1.4, Bite: 4, Tough: 0.08, GunHeat: 24, BurnHurt: 0.6, TreeHP: 700,
 	TreeMend: 0.1, TreeCrate: 50, GiftCost: 1, Blast: 10, Herd: 0.9, CrateTough: 80,
 	CrateBlast: 1200, Director: 0.3, Mishap: 0.25, Thorns: 25, MineReach: 4, CrateCost: 80, LastStand: 6,
-	MineBite: 4, Splinter: 1, Lure: 12, Unwrap: 4, Fan: 5, Stray: 2.5, Stakes: 20, Damp: 5, Heap: 5, Jam: 6, Gate: 5, Climb: 4, RockCost: 60, Reload: 1, Presents: 1, Spruces: 1, Glow: 7,
+	MineBite: 4, Splinter: 1, Lure: 12, Unwrap: 4, Fan: 5, Stray: 2.5, Stakes: 20, Damp: 5, Heap: 5, Jam: 6, Gate: 2.5, Climb: 4, RockCost: 60, Reload: 1, Presents: 1, Spruces: 1, Glow: 7,
 }

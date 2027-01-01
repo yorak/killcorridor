@@ -11,6 +11,8 @@ package session
 
 import (
 	"encoding/binary"
+	"fmt"
+	"hash/fnv"
 	"math"
 	"sync"
 	"time"
@@ -186,10 +188,16 @@ const (
 
 // version is a fingerprint of the rules: it differs if this program would play another game from the
 // same input, because it is of another version or runs on an odd processor.
-var version = sync.OnceValue(func() uint32 {
-	w := sim.New(1224)
+var version = sync.OnceValue(func() uint32 { return fingerprint(sim.Default) })
+
+// fingerprint is that of a program that plays by r: the numbers themselves, for a short game does not come
+// across them all, and how such a game goes.
+func fingerprint(r sim.Rules) uint32 {
+	w := sim.NewWith(1224, r)
 	f := frame{Add: 4}
-	h := uint32(1)
+	sum := fnv.New32a()
+	fmt.Fprintf(sum, "%+v", r)
+	h := sum.Sum32()
 	for t := range 7000 {
 		for i := range 4 {
 			k := t/20 + i*7
@@ -203,4 +211,4 @@ var version = sync.OnceValue(func() uint32 {
 		}
 	}
 	return h ^ w.Hash()
-})
+}
