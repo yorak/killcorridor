@@ -40,6 +40,8 @@ Number of players, nights reached and hardware were not noted.
 |---|---|
 | The gate gets too crowded in the first nights: mountains around it, a trench dug right up to it, and the monsters crawl and pile up | Santas get sick within five cells of a gate, so nobody digs or builds there. A jammed horde tramples its way over the mountains, the ones at the edge too |
 
+Seen afterwards: the landing sleigh filled pits and broke the spikes in them. It now glides over both.
+
 **Why it happened:** a pit takes a monster eight times longer than snow. With a trench up to the gate only 3 monsters of the first
 night of four players came out in 20 s, against 33 without. Trampling did not help, because it took five monsters in a square of
 3 x 3 cells, and a trench between rocks never holds that many.

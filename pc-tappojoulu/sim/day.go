@@ -294,10 +294,11 @@ func (w *World) berthed(c int) bool {
 	return w.Phase == Day && s.On && !s.Evil && !s.gone && w.under(c, SleighX)
 }
 
-// plough smashes whatever is in the way of the landing sleigh, and fills the holes with it.
+// plough smashes whatever stands in the way of the landing sleigh. It glides over pits, and the spikes in them, but
+// snow is swept over lakes and ice, or those who fetch something would slide and wade.
 func (w *World) plough() {
 	for c, t := range w.Map {
-		if t == Snow || t == Rubble || t == Border || t == Yule || t == Rock || t == Spawn || !w.under(c, w.Sleigh.X) {
+		if t == Snow || t == Rubble || t == Border || t == Yule || t == Rock || t == Spawn || t == Pit || t == Spike || !w.under(c, w.Sleigh.X) {
 			continue
 		}
 		x, y := XY(c)
@@ -306,8 +307,6 @@ func (w *World) plough() {
 			w.ev(EvBreak, x, y, -1, int(t))
 		case Parcel:
 			w.ev(EvBreak, x, y, -1, int(w.Under(c)))
-		case Spike:
-			w.ev(EvBreak, x, y, -1, int(Wood))
 		default:
 			w.ev(EvDig, x, y, -1, int(Snow))
 		}

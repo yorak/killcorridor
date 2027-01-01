@@ -141,7 +141,7 @@ comes along the routes marked by day. The game ends when the tree falls or every
 and you carry them off one at a time. Where one was taken, another appears in a second, until they run out. When
 everybody is ready, the next stage begins at once, with empty hands.
 
-The sleigh lands south of the tree and smashes the spruces and walls it hits; rocks never lie there. Nothing can be built where it stands
+The sleigh lands south of the tree and smashes the spruces and walls it hits, but glides over pits and spikes; rocks never lie there. Nothing can be built where it stands
 until it leaves. While building, the trigger also knocks down walls and spruces with empty hands, so nobody is walled in.
 Nothing breaks a rock.
 

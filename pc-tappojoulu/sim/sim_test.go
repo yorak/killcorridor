@@ -312,11 +312,14 @@ func TestSleighPloughsItsWay(t *testing.T) {
 		}
 		w.Update(nil)
 		for c, k := range w.Map {
-			if w.berthed(c) && k != Snow && k != Rubble && k != Border {
+			if w.berthed(c) && k != Snow && k != Rubble && k != Border && k != Pit && k != Spike {
 				t.Fatalf("seed %d: tile %d under the sleigh", seed, k)
 			}
 		}
-		if broken < 4 {
+		if w.Map[At(x-Cell, y)] != Pit || w.Map[At(x, y)] != Spike || w.HP[At(x, y)] != MaxHP[Spike] {
+			t.Fatalf("seed %d: the sleigh filled a pit", seed)
+		}
+		if broken < 3 {
 			t.Fatal("nothing splintered")
 		}
 		p := w.Players[0]
