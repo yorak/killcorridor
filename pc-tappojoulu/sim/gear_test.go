@@ -16,55 +16,154 @@ func TestHoldingTheTriggerDoesNotReload(t *testing.T) {
 	}
 }
 
-func TestArmorTakesItFirst(t *testing.T) {
-	w := arena(1)
-	w.night()
+// pilot puts the first Santa into a new mecha.
+func pilot(w *World) (*Player, *Mecha) {
 	p := w.Players[0]
-	w.Drops = []*Drop{{X: p.X, Y: p.Y, K: AHelm, N: 70}}
-	run(w, 2, Input{})
-	if p.Suit != AHelm || len(w.Drops) > 0 {
-		t.Fatal("no helm on")
+	m := w.addMecha(At(p.X, p.Y)+1, 0)
+	run(w, 1, Input{Kneel: true, AX: 1})
+	run(w, 1, Input{AX: 1})
+	return p, m
+}
+
+func TestAnybodyGetsInAndOut(t *testing.T) {
+	w := arena(2)
+	w.night()
+	p, m := pilot(w)
+	q := w.Players[1]
+	if !p.Riding || m.Pilot != 0 || w.Map[At(m.X, m.Y)] == Hulk {
+		t.Fatal("not in")
 	}
-	w.Drops = []*Drop{{X: p.X, Y: p.Y, K: ACap, N: 40}}
-	run(w, 2, Input{})
-	if p.Suit != AHelm || len(w.Drops) != 1 {
-		t.Fatal("swapped it for a worse one")
+	run(w, 1, Input{Kneel: true, AX: 1})
+	c := At(m.X, m.Y)
+	if p.Riding || m.Pilot != -1 || w.Map[c] != Hulk || At(p.X, p.Y) == c {
+		t.Fatal("not out")
 	}
-	w.hurtPlayer(p, 60, -1, -1)
-	if p.HP != 100 || p.Armor != 10 {
-		t.Fatalf("hp %d, armor %d", p.HP, p.Armor)
+	run(w, 1, Input{})
+	w.put(q, c%W-1, c/W)
+	run(w, 1, Input{}, Input{Kneel: true})
+	if !q.Riding || m.Pilot != 1 {
+		t.Fatal("the other one cannot get in")
 	}
-	w.hurtPlayer(p, 30, -1, -1)
-	if p.HP != 80 || p.Suit != 0 {
-		t.Fatalf("hp %d, suit %d", p.HP, p.Suit)
+	run(w, 5, Input{Kneel: true}, Input{})
+	if p.Riding {
+		t.Fatal("two in one")
 	}
 }
 
-func TestMechaWalksOverSpikes(t *testing.T) {
+func TestMechaRunsOutOfFuel(t *testing.T) {
 	w := arena(1)
 	w.night()
-	p := w.Players[0]
-	w.wear(p, AMecha, 260)
+	p, m := pilot(w)
+	f := m.Fuel
+	run(w, 60, Input{AX: 1})
+	if m.Fuel != f {
+		t.Fatal("standing still costs something")
+	}
+	run(w, 60, Input{MX: 1, AX: 1})
+	walk := f - m.Fuel
+	f = m.Fuel
+	run(w, 90, Input{Fire: true, AX: 1})
+	if walk <= 0 || m.Fuel >= f {
+		t.Fatalf("walking took %d, shooting %d", walk, f-m.Fuel)
+	}
+	m.Fuel = 1
+	run(w, 60, Input{MX: 1})
+	if p.Riding || !m.Empty() || w.MechaNear(p) != nil {
+		t.Fatal("goes on without")
+	}
+}
+
+func TestMechaTakesItAndThrowsThePilotClear(t *testing.T) {
+	w := arena(1)
+	w.night()
+	p, m := pilot(w)
 	c := At(p.X, p.Y)
 	for i := 1; i < 5; i++ {
 		w.Map[c+i], w.HP[c+i] = Spike, 9
 	}
 	x := p.X
 	run(w, 50, Input{MX: 1})
-	if p.Armor != 260 || p.X < x+40 {
-		t.Fatalf("armor %d, moved %.0f", p.Armor, p.X-x)
+	if m.HP != MechaHP || p.X < x+40 {
+		t.Fatalf("%d hp, moved %.0f", m.HP, p.X-x)
 	}
-	run(w, 1, Input{AX: 1})
-	z := zomb(t, w, At(p.X, p.Y)%W+3, 15, Troll)
-	run(w, 40, Input{AX: 1, Dash: true})
-	if z.HP == z.MaxHP {
-		t.Fatal("no stomp")
+	z := zomb(t, w, At(p.X, p.Y)%W+2, At(p.X, p.Y)/W, Krampus)
+	z.wait(1 << 20)
+	w.hurtPlayer(p, MechaHP+50, -1, -1)
+	if p.HP != 100 || p.Riding || m.Doom == 0 {
+		t.Fatalf("%d hp, riding %v", p.HP, p.Riding)
+	}
+	boom := false
+	for range doomTicks + 40 {
+		run(w, 1, Input{})
+		for _, e := range w.Events {
+			boom = boom || e.Kind == EvWreck
+		}
+	}
+	if !boom || len(w.Mechas) > 0 || !z.Dead || p.HP < 100 {
+		t.Fatalf("boom %v, %d left, monster dead %v, Santa %d hp", boom, len(w.Mechas), z.Dead, p.HP)
+	}
+}
+
+func TestHordeGoesForAnEmptyMecha(t *testing.T) {
+	w := NewWith(5, Default)
+	w.AddPlayer()
+	w.put(w.Players[0], 50, 25)
+	for c := range w.Map {
+		if t := w.Map[c]; t != Border && t != Yule {
+			w.Map[c], w.HP[c] = Snow, 0
+		}
+	}
+	w.Phase, w.NightNo = Night, 1
+	m := w.addMecha(C(12, 15), 0)
+	var zs []*Zombie
+	for y := 12; y < 18; y++ {
+		zs = append(zs, zomb(t, w, 6, y, Krampus))
+	}
+	run(w, 15*TPS)
+	if m.HP == MechaHP {
+		t.Fatalf("not touched; one is at %d, %d", zs[0].Cell%W, zs[0].Cell/W)
+	}
+	if w.TreeHP < w.TreeMax {
+		t.Fatal("the tree was closer?")
+	}
+}
+
+func TestMissilesFindTheirWay(t *testing.T) {
+	w := arena(1)
+	w.night()
+	_, m := pilot(w)
+	z := zomb(t, w, 12, 15, Krampus) // behind
+	z.wait(1 << 20)
+	run(w, 1, Input{Use: true, AX: 1})
+	run(w, missileLife, Input{AX: 1})
+	if !z.Dead || m.Fuel != MechaFuel-fuelSalvo {
+		t.Fatalf("hp %d, fuel %d", z.HP, m.Fuel)
+	}
+}
+
+func TestOneMechaEveryFifthNight(t *testing.T) {
+	w := New(4)
+	w.AddPlayer()
+	w.NightNo = 4
+	for w.Phase == Day {
+		run(w, 1, Input{})
+	}
+	if len(w.Mechas) != 1 || w.Map[w.Mechas[0].cell] != Hulk {
+		t.Fatalf("%d mechas", len(w.Mechas))
+	}
+	w = New(4)
+	w.AddPlayer()
+	for w.Phase == Day {
+		run(w, 1, Input{})
+	}
+	if len(w.Mechas) != 0 {
+		t.Fatal("too early")
 	}
 }
 
 // Every new gun has to kill something in front of it, and must not run for ever.
 func TestSillyGuns(t *testing.T) {
-	for _, k := range []int{WSaws, WRail, WGeese, WGlobe, WBfg} {
+	for _, k := range []int{WSaws, WRail, WOven, WGlobe, WBfg} {
 		w := arena(1)
 		w.night()
 		armed(w, k)
@@ -73,7 +172,7 @@ func TestSillyGuns(t *testing.T) {
 			z.wait(1 << 20)
 		}
 		run(w, 100, Input{Fire: true, AX: 1})
-		run(w, 8*TPS, Input{AX: 1})
+		run(w, sawRest+5*TPS, Input{AX: 1})
 		if w.Kills == 0 {
 			t.Errorf("the %s kills nobody", WeaponNames[k])
 		}
@@ -83,15 +182,56 @@ func TestSillyGuns(t *testing.T) {
 	}
 }
 
-func TestSawComesBack(t *testing.T) {
+func TestSawGoesOnAndSticks(t *testing.T) {
 	w := arena(1)
 	w.night()
 	p := armed(w, WSaws)
-	w.Map[At(p.X, p.Y)+8] = Rock
+	a, b := zomb(t, w, 25, 15, Troll), zomb(t, w, 29, 17, Troll) // not in line
+	a.wait(1 << 20)
+	b.wait(1 << 20)
+	c := At(p.X, p.Y)
+	for y := 5; y < 25; y++ {
+		w.Map[C(36, y)] = Rock
+	}
 	run(w, 2, Input{Fire: true, AX: 1})
 	run(w, 100, Input{AX: 1})
-	if p.HP == 100 {
-		t.Fatal("dodged it")
+	if a.HP == a.MaxHP || b.HP == b.MaxHP {
+		t.Fatalf("%d and %d hp left", a.HP, b.HP)
+	}
+	if len(w.Toys) != 1 || !w.Toys[0].Stuck || p.HP < 100 || c != At(p.X, p.Y) {
+		t.Fatalf("%d about, Santa has %d hp", len(w.Toys), p.HP)
+	}
+	w.Map = [NC]uint8{}
+	run(w, 2, Input{})
+	if len(w.Toys) > 0 {
+		t.Fatal("hangs in the air")
+	}
+}
+
+func TestSwappingWeapons(t *testing.T) {
+	w := arena(1)
+	w.night()
+	p := w.Players[0]
+	*p.In(Guns) = loaded(WPistol)
+	w.Drops = []*Drop{{X: p.X, Y: p.Y, K: WShotgun, N: 9}}
+	run(w, 2, Input{})
+	if p.Gun() != WShotgun || len(w.Drops) > 0 {
+		t.Fatalf("holds %v", p.Slots)
+	}
+	w.Drops = []*Drop{{X: p.X, Y: p.Y, K: WRocket, N: 5}}
+	run(w, 30, Input{})
+	if p.Gun() != WShotgun || w.Offer(p) != DoSwap {
+		t.Fatal("took it without being asked")
+	}
+	n := p.Grenades
+	run(w, 1, Input{Use: true})
+	if p.Gun() != WRocket || p.In(Guns).N != 5 || len(w.Drops) != 1 || w.Drops[0].K != WShotgun || w.Drops[0].N != 9 || p.Grenades != n {
+		t.Fatalf("holds %v, on the ground %v", p.Slots, w.Drops[0])
+	}
+	w.Drops = append(w.Drops, &Drop{X: p.X, Y: p.Y, K: TSock, N: 9}) // the other hand is free
+	run(w, 2, Input{})
+	if p.Tool() != TSock || p.Gun() != WRocket {
+		t.Fatalf("holds %v", p.Slots)
 	}
 }
 

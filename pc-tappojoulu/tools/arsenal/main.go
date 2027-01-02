@@ -1,5 +1,6 @@
-// Command arsenal measures what each weapon and piece of armor is worth: how many nights a team of bots that only
-// shoots lasts if everybody finds one, as good as new, at every dusk.
+// Command arsenal measures what each weapon is worth, and the mecha: how many nights a team of bots that only
+// shoots lasts with the pistol and the teeth, and how many
+// more if everybody has one of these, as good as new, at every dusk and nothing else.
 package main
 
 import (
@@ -12,14 +13,17 @@ import (
 	"tappojoulu/sim"
 )
 
+// mecha stands for one of those at every dusk, next to the tree, besides what Santa brings.
+const mecha = int(sim.NWeapons)
+
 func main() {
 	n := flag.Int("n", 32, "worlds for each")
 	team := flag.Int("players", 2, "Santas")
 	level := flag.Int("level", 1, "bots: 0 novice, 1 regular, 2 veteran")
 	flag.Parse()
 	all := []int{-1}
-	for k := range sim.NItems {
-		if k != sim.WPistol && k != sim.TMittens && k != sim.TBaubles {
+	for k := range mecha + 1 {
+		if k != sim.WPistol && k != sim.TBite && k != sim.TBaubles {
 			all = append(all, k)
 		}
 	}
@@ -41,8 +45,10 @@ func main() {
 	for tier := range sim.Tiers + 1 {
 		for i, k := range all {
 			name, t := "nothing", 0
-			if k >= 0 {
-				name, t = sim.ItemName(k), sim.ItemTier(k)
+			if k == mecha {
+				name, t = "SANTA MECHA", sim.Tiers
+			} else if k >= 0 {
+				name, t = sim.WeaponNames[k], sim.Tier[k]
 			}
 			if t != tier {
 				continue
@@ -77,9 +83,13 @@ func play(k, team, level int, seed uint64) float64 {
 			in[i] = b.Think(w, w.Players[i])
 		}
 		w.Update(in)
-		if w.Phase == sim.Night && was != sim.Night && k >= 0 {
+		if w.Phase == sim.Night && was != sim.Night {
+			if k == mecha {
+				w.GiveMecha()
+			}
 			for _, p := range w.Players {
-				if !sim.IsArmor(k) || k >= p.Suit {
+				w.Strip(p)
+				if k >= 0 && k != mecha {
 					w.Give(p, k)
 				}
 			}

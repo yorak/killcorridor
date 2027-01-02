@@ -59,7 +59,7 @@ const (
 )
 
 // tip is the little that nobody finds out alone. key names it, so that it is told once only.
-func tip(w *sim.World, p *sim.Player, d *device) (key, s string) {
+func tip(w *sim.World, p *sim.Player, d *device, told map[string]int) (key, s string) {
 	b := d.button
 	switch {
 	case p.Dead:
@@ -70,12 +70,27 @@ func tip(w *sim.World, p *sim.Player, d *device) (key, s string) {
 		return "burn", b(aDash) + ": ROLL IN THE SNOW"
 	case p.Fury >= 100 && p.RageT == 0 && len(w.Zombies) > 2:
 		return "rage", b(aRage) + ": RAGE!"
-	case w.Armed() && p.Next(sim.Guns) >= 0:
-		return "guns", b(aSwap) + ": NEXT GUN"
+	case p.Riding && w.Armed():
+		for _, t := range [4][2]string{{"mecha gun", b(aFire) + ": MINIGUN"}, {"mecha saw", b(aTool) + ": CHAINSAW"}, {"mecha missiles", b(aUse) + ": MISSILES"}, {"mecha out", b(aKneel) + ": GET OUT. FUEL NEVER COMES BACK"}} {
+			if told[t[0]] == 0 {
+				return t[0], t[1]
+			}
+		}
+	case p.Riding:
+		return "mecha day", b(aKneel) + ": GET OUT, SAVE THE FUEL"
+	case w.Armed() && w.Left(p) != nil && len(w.Zombies) > 0:
+		return "bait", "THEY GO FOR THE EMPTY MECHA"
+	case w.Armed() && p.Next(sim.Guns) >= 0 && told["guns"] == 0:
+		return "guns", choice(p, sim.Guns, b(aSwap))
 	case w.Armed() && p.Next(sim.Tools) >= 0:
-		return "tools", b(aSwap2) + ": NEXT TOOL"
+		return "tools", choice(p, sim.Tools, b(aSwap2))
 	}
 	return
+}
+
+// choice tells what the button b over a trigger does for the two weapons of hand h.
+func choice(p *sim.Player, h int, b string) string {
+	return b + ": " + sim.WeaponNames[p.Slots[h][0].K] + " / " + sim.WeaponNames[p.Slots[h][1].K] + "   HOLD: DROP IT"
 }
 
 var goodsNames = [5]string{sim.KWood: "A WALL", sim.KSpike: "SPIKES", sim.KParcel: "LIGHTS", sim.KPresent: "A PRESENT", sim.KShovel: "A SHOVEL"}
@@ -96,7 +111,7 @@ func (t *tips) think(w *sim.World, p *sim.Player, d *device) {
 	if w.Tick%30 != 0 {
 		return
 	}
-	if k, s := tip(w, p, d); s != "" && t.shown[k] == 0 {
+	if k, s := tip(w, p, d, t.shown); s != "" && t.shown[k] == 0 {
 		t.shown[k]++
 		t.cur, t.left = s, tipTicks
 	}
@@ -106,7 +121,14 @@ func (t *tips) think(w *sim.World, p *sim.Player, d *device) {
 // those who know the game.
 func prompt(w *sim.World, p *sim.Player, d *device) (s string, always bool) {
 	u := d.button(aUse)
+	if w.MechaNear(p) != nil {
+		return d.button(aKneel) + ": GET IN", true
+	}
 	switch w.Offer(p) {
+	case sim.DoSwap:
+		if it, old := w.Swap(p); it != nil {
+			return u + ": TAKE " + sim.WeaponNames[it.K] + ", LEAVE " + sim.WeaponNames[old], true
+		}
 	case sim.DoShovel, sim.DoLoad:
 		return u + ": TAKE", false
 	case sim.DoPlace:

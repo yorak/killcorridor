@@ -60,11 +60,10 @@ type decal struct {
 	l    look
 }
 
-// arc is a lightning, or a rope.
+// arc is a lightning.
 type arc struct {
 	x, y, x2, y2 float64
 	t, max, i    int
-	rope         bool
 }
 
 type lamp struct {
@@ -519,7 +518,7 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			}
 			snd("pick")
 		case sim.EvWeapon:
-			v.pop(x, y-16, 46, sim.ItemName(e.N)+"!", weaponColour(e.N))
+			v.pop(x, y-16, 46, sim.WeaponNames[e.N]+"!", weaponColour(e.N))
 			snd("rage")
 		case sim.EvClimb:
 			v.puff(pDust, x, y-8, 6, 0.4, 4, cSnow, 20)
@@ -559,8 +558,8 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			}
 			snd("rip")
 		case sim.EvLift:
-			t := sim.ItemTier(e.N)
-			v.pop(x, y-34, 50+4*float64(t), sim.ItemName(e.N)+"!", weaponColour(e.N))
+			t := sim.Tier[e.N]
+			v.pop(x, y-34, 50+4*float64(t), sim.WeaponNames[e.N]+"!", weaponColour(e.N))
 			if t >= 4 {
 				v.pop(x, y-48, 36, fmt.Sprint("TIER ", t), cWhite)
 				v.sparks(x, y-10, 14, 30, 2.6, weaponColour(e.N))
@@ -568,8 +567,12 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			v.lamp(x, y, 90+20*float64(t), weaponColour(e.N).mul(1.5), 40)
 			snd("tadaa")
 		case sim.EvEmpty:
-			v.pop(x, y-16, 34, "EMPTY", cGrey)
-			v.piece("splinter", x, y, 0, 0, 1.2, false)
+			if e.N < 0 {
+				v.pop(x, y-30, 48, "OUT OF FUEL!", cRed)
+			} else {
+				v.pop(x, y-16, 34, "EMPTY", cGrey)
+				v.piece("splinter", x, y, 0, 0, 1.2, false)
+			}
 			snd("deny")
 		case sim.EvFrost:
 			if p := w.Players[e.Who]; true {
@@ -587,11 +590,8 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 				v.lamp(x, y, 50, rgb{0.4, 0.9, 1.4}, 14)
 				snd("freeze")
 			}
-		case sim.EvHook:
-			v.arcs = append(v.arcs, arc{x, y - 4, e.X2, e.Y2 - 3, 12, 12, 0, true})
-			snd("hook")
 		case sim.EvZap:
-			v.arcs = append(v.arcs, arc{x, y - 5, e.X2, e.Y2 - 5, 9, 9, e.N, false})
+			v.arcs = append(v.arcs, arc{x, y - 5, e.X2, e.Y2 - 5, 9, 9, e.N})
 			v.lamp(e.X2, e.Y2, 60, bulbs[e.N%4].mul(1.6), 9)
 			v.sparks(e.X2, e.Y2, 6, 4, 1.6, bulbs[e.N%4])
 			snd("zap")
@@ -624,7 +624,7 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			}
 			snd("hot")
 		case sim.EvSwap:
-			v.pop(x, y-16, 34, sim.ItemName(e.N), cWhite)
+			v.pop(x, y-16, 34, sim.WeaponNames[e.N], cWhite)
 			snd("swap")
 		case sim.EvDash:
 			for range 7 {
@@ -635,7 +635,11 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			v.shocks = append(v.shocks, shock{x, y, 2, 1.2})
 			snd("shove")
 		case sim.EvSwing:
-			snd("clang")
+			if e.N == 1 {
+				snd("clang")
+			} else {
+				snd("bite")
+			}
 		case sim.EvHop:
 			if e.N >= 0 {
 				v.pop(x, y-20, 34, "UPSY-DAISY!", cGold)
@@ -714,16 +718,62 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			} else {
 				snd("ring")
 			}
-		case sim.EvHonk:
-			if e.N == 1 {
-				v.pop(x, y-16, 46, "HONK!", cWhite)
-				snd("honk")
-			} else {
-				v.scrapOf("feather", x, y)
-				if rand.IntN(3) == 0 {
-					snd("honk")
-				}
+		case sim.EvStick:
+			v.sparks(x, y, 5, 12, 1.6, rgb{1, 0.8, 0.4})
+			if t := uint8(e.N); t == sim.Wood || t == sim.Tree || t == sim.Yule {
+				v.piece("splinter", x, y, 0, 0, 0.8, false)
 			}
+			snd("stick")
+		case sim.EvOven:
+			v.pop(x, y-18, 34, "DING!", cGold)
+			for range 4 {
+				v.puff(pSmoke, x, y-6, 4, 0.3, 4, rgb{0.8, 0.75, 0.7}, 34)
+			}
+			v.lamp(x, y, 70, rgb{1.5, 0.7, 0.25}, 14)
+			snd("ding")
+		case sim.EvNibble:
+			v.spray(x, y, 4, 0, 0, 0.6, 5)
+			if rand.IntN(3) == 0 {
+				v.pop(x+rnd(-4, 4), y-12, 24, [3]string{"CHOMP", "NOM", "CRUNCH"}[rand.IntN(3)], rgb{1, 0.75, 0.45})
+			}
+			snd("nibble")
+		case sim.EvCrumble:
+			for range 4 {
+				v.scrapOf("crumb", x, y)
+			}
+			snd("crumble")
+		case sim.EvBoard:
+			if e.N == 2 {
+				v.pop(x, y-30, 52, "SANTA MECHA!", cGold)
+				v.shocks = append(v.shocks, shock{x, y, 4, 1.8})
+				snd("rage")
+			}
+			for range 8 {
+				v.puff(pSmoke, x, y, 6, 0.8, 5, rgb{0.7, 0.7, 0.75}, 34)
+			}
+			snd("board")
+		case sim.EvSalvo:
+			for range 14 {
+				v.puff(pSmoke, x, y-4, 14, 0.9, 6, rgb{0.6, 0.6, 0.65}, 44)
+			}
+			v.shake = math.Min(12, v.shake+3)
+			v.lamp(x, y, 120, rgb{1.9, 1.2, 0.6}, 16)
+			snd("salvo")
+		case sim.EvDoom:
+			for range 7 {
+				v.piece("plate", x, y, 0, 0, 1.7, false)
+			}
+			v.sparks(x, y, 10, 30, 2.4, rgb{1, 0.85, 0.5})
+			v.pop(x, y-30, 64, "IT IS GOING TO BLOW!", cRed)
+			v.shake = math.Min(14, v.shake+6)
+			snd("doom")
+		case sim.EvWreck:
+			for range 16 {
+				v.piece("plate", x, y, 0, 0, 3, false)
+			}
+			v.shake = 22
+			v.lamp(x, y, 260, rgb{3, 1.8, 0.8}, 40)
+			snd("wreck")
 		case sim.EvSuck:
 			v.shocks = append(v.shocks, shock{x, y, 30, 1.6})
 			v.pop(x, y-20, 40, "CRACK", rgb{0.7, 0.55, 1})
@@ -735,9 +785,12 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			}
 			v.lamp(x, y, 200, rgb{1.2, 0.8, 2.4}, 26)
 		case sim.EvBfg:
-			v.lamp(x, y, 160, rgb{0.4, 2, 0.5}, 24)
+			v.lamp(x, y, 160, rgb{2, 1.4, 0.7}, 24)
 			v.shake = math.Min(14, v.shake+5)
-			v.pop(x, y-20, 52, "HO. HO. HO.", cGreen)
+			for range 14 {
+				v.puff(pSmoke, x, y-4, 2, 0.8, 6, rgb{0.6, 0.6, 0.65}, 44)
+			}
+			v.pop(x, y-20, 52, "HAPPY NEW YEAR!", cGold)
 			snd("bfg")
 		case sim.EvSlash:
 			if p := w.Players[e.Who]; true {
@@ -752,33 +805,32 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 		case sim.EvClank:
 			v.sparks(x, y, 8, 3+e.N/3, 1.6, rgb{1, 0.9, 0.7})
 			snd("clank")
-		case sim.EvShatter:
-			for range 7 {
-				v.piece("plate", x, y, 0, 0, 1.7, false)
-			}
-			if e.N == sim.AMecha {
-				v.boom(x, y, 1)
-				snd("boom")
-			}
-			v.sparks(x, y, 8, 20, 2.4, rgb{1, 0.85, 0.5})
-			v.pop(x, y-18, 42, sim.ItemName(e.N)+" IS SCRAP", cGrey)
-			snd("shatter")
 		case sim.EvStomp:
 			v.shocks = append(v.shocks, shock{x, y, 4, 2.4})
 			for range 12 {
 				v.puff(pDust, x+rnd(-8, 8), y+rnd(-3, 5), 4, 0.9, 6, cSnow, 26)
 			}
-			v.shake = math.Min(14, v.shake+4)
+			if v.shake = math.Min(14, v.shake+4); e.N == 1 && !quiet {
+				v.pop(x, y-34, 64, "A SANTA MECHA!", cGold)
+				snd("tadaa")
+			}
 			snd("stomp")
 		case sim.EvRocket:
 			snd("rocket")
 		case sim.EvFirework:
-			c := suits[rand.IntN(6)]
-			for range 46 {
-				a, s := rnd(0, 2*math.Pi), rnd(1.5, 3.4)
+			c, n, far, bright := suits[rand.IntN(6)], 46, 3.4, 1.0
+			if e.N > 0 { // of a whole box of them
+				c, n, far, bright = fireworks[(e.N-1)%len(fireworks)], 30, 2.6, 0.5
+				v.stamp("scorch", 0, x, y, look{rot: rnd(0, 6), scale: 0.3, alpha: 0.5})
+				v.sparks(x, y, 6, 8, 1.6, cWhite)
+				v.shake = math.Min(9, v.shake+1.2)
+				snd("crackle")
+			}
+			for range n {
+				a, s := rnd(0, 2*math.Pi), rnd(0.45*far, far)
 				v.add(particle{k: pSpark, x: x, y: y, z: 6, vx: math.Cos(a) * s, vy: math.Sin(a) * s, vz: rnd(0.5, 2.5), life: 40 + rand.IntN(30), size: 1.3, c: c})
 			}
-			v.lamp(x, y, 190, c.mul(2.4), 34)
+			v.lamp(x, y, 70+120*bright, c.mul(f32(2.4*bright)), 34)
 		case sim.EvStage:
 			v.sparks(x, y, 10, 20, 2, cGold)
 			snd("tadaa")
@@ -922,14 +974,6 @@ func (v *view) step(w *sim.World) {
 		if p.Dead {
 			continue
 		}
-		if p.Mecha() && w.Tick%5 == 0 { // both fires are lit
-			s, c := math.Sincos(p.Aim)
-			sd := 2.2 * float64(1-2*(w.Tick/5&1))
-			if i == 1 { // he has only one
-				sd = 0
-			}
-			v.add(particle{k: pSmoke, x: p.X - c*5 - s*sd, y: p.Y - s*5 + c*sd, z: rigs[i%6].smoke, vx: rnd(-.1, .1), vy: rnd(-.1, .1), vz: 0.35, life: 34, size: 2, grow: 0.12, rot: rnd(0, 6), c: rgb{0.3, 0.3, 0.34}, i: rand.IntN(4)})
-		}
 		if p.Walk-v.stepAt[i] > 6 {
 			v.stepAt[i] = p.Walk
 			sd := 1.5 * float64(1-2*(int(p.Walk/6)&1))
@@ -939,7 +983,7 @@ func (v *view) step(w *sim.World) {
 				v.stamp("drip", rand.IntN(8), p.X-s*sd, p.Y+c*sd, look{rot: rnd(0, 6), scale: rnd(0.2, 0.3+0.5*p.Blood), alpha: 0.8})
 			}
 		}
-		if p.HP < 35 && w.Tick%11 == 0 {
+		if p.HP < 35 && !p.Riding && w.Tick%11 == 0 {
 			v.spray(p.X, p.Y, 6, 0, 0, 0.4, 1)
 		}
 		if p.Burn > 0 {
@@ -978,6 +1022,15 @@ func (v *view) step(w *sim.World) {
 	for _, b := range w.Bundles {
 		if b.Fuse > 0 {
 			v.sparks(b.X+2, b.Y, b.Z+7, 1, 0.8, cGold)
+		}
+	}
+	for _, m := range w.Mechas {
+		v.fumes(w, m)
+	}
+	for _, t := range w.Toys {
+		if (t.Kind == sim.ToyMissile || t.Kind == sim.ToyShell) && w.Tick%2 == 0 {
+			v.puff(pSmoke, t.X, t.Y, 11, 0.1, 2.5, rgb{0.6, 0.6, 0.65}, 26)
+			v.add(particle{k: pSpark, x: t.X, y: t.Y, z: 11, vx: rnd(-.3, .3), vy: rnd(-.3, .3), life: 20, size: 1, c: fireworks[t.N%len(fireworks)]})
 		}
 	}
 	for _, r := range w.Rockets {
@@ -1105,6 +1158,27 @@ func (v *view) step(w *sim.World) {
 		}
 	}
 	v.pops = pp
+}
+
+// fumes is the smoke out of the chimneys of a mecha, and later out of everywhere.
+func (v *view) fumes(w *sim.World, m *sim.Mecha) {
+	if m.Z > 0 {
+		return
+	}
+	if m.Pilot >= 0 && w.Tick%5 == 0 {
+		x, y, z := onMecha(m, -5.7, 3*float64(1-2*(w.Tick/5&1)), 22.5)
+		v.add(particle{k: pSmoke, x: x, y: y, z: z / 0.8, vx: rnd(-.1, .1), vy: rnd(-.1, .1), vz: 0.35, life: 36, size: 2.5, grow: 0.14, rot: rnd(0, 6), c: rgb{0.3, 0.3, 0.34}, i: rand.IntN(4)})
+	}
+	if k := float64(m.HP) / sim.MechaHP; k < 0.5 && w.Tick%(3+int(k*20)) == 0 {
+		v.puff(pSmoke, m.X+rnd(-7, 7), m.Y, rnd(8, 20), 0.2, 5, rgb{0.1, 0.09, 0.1}, 50)
+		if k < 0.25 {
+			v.flames(m.X+rnd(-7, 7), m.Y, rnd(6, 18))
+			v.sparks(m.X+rnd(-7, 7), m.Y, 14, 2, 1.2, rgb{1, 0.8, 0.4})
+		}
+	}
+	if m.Doom > 0 {
+		v.flames(m.X+rnd(-9, 9), m.Y, rnd(2, 20))
+	}
 }
 
 // hooves throws up the snow that the herd runs through, most of it on the outside of a bend, and leaves its tracks.

@@ -41,8 +41,7 @@ type Player struct {
 	Grenades int
 	Carry    int // kind + 1, 0 = empty hands
 	CarryN   int
-	Suit     int // the armor worn, a K of Drop, or 0
-	Armor    int // what it still takes
+	Riding   bool // in a mecha, see World.Ride
 	Ready    bool
 	Blood    float64 // 0..1, how soaked the suit is
 	Walk     float64 // distance walked, drives the leg animation
@@ -302,10 +301,21 @@ func (w *World) updatePlayer(p *Player, in Input) {
 	}
 
 	// ---- moving and aiming
-	w.reload(p, &in, was)
+	ride := w.Ride(p)
+	if ride != nil { // its own buttons, see drive
+		in.Rage, in.Grenade, in.Ho, in.Wipe, gren = false, false, false, false, false
+	} else {
+		if m := w.MechaNear(p); m != nil && in.Kneel && !was.Kneel {
+			w.board(p, m)
+			return
+		}
+		w.reload(p, &in, was)
+	}
 	p.Moving = math.Hypot(in.MX, in.MY) > 0.2
 	w.moves(p, in, was)
-	w.climb(p, in)
+	if ride == nil {
+		w.climb(p, in)
+	}
 	c := At(p.X, p.Y)
 	if p.DashT > 0 {
 		p.DashT--
@@ -318,7 +328,7 @@ func (w *World) updatePlayer(p *Player, in Input) {
 		}
 		if p.DashT == 0 {
 			p.lastCell = -1 // landed
-			if p.Mecha() {
+			if p.Riding {
 				w.stomp(p)
 			}
 		}
@@ -330,8 +340,8 @@ func (w *World) updatePlayer(p *Player, in Input) {
 		if p.Carry > 0 && !p.HasShovel() {
 			v = 0.95
 		}
-		if p.Mecha() {
-			v *= 0.9
+		if p.Riding {
+			v *= 0.95
 		}
 		if p.Burn > 0 {
 			v *= 1.25
@@ -340,9 +350,9 @@ func (w *World) updatePlayer(p *Player, in Input) {
 			v = 0
 		} else if t == Water {
 			v *= 0.5
-		} else if (t == Pit || t == Spike) && !p.Mecha() {
+		} else if (t == Pit || t == Spike) && !p.Riding {
 			v *= 0.45
-		} else if t == Ice { // no grip: steering only bends the slide
+		} else if t == Ice && !p.Riding { // no grip: steering only bends the slide
 			p.VX += in.MX * 0.055
 			p.VY += in.MY * 0.055
 			v = 0.25
@@ -389,6 +399,13 @@ func (w *World) updatePlayer(p *Player, in Input) {
 		w.ev(EvPick, p.X, p.Y, p.Idx, 1)
 	}
 	w.Pick[c] = PickNone
+	if ride != nil {
+		if ready && w.Phase == Day {
+			p.Ready = !p.Ready
+		}
+		w.drive(p, ride, in, was)
+		return
+	}
 
 	// ---- actions
 	if ready && w.Phase == Day {
@@ -429,9 +446,6 @@ func (w *World) updatePlayer(p *Player, in Input) {
 		w.tool(p, alt)
 	}
 
-	if in.Fire && p.Mecha() && p.Carry == 0 && !p.fireLock && w.Armed() {
-		w.turret(p, in.Assist)
-	}
 	if !in.Fire && p.Spin > 0 {
 		p.Spin--
 	}
@@ -448,7 +462,7 @@ func (w *World) updatePlayer(p *Player, in Input) {
 
 // glide applies knockback and ice.
 func (w *World) glide(p *Player, c int) {
-	if w.Map[c] == Ice {
+	if w.Map[c] == Ice && !p.Riding {
 		p.VX *= 0.985
 		p.VY *= 0.985
 		if l := math.Hypot(p.VX, p.VY); l > 2 {
@@ -645,7 +659,7 @@ fly:
 			if w.nails {
 				w.nail(z)
 			}
-			if w.cause = ByRifle; p.Gun() > WRifle {
+			if w.cause = ByRifle; p.Riding || p.Gun() > WRifle {
 				w.cause = BySpecial
 			}
 			w.hurtZombie(z, w.trapped(z, dmg), p.Idx, dmg > 1)
@@ -719,7 +733,8 @@ func (w *World) hurtPlayer(p *Player, dmg, by, squad int) {
 		w.Toll[TollHorde] += dmg
 	}
 	p.HurtT = 8
-	if dmg = w.absorb(p, dmg); dmg == 0 {
+	if m := w.Ride(p); m != nil {
+		w.wreck(m, dmg, by)
 		return
 	}
 	p.HP -= dmg
@@ -747,7 +762,7 @@ func (w *World) hurtPlayer(p *Player, dmg, by, squad int) {
 	p.VX, p.VY = 0, 0
 	for h := range p.Slots { // someone else may have them
 		for i, it := range p.Slots[h] {
-			if it.K > WPistol && it.K != TMittens && it.N > 0 {
+			if it.K > WPistol && it.K != TBite && it.N > 0 {
 				s, c := math.Sincos(float64(i+h*3) * 2.4)
 				w.addDrop(it, p.X+c*14, p.Y+s*14)
 			}
@@ -886,5 +901,5 @@ func (w *World) CanPlace(kind uint8, c int) bool {
 // CanDig tells whether anything can be done to cell c with empty hands.
 func (w *World) CanDig(c int) bool {
 	t := w.Map[c]
-	return w.Phase == Day && t != Border && t != Yule && t != Rock && t != Spawn && t != Water && w.bundleAt(c) == nil && !w.Naughty(c)
+	return w.Phase == Day && t != Border && t != Yule && t != Hulk && t != Rock && t != Spawn && t != Water && w.bundleAt(c) == nil && !w.Naughty(c)
 }

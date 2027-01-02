@@ -221,6 +221,9 @@ func (w *World) updateDay() {
 	w.Stage++
 	w.Stock, w.T = w.stock(w.Stage), w.stageTime(w.Stage)
 	w.fillBays()
+	if w.Stage == StageGifts && MechaNight(w.NightNo+1) && w.Rules.Presents > 0 {
+		w.dropMecha()
+	}
 	w.Sleigh.Parked, w.Sleigh.X, w.Sleigh.Y = true, SleighX, SleighY
 	for _, p := range w.Players {
 		p.Ready = false // and keeps what is in hand
@@ -237,6 +240,9 @@ func (w *World) updateDay() {
 	w.say([NStages]string{StageWalls: "WALLS: LEAVE ONE WAY IN, OVER THE PITS", StageSpikes: "SPIKES GO INTO THE PITS",
 		StageLights: "EXPLOSIVE LIGHTS: ON SPRUCES AND WALLS",
 		StageGifts:  "OPEN THE PRESENTS"}[w.Stage], 4*TPS)
+	if w.Stage == StageGifts && MechaNight(w.NightNo+1) {
+		w.say("OPEN THE PRESENTS. AND THE BIG ONE IS A MECHA!", 5*TPS)
+	}
 	w.ev(EvStage, SleighX, SleighY, 0, int(w.Stage))
 }
 
@@ -293,8 +299,14 @@ func (w *World) berthed(c int) bool {
 // plough smashes whatever stands in the way of the landing sleigh. It glides over pits, and the spikes in them, but
 // snow is swept over lakes and ice, or those who fetch something would slide and wade.
 func (w *World) plough() {
+	for _, m := range w.Mechas { // that one it pushes aside
+		if m.Pilot < 0 && m.Z == 0 && w.under(m.cell, w.Sleigh.X) {
+			w.unmoor(m)
+			w.moor(m)
+		}
+	}
 	for c, t := range w.Map {
-		if t == Snow || t == Rubble || t == Border || t == Yule || t == Rock || t == Spawn || t == Pit || t == Spike || !w.under(c, w.Sleigh.X) {
+		if t == Hulk || t == Snow || t == Rubble || t == Border || t == Yule || t == Rock || t == Spawn || t == Pit || t == Spike || !w.under(c, w.Sleigh.X) {
 			continue
 		}
 		x, y := XY(c)
@@ -400,13 +412,14 @@ const (
 	DoMend
 	DoThrow // lights that sizzle
 	DoHack  // a body on the spikes
+	DoSwap  // the weapon at one's feet for the one in hand, see Swap
 )
 
 // Digs tells what the trigger would do for p by day. Knocking things down needs no shovel from the sleigh, or
 // there might be no way to it.
 func (w *World) Digs(p *Player) Deed {
 	c := p.Target()
-	if p.Dead || p.LiftT > 0 || w.Armed() || p.Carry > 0 && !p.HasShovel() || !w.CanDig(c) {
+	if p.Dead || p.Riding || p.LiftT > 0 || w.Armed() || p.Carry > 0 && !p.HasShovel() || !w.CanDig(c) {
 		return DoNothing
 	}
 	if w.gory(c) {
@@ -448,7 +461,13 @@ func (w *World) Offer(p *Player) Deed {
 	if p.Dead || p.LiftT > 0 {
 		return DoNothing
 	}
+	if p.Riding {
+		return DoNothing
+	}
 	c := p.Target()
+	if d, _ := w.Swap(p); d != nil {
+		return DoSwap
+	}
 	if p.HasShovel() {
 		if do := w.trade(p, c); do != DoNothing {
 			return do
@@ -609,6 +628,10 @@ func (w *World) use(p *Player, pressed bool) {
 		if pressed {
 			w.refuse(p)
 		}
+	case DoSwap:
+		if d, _ := w.Swap(p); pressed {
+			w.exchange(p, d)
+		}
 	case DoShovel, DoLoad:
 		if !pressed {
 			return
@@ -655,7 +678,7 @@ func (w *World) use(p *Player, pressed bool) {
 		w.ev(EvPick, p.X, p.Y, p.Idx, 0)
 	case DoFill:
 		p.actCD = 10
-		if !p.HasShovel() { // with the mittens
+		if !p.HasShovel() { // with bare hands
 			p.actCD = 20
 		}
 		t := w.Map[c]

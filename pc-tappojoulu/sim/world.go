@@ -31,10 +31,11 @@ const (
 	Parcel uint8 = 19
 	Border uint8 = 20
 	Yule   uint8 = 21 // the Christmas tree in the middle, 2x2
+	Hulk   uint8 = 22 // a mecha with nobody in it
 )
 
 // MaxHP of each tile; spikes count uses.
-var MaxHP = [22]int{Spike: 10, Rock: 120, Tree: 60, Wood: 60, Parcel: 20, Border: 9999}
+var MaxHP = [23]int{Spike: 10, Rock: 120, Tree: 60, Wood: 60, Parcel: 20, Border: 9999}
 
 type Phase int
 
@@ -130,7 +131,7 @@ const (
 	EvImpale
 	EvFall
 	EvRocket
-	EvFirework
+	EvFirework // N is the colour + 1, 0 for any
 	EvBoss
 	EvSlam
 	EvWeapon  // N is the weapon picked up
@@ -143,7 +144,6 @@ const (
 	EvLift    // look what I got: N
 	EvFrost
 	EvFreeze // N 1: somebody
-	EvHook   // to X2, Y2
 	EvZap    // to X2, Y2, the N-th jump
 	EvSpin
 	EvSaw
@@ -166,15 +166,21 @@ const (
 	EvHoof   // a reindeer runs somebody over
 	EvCharge // N is the gun that hums
 	EvBeam   // the railgun, to X2, Y2
-	EvRing   // a saw blade off a wall
-	EvHonk   // N 1: out of the gun, 0: a peck
-	EvSuck   // a snow globe breaks open
-	EvBurst  // and closes
+	EvRing   // a saw blade goes through somebody
+	EvStick  // and into tile N
+	EvOven   // ding
+	EvNibble
+	EvCrumble
+	EvSuck  // a snow globe breaks open
+	EvBurst // and closes
 	EvBfg
 	EvSlash
-	EvClank   // armor takes N damage
-	EvShatter // the last of armor N
-	EvStomp
+	EvClank // the mecha takes N damage
+	EvStomp // and comes down. N 1: for the first time
+	EvBoard // N 1: in, 2: as the first one ever, 0: out
+	EvSalvo
+	EvDoom  // it is broken and about to blow up
+	EvWreck // and does
 )
 
 // Event tells the front end about something worth drawing or hearing.
@@ -248,6 +254,7 @@ type World struct {
 	Grenades []*Grenade
 	Rockets  []*Rocket
 	Toys     []*Toy
+	Mechas   []*Mecha
 	booms    []boom
 	Sleigh   Sleigh
 	Herd     Herd
@@ -594,6 +601,12 @@ func (w *World) damage(c, dmg, by int) {
 		w.hurtTree(min(dmg, 15), by)
 		return
 	}
+	if t == Hulk {
+		if m := w.mechaAt(c); m != nil {
+			w.wreck(m, dmg, by)
+		}
+		return
+	}
 	if t == Wood {
 		dmg = max(1, int(float64(dmg)/w.Rules.CrateTough+0.5))
 	}
@@ -789,6 +802,7 @@ func (w *World) Update(in []Input) {
 	w.updateBundles()
 	w.updateRockets()
 	w.updateToys()
+	w.updateMechas()
 	w.updateFire()
 	w.updateGifts()
 	w.updateDrops()

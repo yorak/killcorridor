@@ -26,9 +26,11 @@ func (w *World) moves(p *Player, in Input, was Input) {
 			*t--
 		}
 	}
-	w.shoulder(p, Guns, in.Next)
-	w.shoulder(p, Tools, in.Next2)
-	p.Kneel = in.Kneel && p.DashT == 0 && (p.Carry == 0 || p.HasShovel()) && !p.Up && p.stuck == 0
+	if !p.Riding {
+		w.shoulder(p, Guns, in.Next)
+		w.shoulder(p, Tools, in.Next2)
+	}
+	p.Kneel = !p.Riding && in.Kneel && p.DashT == 0 && (p.Carry == 0 || p.HasShovel()) && !p.Up && p.stuck == 0
 	if in.Dash && !was.Dash && p.dashCD == 0 && !p.Kneel {
 		a := p.Aim
 		if p.Moving {
@@ -43,6 +45,9 @@ func (w *World) moves(p *Player, in Input, was Input) {
 		p.stuck = 0
 		if p.Burn > 0 { // stop, drop and roll
 			p.Burn = 0
+		}
+		if m := w.Ride(p); m != nil {
+			m.Fuel -= fuelLeap
 		}
 		w.ev(EvDash, p.X, p.Y, p.Idx, 0)
 	}
@@ -127,17 +132,20 @@ func (w *World) shoveAll(p *Player) {
 	}
 }
 
-// swing hits with the shovel.
+// swing bites, or hits with a sock full of coal, which sends them flying.
 func (w *World) swing(p *Player, pressed bool) {
 	s, c := math.Sincos(p.Aim)
-	for _, z := range w.Zombies {
-		if _, _, ok := p.before(z.X, z.Y, 15); ok && !z.Dead {
+	d, far, reach, wait := 4, 1, 15.0, swingWait
+	if p.Tool() == TSock {
+		d, far, reach, wait = 5, 3, 20, 26
+		w.spend(p, Tools, 1)
+	} else {
+		p.stain(0.01)
+	}
+	for _, z := range append([]*Zombie(nil), w.Zombies...) {
+		if _, _, ok := p.before(z.X, z.Y, reach); ok && !z.Dead {
 			w.aimAt(c, s)
 			w.cause = ByHand
-			d, far := 4, 1
-			if p.Mecha() { // that is no mitten
-				d, far = 9, 4
-			}
 			w.hurtZombie(z, w.trapped(z, d), p.Idx, true)
 			w.shove(z, c, s, far)
 		}
@@ -153,8 +161,8 @@ func (w *World) swing(p *Player, pressed bool) {
 	if t := p.Target(); w.gory(t) {
 		w.hack(p, t)
 	}
-	p.actCD, p.SwingT = swingWait, 10
-	w.ev(EvSwing, p.X, p.Y, p.Idx, 0)
+	p.actCD, p.SwingT = wait, 10
+	w.ev(EvSwing, p.X, p.Y, p.Idx, bit(reach > 15))
 }
 
 // crated tells whether any part of a Santa at x, y is over a rock.

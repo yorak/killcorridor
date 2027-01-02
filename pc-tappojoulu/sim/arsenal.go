@@ -1,11 +1,9 @@
 package sim
 
-import (
-	"math"
-	"slices"
-)
+import "math"
 
-// Everything a Santa can hold. Guns go under the right hand, melee under the left, one of each kind. The shovel is no weapon: it comes and goes with the sleigh. What matters is less how much a thing kills than what it does together with pits,
+// Everything a Santa can hold: one gun besides the pistol, and one thing to hit with besides the teeth. The shovel is no weapon:
+// it comes and goes with the sleigh. What matters is less how much a thing kills than what it does together with pits,
 // spikes, crates, ice, fire and presents. While they build it stays on their backs, see Armed.
 const (
 	WPistol = iota
@@ -15,16 +13,16 @@ const (
 	WRocket   // does not fly quite straight
 	WNailer   // pins monsters down, mends crates
 	WFreezer  // stops the queue, turns water to ice, puts out fires and fuses
-	WHook     // pulls monsters over the spikes, friends out of trouble, you across a pit
 	WLights   // jumps from monster to monster: the tighter the queue, the better
 	WMinigun  // kicks you backwards unless you kneel
-	WSaws     // circular saw blades that bounce off walls and come back
+	WSaws     // circular saw blades: on from one monster to the next, until they stick in something
 	WRail     // a candy cane through everybody in line, once it has charged
-	WGeese    // they find their own way
+	WOven     // gingerbread men, fresh and angry
 	WGlobe    // a snow globe with a black hole in it
-	WBfg      // the Big Festive Gun
-	TMittens  // what is left without a tool: shoves
+	WBfg      // the Big Festive Gun: New Year, all of it at once
+	TBite     // what is left without anything: teeth
 	TBaubles  // to throw; they have a pocket of their own
+	TSock     // with coal in it
 	TChainsaw // for the mouth of the corridor; runs on kills
 	THammer   // opens a pit under their feet, at night too
 	TBlower   // moves monsters, presents, flames and friends
@@ -34,13 +32,13 @@ const (
 
 // WeaponNames as shown to players.
 var WeaponNames = [NWeapons]string{"PISTOL", "RIFLE", "SHOTGUN", "FLAMETHROWER", "ROCKETS", "NAIL GUN",
-	"FREEZER", "CANDY HOOK", "SPARK LIGHTS", "MINIGUN", "SAW BLADES", "CANDY RAILGUN", "ANGRY GEESE", "BLACK HOLE GLOBE", "B.F.G. (BIG FESTIVE GUN)",
-	"MITTENS", "BAUBLES", "CHAINSAW", "JACKHAMMER", "LEAF BLOWER", "CANDY SABRE"}
+	"FREEZER", "SPARK LIGHTS", "MINIGUN", "SAW BLADES", "CANDY RAILGUN", "GINGERBREAD OVEN", "BLACK HOLE GLOBE", "B.F.G. (BIG FESTIVE GUN)",
+	"TEETH", "BAUBLES", "SOCK FULL OF COAL", "CHAINSAW", "JACKHAMMER", "LEAF BLOWER", "CANDY SABRE"}
 
 // Tier of each weapon, from sensible to outrageous. Presents hold better ones as the nights go by, see tierOdds.
-var Tier = [NWeapons]int{WPistol: 1, WRifle: 1, WShotgun: 1, WFlamer: 2, WNailer: 2, WFreezer: 2, WHook: 2,
-	WRocket: 3, WLights: 3, WMinigun: 3, WSaws: 3, WRail: 4, WGeese: 4, WGlobe: 5, WBfg: 5,
-	TMittens: 1, TBaubles: 1, THammer: 2, TBlower: 2, TChainsaw: 3, TSabre: 4}
+var Tier = [NWeapons]int{WPistol: 1, WRifle: 1, WShotgun: 1, WFlamer: 2, WNailer: 2, WFreezer: 2,
+	WRocket: 3, WLights: 3, WMinigun: 3, WSaws: 3, WRail: 4, WGlobe: 5, WBfg: 5, WOven: 5,
+	TBite: 1, TBaubles: 1, TSock: 1, THammer: 2, TBlower: 2, TChainsaw: 3, TSabre: 4}
 
 // Tiers is how many there are.
 const Tiers = 5
@@ -49,12 +47,12 @@ const Tiers = 5
 var tierOdds = [][Tiers]int{{70, 30}, {42, 43, 15}, {25, 38, 32, 5}, {15, 30, 35, 17, 3}, {10, 22, 33, 25, 10}, {5, 18, 30, 30, 17}, {3, 12, 25, 35, 25}}
 
 // weaponAmmo is what one holds when found. Absent: never runs out.
-var weaponAmmo = [NWeapons]int{WRifle: 170, WShotgun: 22, WFlamer: 260, WRocket: 6, WNailer: 90, WFreezer: 280, WHook: 30,
-	WLights: 40, WMinigun: 330, WSaws: 36, WRail: 24, WGeese: 8, WGlobe: 10, WBfg: 8, TChainsaw: 420, THammer: 36, TBlower: 480, TSabre: 160}
+var weaponAmmo = [NWeapons]int{WRifle: 170, WShotgun: 36, WFlamer: 400, WRocket: 9, WNailer: 90, WFreezer: 280,
+	WLights: 30, WMinigun: 450, WSaws: 30, WRail: 24, WOven: 10, WGlobe: 10, WBfg: 7, TSock: 90, TChainsaw: 600, THammer: 36, TBlower: 480, TSabre: 260}
 
 // Magazine is how many rounds go in at a time. Absent: no magazine.
-var Magazine = [NWeapons]int{WPistol: 12, WRifle: 30, WShotgun: 6, WFlamer: 150, WRocket: 2, WNailer: 30, WFreezer: 150,
-	WLights: 10, WMinigun: 130, WSaws: 9, WRail: 6, WGeese: 2, WGlobe: 2, WBfg: 2}
+var Magazine = [NWeapons]int{WPistol: 12, WRifle: 30, WShotgun: 8, WFlamer: 150, WRocket: 2, WNailer: 30, WFreezer: 150,
+	WLights: 10, WMinigun: 130, WSaws: 9, WRail: 6, WOven: 2, WGlobe: 2, WBfg: 1}
 
 // Held is a weapon in a slot; K is -1 for an empty one. N is ammunition, -1 for endless; M of it is in
 // the magazine.
@@ -62,7 +60,7 @@ type Held struct{ K, N, M int }
 
 var nothing = Held{K: -1}
 
-// Drop is a weapon or a piece of armor lying on the ground, or with K -1 a present nobody has opened yet.
+// Drop is a weapon lying on the ground, or with K -1 a present nobody has opened yet.
 type Drop struct {
 	X, Y float64
 	K, N int
@@ -76,14 +74,15 @@ const (
 	Guns  = 0 // the right hand
 	Tools = 1
 
-	NSlots = TMittens // of each hand: enough for every gun there is
+	NSlots = 2 // of each hand: what every Santa has, and one thing that was found
 
 	longPress = 24
 	grabReach = 9.0
+	swapReach = 13.0
 )
 
 func hand(k int) int {
-	if k >= TMittens {
+	if k >= TBite {
 		return Tools
 	}
 	return Guns
@@ -191,12 +190,10 @@ func (p *Player) In(h int) *Held { return &p.Slots[h][p.Sel[h]] }
 func (p *Player) Gun() int  { return p.Slots[Guns][p.Sel[Guns]].K }
 func (p *Player) Tool() int { return p.Slots[Tools][p.Sel[Tools]].K }
 
-// Next is the slot of hand h that a tap on the shoulder button changes to, or -1 if there is nothing else.
+// Next is the other slot of hand h, which a tap on the shoulder button changes to, or -1 if there is nothing in it.
 func (p *Player) Next(h int) int {
-	for i := 1; i < NSlots; i++ {
-		if k := (p.Sel[h] + i) % NSlots; p.Slots[h][k].K >= 0 {
-			return k
-		}
+	if o := 1 - p.Sel[h]; p.Slots[h][o].K >= 0 {
+		return o
 	}
 	return -1
 }
@@ -215,20 +212,15 @@ func (p *Player) Has(k int) bool { return p.slot(k) != nil }
 
 // outfit is what every Santa starts with, and what the dead come back with.
 func (w *World) outfit(p *Player) {
-	for h := range p.Slots {
-		for i := range p.Slots[h] {
-			p.Slots[h][i] = nothing
-		}
-	}
-	p.Slots[Guns][0], p.Slots[Tools][0] = loaded(WPistol), loaded(TMittens)
+	p.Slots = [2][NSlots]Held{{loaded(WPistol), nothing}, {loaded(TBite), nothing}}
 	if w.Rules.Presents == 0 { // the old rules
 		p.Slots[Guns][0] = holding(WRifle, -1)
 	}
 	p.Sel, p.hold = [2]int{}, [2]int{}
 }
 
-// shoulder is one of the two buttons over the triggers: a tap goes on to the next weapon, holding it
-// throws away what is in hand.
+// shoulder is one of the two buttons over the triggers: a tap changes between what p has always had and
+// what p has found, holding it throws away the latter.
 func (w *World) shoulder(p *Player, h int, down bool) {
 	if down {
 		if p.hold[h]++; p.hold[h] == longPress {
@@ -251,11 +243,10 @@ func (w *World) selectSlot(p *Player, h, i int) {
 
 const throwTicks = 16
 
-// throwAway gets rid of what p has ready in hand h. The last gun stays.
+// throwAway gets rid of what p has found for hand h, in use or not. The pistol and the teeth stay.
 func (w *World) throwAway(p *Player, h int) {
-	other := p.Next(h)
-	it, alone := *p.In(h), other < 0
-	if it.K == TMittens || alone && h == Guns {
+	it := p.Slots[h][1]
+	if it.K < 0 {
 		w.ev(EvDeny, p.X, p.Y, p.Idx, 0)
 		return
 	}
@@ -263,35 +254,20 @@ func (w *World) throwAway(p *Player, h int) {
 	d := w.addDrop(it, p.X+c*28, p.Y+s*28)
 	d.X0, d.Y0, d.Fly = p.X, p.Y, throwTicks
 	w.ev(EvThrow, p.X, p.Y, p.Idx, 0)
-	if alone {
-		*p.In(h) = loaded(TMittens)
-		return
-	}
-	*p.In(h) = nothing
-	w.selectSlot(p, h, other)
+	p.Slots[h][1] = nothing
+	w.selectSlot(p, h, 0)
 }
 
-// roomFor is the slot of hand h that a new weapon goes into. There is one for every kind.
-func (p *Player) roomFor(h int) int {
-	if p.In(h).K == TMittens {
-		return p.Sel[h]
-	}
-	return slices.IndexFunc(p.Slots[h][:], func(it Held) bool { return it.K < 0 })
-}
-
-// pickUp takes d if it is new to p, or ammunition for a weapon p already has.
+// pickUp takes d if there is room for it, or as ammunition if p has one already. Otherwise it takes a button, see Swap.
 func (w *World) pickUp(p *Player, d *Drop) bool {
-	if IsArmor(d.K) {
-		if !w.wear(p, d.K, d.N) {
-			return false
-		}
-		w.ev(EvWeapon, p.X, p.Y, p.Idx, d.K)
-	} else if it := p.slot(d.K); it != nil {
+	if it := p.slot(d.K); it != nil {
 		if it.N <= 0 || d.N <= 0 || it.N >= 2*weaponAmmo[d.K] {
 			return false
 		}
 		it.N = min(2*weaponAmmo[d.K], it.N+d.N)
 		w.ev(EvPick, d.X, d.Y, p.Idx, 0)
+	} else if p.Slots[hand(d.K)][1].K >= 0 {
+		return false
 	} else {
 		w.equip(p, holding(d.K, d.N))
 		w.ev(EvWeapon, p.X, p.Y, p.Idx, d.K)
@@ -300,15 +276,39 @@ func (w *World) pickUp(p *Player, d *Drop) bool {
 	return true
 }
 
-// equip gives p a weapon of a new kind: ready in hand, unless p is fighting with something better than a pistol.
+// Swap is the weapon at p's feet that p could have in exchange for old, or nil.
+func (w *World) Swap(p *Player) (d *Drop, old int) {
+	bd := swapReach
+	if !w.Armed() || p.Dead || p.Riding || p.LiftT > 0 || p.Carry > 0 {
+		return nil, -1
+	}
+	for _, o := range w.Drops {
+		if o.K < 0 || o.Fly > 0 || p.slot(o.K) != nil {
+			continue
+		}
+		if l := math.Hypot(o.X-p.X, o.Y-p.Y); l < bd && p.Slots[hand(o.K)][1].K >= 0 {
+			d, bd = o, l
+		}
+	}
+	if d == nil {
+		return nil, -1
+	}
+	return d, p.Slots[hand(d.K)][1].K
+}
+
+// exchange lays down what p has found before, and takes d.
+func (w *World) exchange(p *Player, d *Drop) {
+	old := p.Slots[hand(d.K)][1]
+	w.equip(p, holding(d.K, d.N))
+	d.K, d.N = old.K, old.N
+	w.ev(EvWeapon, p.X, p.Y, p.Idx, p.Slots[hand(old.K)][1].K)
+}
+
+// equip puts a found weapon into p's hand.
 func (w *World) equip(p *Player, it Held) {
 	h := hand(it.K)
-	free := p.roomFor(h)
-	busy := w.Phase == Night && p.In(h).K != WPistol && p.In(h).K != TMittens
-	p.Slots[h][free] = it
-	if !busy {
-		w.selectSlot(p, h, free)
-	}
+	p.Slots[h][1] = it
+	w.selectSlot(p, h, 1)
 }
 
 const maxDrops = 18
@@ -382,7 +382,7 @@ func (w *World) updateDrops() {
 				continue
 			}
 			for _, p := range w.Players {
-				if !p.Dead && (p.Carry == 0 || p.HasShovel()) && p.LiftT == 0 && math.Hypot(p.X-d.X, p.Y-d.Y) < 9 {
+				if !p.Dead && !p.Riding && (p.Carry == 0 || p.HasShovel()) && p.LiftT == 0 && math.Hypot(p.X-d.X, p.Y-d.Y) < 9 {
 					w.tossShovel(p)
 					d.T = 26
 					p.stuck = 26 // both hands full of paper
@@ -395,7 +395,7 @@ func (w *World) updateDrops() {
 			continue
 		}
 		for _, p := range w.Players {
-			if !p.Dead && p.LiftT == 0 && math.Hypot(p.X-d.X, p.Y-d.Y) < grabReach && w.pickUp(p, d) {
+			if !p.Dead && !p.Riding && p.LiftT == 0 && math.Hypot(p.X-d.X, p.Y-d.Y) < grabReach && w.pickUp(p, d) {
 				break
 			}
 		}
@@ -417,7 +417,7 @@ func (w *World) openPresent(d *Drop) {
 	var p *Player // who gets to show it
 	bd := 16.0
 	for _, q := range w.Players {
-		if r := math.Hypot(q.X-d.X, q.Y-d.Y); !q.Dead && q.Carry == 0 && q.LiftT == 0 && r < bd {
+		if r := math.Hypot(q.X-d.X, q.Y-d.Y); !q.Dead && !q.Riding && q.Carry == 0 && q.LiftT == 0 && r < bd {
 			p, bd = q, r
 		}
 	}
@@ -453,7 +453,7 @@ func (w *World) openPresent(d *Drop) {
 	case GiftTwo:
 		w.addDrop(loaded(w.randomWeapon()), d.X-Cell, d.Y)
 	}
-	it := w.randomGift()
+	it := loaded(w.randomWeapon())
 	if p == nil {
 		w.addDrop(it, d.X, d.Y)
 		return
@@ -465,20 +465,25 @@ func (w *World) openPresent(d *Drop) {
 // Lifted is the weapon p is showing off.
 func (p *Player) Lifted() int { return p.lift.K }
 
-// receive puts away what p held up.
+// receive puts away what p held up. With that hand full it lies at p's feet, to be swapped for what is in there.
 func (w *World) receive(p *Player) {
 	k := p.lift.K
-	if IsArmor(k) {
-		if !w.wear(p, k, p.lift.N) { // for somebody who needs it more
-			d := w.addDrop(p.lift, p.X+2*Cell, p.Y)
-			d.X0, d.Y0, d.Fly = p.X, p.Y, throwTicks
-		}
-	} else if it := p.slot(k); it != nil {
+	if it := p.slot(k); it != nil {
 		it.N = min(2*weaponAmmo[k], it.N+p.lift.N)
+	} else if p.Slots[hand(k)][1].K >= 0 {
+		w.addDrop(p.lift, p.X, p.Y)
 	} else {
 		w.equip(p, p.lift)
 	}
 }
+
+// Strip takes what p has found away.
+func (w *World) Strip(p *Player) {
+	p.Slots[Guns][1], p.Slots[Tools][1], p.Sel = nothing, nothing, [2]int{}
+}
+
+// Give puts weapon k into p's hands, as good as new: for filming and for tools/arsenal.
+func (w *World) Give(p *Player, k int) { w.equip(p, loaded(k)) }
 
 // spend uses up n rounds of what p has ready in hand h; an empty weapon is thrown away.
 func (w *World) spend(p *Player, h, n int) {
@@ -499,11 +504,7 @@ func (w *World) spend(p *Player, h, n int) {
 	}
 	w.ev(EvEmpty, p.X, p.Y, p.Idx, it.K)
 	*it = nothing
-	if o := p.Next(h); o >= 0 {
-		w.selectSlot(p, h, o)
-	} else {
-		*it = loaded([2]int{WPistol, TMittens}[h]) // there is always one more in the sack
-	}
+	w.selectSlot(p, h, 0)
 	p.fireLock = p.fireLock || h == Guns
 }
 
@@ -515,7 +516,7 @@ func (w *World) special(p *Player, assist float64) {
 	cost := 1
 	switch p.Gun() {
 	case WShotgun:
-		p.fireCD, p.ShotT = 32, 6
+		p.fireCD, p.ShotT = 27, 6
 		choke := 0.075
 		if p.Kneel {
 			choke = 0.035
@@ -541,9 +542,6 @@ func (w *World) special(p *Player, assist float64) {
 	case WFreezer:
 		p.fireCD, p.ShotT = 1, 3
 		w.freeze(p)
-	case WHook:
-		p.fireCD, p.ShotT = 34, 6
-		w.hook(p, w.assisted(p, assist))
 	case WLights:
 		p.fireCD, p.ShotT = 20, 6
 		if !w.zap(p) {
@@ -568,20 +566,20 @@ func (w *World) special(p *Player, assist float64) {
 		w.ray(p, p.Aim+(w.rng.Float64()*2-1)*wild, gunRange, 1, 2, 4, 0)
 	case WSaws:
 		p.fireCD, p.ShotT = 20, 5
-		w.launch(p, ToySaw, sawSpeed, 200)
+		w.launch(p, ToySaw, sawSpeed, sawLife)
 	case WRail:
 		if cost = 0; w.charge(p, railCharge) {
 			cost, p.fireCD, p.ShotT = 1, 8, 9
 			w.rail(p)
 		}
-	case WGeese:
+	case WOven:
 		p.fireCD, p.ShotT = 50, 8
-		for i := range 3 {
-			g := w.launch(p, ToyGoose, 1.6, gooseLife)
-			a := p.Aim + float64(i-1)*0.6
-			g.VX, g.VY = 1.6*math.Cos(a), 1.6*math.Sin(a)
+		for i := range cookies {
+			g := w.launch(p, ToyCookie, cookieSpeed, cookieLife)
+			g.VY, g.VX = math.Sincos(p.Aim + (float64(i)-float64(cookies-1)/2)*0.6)
+			g.N = cookieBites
 		}
-		w.ev(EvHonk, p.X, p.Y, p.Idx, 1)
+		w.ev(EvOven, p.X, p.Y, p.Idx, 0)
 	case WGlobe:
 		p.fireCD, p.ShotT = 40, 8
 		w.launch(p, ToyGlobe, 2.7, globeFly+globeOpen)
@@ -589,8 +587,7 @@ func (w *World) special(p *Player, assist float64) {
 	case WBfg:
 		if cost = 0; w.charge(p, bfgCharge) {
 			cost, p.fireCD, p.ShotT = 1, 30, 10
-			w.launch(p, ToyStar, 1.35, 120)
-			w.ev(EvBfg, p.X, p.Y, p.Idx, 0)
+			w.newYear(p)
 			p.push(-c*2, -s*2)
 		}
 	}
@@ -668,64 +665,6 @@ func (w *World) freeze(p *Player) {
 	})
 }
 
-const hookReach = 135.0
-
-// hook throws the candy cane on a rope. It pulls the lighter one to the heavier one.
-func (w *World) hook(p *Player, a float64) {
-	s, c := math.Sincos(a)
-	x, y := p.X, p.Y
-	fly := func(q *Player, dx, dy, dist float64) {
-		q.dashX, q.dashY = dx, dy
-		q.DashT = min(40, max(1, int((dist-9)/dashSpeed)))
-		q.stuck = 0
-	}
-	defer func() { w.Events = append(w.Events, Event{Kind: EvHook, X: p.X, Y: p.Y, X2: x, Y2: y, Who: p.Idx}) }()
-	for d := 5.0; d < hookReach; d += 2 {
-		x, y = p.X+c*d, p.Y+s*d
-		n := At(x, y)
-		if t := w.Map[n]; t >= Solid && w.Occ[n] == nil {
-			if t != Parcel {
-				fly(p, c, s, d)
-			} else {
-				w.damage(n, 1, p.Idx)
-			}
-			return
-		}
-		if q := w.santaAt(x, y, p); q != nil {
-			q.pushedBy = p.Idx
-			fly(q, -c, -s, d)
-			return
-		}
-		if z := w.Occ[n]; z != nil {
-			if z.Type == Boss {
-				fly(p, c, s, d-6)
-				return
-			}
-			z.lastBy = p.Idx
-			z.pin, z.frozen = 0, 0
-			w.shove(z, -c, -s, int(d/Cell))
-			if !z.Dead {
-				w.cause = BySpecial
-				w.hurtZombie(z, w.trapped(z, 1), p.Idx, false)
-				z.t = max(z.t, 30)
-				z.tt = max(z.tt, z.t)
-			}
-			return
-		}
-		for _, o := range w.Drops {
-			if d > 14 && math.Hypot(o.X-x, o.Y-y) < 6 {
-				o.X, o.Y = p.X, p.Y
-				return
-			}
-		}
-		if b := w.bundleAt(n); b != nil && d > 14 {
-			b.X, b.Y = p.X, p.Y
-			w.settle(b)
-			return
-		}
-	}
-}
-
 const (
 	zapReach = 90.0
 	zapHop   = 26.0
@@ -799,7 +738,7 @@ func containsZ(zs []*Zombie, z *Zombie) bool {
 // tool uses what p has in the left hand, except the baubles, which are thrown.
 func (w *World) tool(p *Player, pressed bool) {
 	switch p.Tool() {
-	case TMittens:
+	case TBite, TSock:
 		w.swing(p, pressed)
 	case TChainsaw:
 		w.saw(p)

@@ -151,6 +151,44 @@ func (b *Bot) walkTo(w *World, p *Player, goal int, in *Input) (there bool) {
 	return false
 }
 
+// errand fetches the mecha when it is time for it, and swaps weapons.
+func (b *Bot) errand(w *World, p *Player, in *Input) bool {
+	if !w.Armed() || p.Riding {
+		return false
+	}
+	if d, _ := w.Swap(p); d != nil && b.fancies(p, d) {
+		in.Use = b.press()
+		return true
+	}
+	if w.Phase != Night && w.T > 6*TPS || w.ToSpawn+len(w.Zombies) < 4 {
+		return false
+	}
+	for _, m := range w.Mechas {
+		d := math.Hypot(m.X-p.X, m.Y-p.Y)
+		if m.Pilot >= 0 || m.Z > 0 || m.Doom > 0 || m.Empty() || d > 130 {
+			continue
+		}
+		first := true // the closest one gets it
+		for _, q := range w.Players {
+			if e := math.Hypot(m.X-q.X, m.Y-q.Y); q != p && !q.Dead && !q.Riding && e < d {
+				first = false
+			}
+		}
+		if !first {
+			continue
+		}
+		if w.MechaNear(p) == m {
+			in.Kneel = b.press()
+			return true
+		}
+		c := w.openNear(m.cell, func(c int) bool { return w.Map[c] < Solid && !trap(w, c) })
+		b.aim(w, c)
+		b.walkTo(w, p, c, in)
+		return true
+	}
+	return false
+}
+
 func (b *Bot) press() bool { b.tap = !b.tap; return b.tap }
 
 // Think returns the bot's input for the next tick. It makes up its mind every other tick.
@@ -176,11 +214,17 @@ func (b *Bot) Think(w *World, p *Player) Input {
 		switch {
 		case p.Dead:
 			b.haunt(w, p, &b.mind)
+		case p.Riding && w.Phase == Day && len(w.Zombies) == 0: // there is work to do, and fuel to save
+			b.mind.Kneel = b.press()
+		case b.errand(w, p, &b.mind):
 		case w.Phase == Day && len(w.Zombies) == 0:
 			b.build(w, p, &b.mind)
 		default:
 			b.drift += -b.drift*0.08 + b.rng.NormFloat64()*b.AimErr*0.4
 			b.fight(w, p, &b.mind)
+			if p.Riding {
+				break
+			}
 			if w.Dry(p) || b.Tricks && b.prey == 0 && p.In(Guns).M*2 < Magazine[p.Gun()] {
 				b.mind.Reload = w.Tick/2%(5+b.React) == 0
 			}
@@ -205,6 +249,7 @@ func (b *Bot) Think(w *World, p *Player) Input {
 	}
 	in := b.queue[0]
 	b.queue = append(b.queue[:0], b.queue[1:]...)
+	in.Kneel = in.Kneel && !p.Riding // it has made up its mind before it got in
 	return in
 }
 
@@ -714,7 +759,7 @@ func (b *Bot) fight(w *World, p *Player, in *Input) {
 	if c := b.lair(w, p); c > 0 {
 		goal = c
 	}
-	if c := b.wants(w, p, 70); c >= 0 {
+	if c := b.wants(w, p, 70); c >= 0 && !p.Riding {
 		goal = c
 	}
 	hunt := b.vain > 25 && b.prey > 0 &&
@@ -789,10 +834,10 @@ func (b *Bot) fight(w *World, p *Player, in *Input) {
 	ax, ay := t.X-p.X, t.Y-p.Y
 	ad := math.Hypot(ax, ay)
 	near := ad
-	if b.Tricks {
+	if b.Tricks && !p.Riding {
 		b.stunts(w, p, near, in)
 	}
-	in.Rage = p.Fury >= 100 && near < 45 && w.Tick/2%5 == 0
+	in.Rage = !p.Riding && p.Fury >= 100 && near < 45 && w.Tick/2%5 == 0
 	patient := b.Tricks
 	if b.Tricks {
 		if x, y, ok := b.parcelAmong(w, p); ok {
@@ -813,6 +858,19 @@ func (b *Bot) fight(w *World, p *Player, in *Input) {
 				return
 			}
 		}
+	}
+	if p.Riding { // no need to be picky in there
+		in.Fire, in.Alt = ad < 150, near < 26
+		if m := w.Ride(p); m != nil && m.Heat == 0 {
+			n := 0
+			for _, z := range w.Zombies {
+				if math.Hypot(z.X-p.X, z.Y-p.Y) < 120 {
+					n += 1 + 6*bit(z.Type == Boss)
+				}
+			}
+			in.Use = n >= 6 && b.press()
+		}
+		return
 	}
 	if b.Smart && ad > 20 && t.gnaw <= w.Tick && patient && !w.Sees(p.X, p.Y, t.X, t.Y) && p.Gun() != WNailer {
 		return // no holes in our own wall
@@ -987,10 +1045,10 @@ func (b *Bot) Idle() int { return b.idle }
 
 // how far bots shoot with each gun, and how much they like each weapon
 var (
-	gunReach = [NWeapons]float64{140, 150, 55, 55, 170, 115, 50, 110, 85, 140, 110, 160, 150, 95, 130}
-	taste    = [NWeapons]int{WPistol: 0, WRifle: 3, WShotgun: 3, WFlamer: 3, WRocket: 3, WNailer: 2, WFreezer: 2, WHook: 1,
+	gunReach = [NWeapons]float64{140, 150, 75, 55, 170, 115, 50, 85, 140, 110, 160, 140, 95, 130}
+	taste    = [NWeapons]int{WPistol: 0, WRifle: 3, WShotgun: 3, WFlamer: 3, WRocket: 3, WNailer: 2, WFreezer: 2,
 		WLights: 4, WMinigun: 4,
-		WSaws: 5, WRail: 6, WGeese: 5, WGlobe: 7, WBfg: 8, TMittens: 0, TBaubles: 2, TChainsaw: 3, THammer: 1, TBlower: 1, TSabre: 4}
+		WSaws: 5, WRail: 6, WOven: 7, WGlobe: 7, WBfg: 8, TBite: 0, TBaubles: 2, TSock: 2, TChainsaw: 4, THammer: 1, TBlower: 1, TSabre: 5}
 )
 
 // blasts tells whether gun k is no good close by: nearer than tooClose it would be the end of one's own beard.
@@ -1023,19 +1081,17 @@ func (b *Bot) fancies(p *Player, d *Drop) bool {
 	if d.K < 0 {
 		return true
 	}
-	if IsArmor(d.K) {
-		return d.K > p.Suit || d.K == p.Suit && d.N > p.Armor
-	}
 	if it := p.slot(d.K); it != nil {
 		return it.N > 0 && it.N < weaponAmmo[d.K]
 	}
-	return true
+	old := p.Slots[hand(d.K)][1].K
+	return old < 0 || taste[d.K] > taste[old]
 }
 
 // handy is what to do with the left hand when they come close.
 func (b *Bot) handy(w *World, p *Player, near float64, in *Input) {
-	reach := [NWeapons]float64{TMittens: 13, TChainsaw: 15, THammer: 16, TBlower: 34, TSabre: 20}[p.Tool()]
-	if near < 30 && reach == 0 && p.Next(Tools) >= 0 && w.Tick/2%12 == p.Idx {
+	reach := [NWeapons]float64{TBite: 13, TSock: 17, TChainsaw: 15, THammer: 16, TBlower: 34, TSabre: 20}[p.Tool()]
+	if near < 30 && p.Tool() == TBite && p.Next(Tools) >= 0 && w.Tick/2%12 == p.Idx {
 		in.Next2 = true
 	}
 	if near > reach {

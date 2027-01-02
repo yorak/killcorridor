@@ -27,7 +27,7 @@ var (
 	recLen   = flag.Int("len", 240, "with -rec: `ticks` to film")
 	recCam   = flag.String("cam", "240,120,1.125", "with -rec: where the camera looks, `x,y,zoom`, and after a semicolon where it ends")
 	recHUD   = flag.Bool("hud", false, "with -rec: film the screen as the players see it")
-	recGear  = flag.String("gear", "", "with -rec: hand out weapons and armor by `number`: 10,24;14 gives the first two to player 1")
+	recGear  = flag.String("gear", "", "with -rec: hand out weapons by `number`: 10,18;13 gives the first two to player 1, m a mecha")
 	recMusic = flag.Bool("music", false, "with -rec: with music")
 )
 
@@ -47,7 +47,10 @@ func init() { shoot = reel.shoot }
 func (f *film) start(g *game) {
 	for i, s := range strings.Split(*recGear, ";") {
 		for _, n := range strings.Split(s, ",") {
-			if k, err := strconv.Atoi(n); err == nil && k < sim.NItems && i < len(g.w.Players) {
+			if n == "m" {
+				g.w.GiveMecha()
+			}
+			if k, err := strconv.Atoi(n); err == nil && k < sim.NWeapons && i < len(g.w.Players) {
 				g.w.Give(g.w.Players[i], k)
 			}
 		}

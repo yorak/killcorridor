@@ -156,7 +156,7 @@ func (w *World) enterOver(c int) int32 {
 			return 1
 		}
 		return 3
-	case Yule:
+	case Yule, Hulk:
 		return 1
 	case Pit, Spike: // they have just seen what that leads to
 		return 12
@@ -173,7 +173,7 @@ func (w *World) over() *Field {
 		w.overOK = true
 		var goals []int
 		if w.TreeHP > 0 {
-			goals = YuleCells[:]
+			goals = w.bait()
 		} else {
 			for _, p := range w.Players {
 				if !p.Dead {

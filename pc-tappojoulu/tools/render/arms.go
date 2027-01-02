@@ -144,19 +144,7 @@ func weapon(k int) *model {
 		m.add(blued, 0, cone(6, 9, 0, 0.6, 0.7, 2))
 		m.add(frost, 0, tube(8.7, 9.1, 0, 0.6, 1.6))
 		m.add(rubber, 0, side(0.5, 0.25, xy{-0.8, -0.6}, xy{0.6, -0.6}, xy{0, -3}, xy{-1.4, -3}))
-	case 7: // candy cane on a rope
-		m.add(walnut, 0, side(0.7, 0.3, xy{-6, 0}, xy{-1, 1.2}, xy{5, 1}, xy{5, -0.1}, xy{-1, -0.4}, xy{-5.6, -2.4}))
-		m.add(rope, 0, tube(0.2, 2.4, 0, -1.3, 1.25))
-		m.add(blued, 0, tube(-0.1, 0.25, 0, -1.3, 1.6))
-		m.add(blued, 0, tube(2.35, 2.7, 0, -1.3, 1.6))
-		m.add(brass, 0, tube(4.4, 5.2, 0, 0.7, 0.9))
-		c := candy(3.2)
-		m.add(c, 0, limb(v(3.5, 0, 0.9), v(9.4, 0, 0.9), 0.55, 0.55))
-		pts := []v3{v(9.4, 0, 0.9), v(10.7, 0, 1.4), v(11, 0, 2.6), v(10.2, 0, 3.6), v(8.9, 0, 3.4)}
-		for i := range 4 {
-			m.add(c, 0.1, limb(pts[i], pts[i+1], 0.55, 0.55))
-		}
-	case 8: // spark lights
+	case 7: // spark lights
 		m.add(blued, 0, side(1.2, 0.25, xy{-4, 1.5}, xy{0.6, 1.5}, xy{0.6, -1}, xy{-4, -1}))
 		m.add(yellowE, 0, side(1.28, 0.1, xy{-3, 0.9}, xy{-1.4, 0.9}, xy{-1.4, -0.4}, xy{-3, -0.4}))
 		m.add(brass, 0, tube(-3.4, -2.8, -0.6, 2, 0.4))
@@ -169,7 +157,7 @@ func weapon(k int) *model {
 			a := float64(i) * 2.1
 			return v(1.4+float64(i)*0.75, 0.95*math.Cos(a), 0.4+0.95*math.Sin(a))
 		}, 0.5)
-	case 9: // minigun
+	case 8: // minigun
 		m.add(blued, 0, tube(-3.6, 1, 0, 0.8, 1.75))
 		m.add(bright, 0, tube(-4, -3.5, 0, 0.8, 1.3))
 		m.add(brass, 0, tube(-1.4, -0.8, 0, 0.8, 1.88))
@@ -183,7 +171,7 @@ func weapon(k int) *model {
 		}
 		m.add(blued, 0, tube(4.6, 5.3, 0, 0.8, 1.7))
 		m.add(blued, 0, tube(8.8, 9.5, 0, 0.8, 1.7))
-	case 10: // saw blades
+	case 9: // saw blades
 		m.add(orangeE, 0, side(1.3, 0.35, xy{-3.6, 1.6}, xy{2.6, 1.8}, xy{3.4, 0.6}, xy{2.4, -0.8}, xy{-3.4, -0.8}))
 		m.add(rubber, 0, side(0.5, 0.25, xy{-1.6, -0.6}, xy{-0.2, -0.6}, xy{-0.8, -3}, xy{-2.2, -3}))
 		for i := range 3 { // spare ones
@@ -194,7 +182,7 @@ func weapon(k int) *model {
 		}
 		m.add(bright, 0, at(v(8, 0, 0.9), 0, 0, plate(0, 0.2, 0.04, gearWheel(3.6, 14)...)))
 		m.add(redE, 0, at(v(8, 0, 0.9), 0, 0, plate(0, 0.34, 0.1, gearWheel(1.5, 30)...)))
-	case 11: // candy railgun
+	case 10: // candy railgun
 		c := candy(1.7)
 		for _, s := range []float64{-1, 1} {
 			m.add(c, 0, box(v(6.6, s*0.85, 0.9), v(6.8, 0.38, 0.7), 0.2))
@@ -208,22 +196,32 @@ func weapon(k int) *model {
 		m.add(whiteE, 0, side(1.3, 0.4, xy{-4.6, 2}, xy{0.6, 2.2}, xy{0.8, -0.6}, xy{-4.4, -0.9}))
 		m.add(redE, 0, side(1.36, 0.1, xy{-3.6, 1.3}, xy{-0.4, 1.4}, xy{-0.4, 0.5}, xy{-3.6, 0.4}))
 		m.add(rubber, 0, side(0.5, 0.25, xy{-1, -0.6}, xy{0.3, -0.6}, xy{-0.3, -3}, xy{-1.6, -3}))
-	case 12: // angry geese
-		m.add(walnut, 0, side(1.9, 0.3, xy{-4.4, 2.2}, xy{1.4, 2.2}, xy{1.4, -1.2}, xy{-4.4, -1.2}))
-		for _, x := range []float64{-3.8, 0.6} {
-			m.add(brass, 0, side(2, 0.1, xy{x, 2.3}, xy{x + 0.6, 2.3}, xy{x + 0.6, -1.3}, xy{x, -1.3}))
+	case 11: // gingerbread oven
+		m.add(blued, 0, side(2.5, 0.5, xy{-4.6, 3.2}, xy{4.4, 3.2}, xy{4.4, -1.6}, xy{-4.6, -1.6}))
+		m.add(redE, 0, side(2.65, 0.3, xy{-4, 2.8}, xy{1.4, 2.8}, xy{1.4, -1.1}, xy{-4, -1.1}))
+		m.add(embers, 0, box(v(4.5, 0, 0.9), v(0.3, 1.9, 1.5), 0.1))
+		m.add(brass, 0, box(v(4.8, 0, 2.7), v(0.3, 2.3, 0.25), 0.1))
+		m.add(blued, 0, box(v(6.6, 0, -1), v(2, 2.1, 0.25), 0.1)) // the door is open
+		for i := range 2 {                                        // and the next ones are getting up
+			y := 2*float64(i) - 1
+			m.add(dough, 0.2, ball(v(6, y, 1.9), 0.85))
+			m.add(dough, 0.2, limb(v(5.8, y, 1), v(5.6, y, -0.4), 0.75, 0.6))
+			m.add(icing, 0, ball(v(6.7, y-0.3, 2.1), 0.22))
+			m.add(icing, 0, ball(v(6.7, y+0.3, 2.1), 0.22))
 		}
-		m.add(blued, 0, cone(1.2, 5.4, 0, 0.6, 1.4, 2.1))
-		m.add(brass, 0, tube(5, 5.6, 0, 0.6, 2.25))
-		gooseHead(m, v(4.2, 0, 0.8), v(8.2, 0, 2.6))
-		m.add(rubber, 0, side(0.5, 0.25, xy{-1.4, -1}, xy{0, -1}, xy{-0.6, -3.2}, xy{-2, -3.2}))
-	case 13: // black hole globe
+		m.add(blued, 0, limb(v(-2.6, 0, 3), v(-2.6, 0, 5.4), 0.8, 0.8)) // a stovepipe
+		m.add(blued, 0, limb(v(-2.6, 0, 5.4), v(-4.4, 0, 5.8), 0.8, 0.9))
+		for i := range 3 {
+			m.add(brass, 0, ball(v(-3+float64(i)*1.7, -2.7, 2.3), 0.4))
+		}
+		m.add(rubber, 0, side(0.5, 0.25, xy{-1.4, -1.4}, xy{0, -1.4}, xy{-0.6, -3.6}, xy{-2, -3.6}))
+	case 12: // black hole globe
 		m.add(greenE, 0, tube(-4.4, 2.4, 0, 0.4, 1.5))
 		m.add(brass, 0, tube(-4.8, -4.2, 0, 0.4, 1.7))
 		m.add(brass, 0, cone(2, 4.4, 0, 0.6, 1.5, 2.5))
 		m.add(rubber, 0, side(0.5, 0.25, xy{-1.4, -0.8}, xy{0, -0.8}, xy{-0.6, -3.2}, xy{-2, -3.2}))
 		globeOn(m, v(7, 0, 0.9), 2.9)
-	case 14: // the Big Festive Gun
+	case 13: // the Big Festive Gun
 		m.add(blued, 0, side(2.3, 0.6, xy{-5.6, 2.2}, xy{-3, 3.4}, xy{1.6, 3.2}, xy{2.6, 1.6}, xy{2.2, -1.2}, xy{-4.8, -1.4}))
 		m.add(greenE, 0, side(2.45, 0.3, xy{-4.4, 2}, xy{0.8, 2.4}, xy{0.8, 0.4}, xy{-4.2, 0}))
 		star := &mat{col: v(0.5, 1, 0.5), glow: v(0.2, 0.95, 0.25)}
@@ -238,10 +236,25 @@ func weapon(k int) *model {
 			m.add(star, 0, box(v(-3.2+float64(i)*1.5, 0, 3.2), v(0.4, 1.2, 0.4), 0.1))
 		}
 		m.add(rubber, 0, side(0.55, 0.25, xy{-2, -1}, xy{-0.4, -1}, xy{-1, -3.4}, xy{-2.6, -3.4}))
+	case 14:
+		return teeth()
 	case 15:
-		return shovel()
-	case 16:
 		return bauble()
+	case 16: // a sock full of coal
+		knit := &mat{bump: 0.5, freq: 2.2, tex: func(p v3) v3 {
+			if math.Sin(p.x*1.9) > 0.1 {
+				return v(0.8, 0.07, 0.1)
+			}
+			return v(0.95, 0.94, 0.9)
+		}}
+		m.add(fur, 0.2, tube(-1.6, 0.6, 0, 0.3, 1.25))
+		m.add(knit, 0.3, limb(v(0.4, 0, 0.3), v(8.4, 0, 0.1), 0.9, 1.9))
+		m.add(knit, 1, ell(v(10.6, 0, -0.4), v(2.7, 2.4, 2.5)))
+		m.add(knit, 0.8, limb(v(10.8, 0.6, -0.4), v(11.6, 3.4, -0.3), 2, 1.4))
+		for i := range 5 { // it has worn through
+			a := float64(i) * 1.3
+			m.add(black, 0, box(v(12.2+0.5*math.Cos(a), 1+1.6*math.Sin(a), 0.9+0.5*math.Sin(a*2)), v(0.8, 0.8, 0.8), 0.25))
+		}
 	case 17: // chainsaw
 		m.add(orangeE, 0, side(1.35, 0.4, xy{-4, 1.6}, xy{-2.6, 2.4}, xy{1.8, 2.2}, xy{2.2, -1}, xy{-3.8, -1.2}))
 		m.add(rubber, 0, side(1.45, 0.1, xy{-3.2, 0.9}, xy{-1.4, 1.2}, xy{-1.4, 0.2}, xy{-3.2, 0}))

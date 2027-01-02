@@ -185,42 +185,28 @@ func main() {
 	}
 	for k := range 21 {
 		roll := 0.6
-		if k == 15 || k == 10 { // it is the blade one knows it by
+		if k == 9 { // it is the blade one knows it by
 			roll = 1.25
 		}
 		add("pickup", k, func() *model { return weapon(k) }, view{heading: -0.35, roll: roll, size: 72, lift: 2.5, scale: 1.15})
 	}
-	for g := 1; g <= 3; g++ {
-		lift := []float64{0, -9.5, -8, -4}[g]
-		add("pickup", 20+g, func() *model { return loose(g) }, view{heading: 0.7, size: 72, lift: lift, scale: 1.25 - 0.1*float64(g)})
-	}
-	add("pickup", 24, func() *model { return mecha(0, 0, false, false) }, view{heading: 0.7, size: 72, scale: 0.75})
 	for d := range 16 {
-		for b := range builds {
-			for g := 1; g <= 3; g++ {
-				for c := range 2 {
-					add(fmt.Sprintf("gear%d_%d", b, g), d*2+c, func() *model { return gearOnly(b, g, c == 1) }, view{heading: d16(d), size: 76})
-				}
-			}
+		vw := view{heading: d16(d), size: 124, scale: 1.12}
+		for f := range 7 {
+			add("mecha", d*7+f, func() *model { return mecha(-1, float64(f)/6, f < 6) }, vw)
 		}
-		for b := range rigs {
-			vw := view{heading: d16(d), size: 84, scale: 1.05 * rigs[b].scale}
-			for f := range 7 {
-				add(fmt.Sprint("mecha", b), d*7+f, func() *model { return mecha(b, float64(f)/6, f < 6, false) }, vw)
-			}
-			for f := range 4 {
-				add(fmt.Sprint("mechaup", b), d*4+f, func() *model { return mecha(b, float64(f)/3, f < 3, true) }, vw)
-			}
+		for b := range builds {
+			add(fmt.Sprint("pilot", b), d, func() *model { m := mecha(b, 0, false); m.only = true; return m }, vw)
 		}
 	}
 	for d := range 8 {
 		for f := range 4 {
-			add("goose", d*4+f, func() *model { return goose(float64(f) / 4) }, view{heading: d8(d), size: 60, lift: 3})
+			add("cookie", d*4+f, func() *model { return cookie(float64(f) / 4) }, view{heading: d8(d), size: 40, scale: 0.8})
 		}
 	}
 	for i := range 3 {
 		add("plate", i, func() *model { return scrap(i) }, view{size: 32, heading: float64(i)})
-		add("feather", i, func() *model { return plumage(i) }, view{size: 32, heading: float64(i) * 2})
+		add("crumb", i, func() *model { return crumb(i) }, view{size: 32, heading: float64(i) * 2})
 	}
 	add("blade", 0, blade, view{size: 40})
 	add("globe", 0, func() *model { m := &model{top: 12}; globeOn(m, v(0, 0, 3), 2.9); return m }, view{size: 40})
@@ -287,10 +273,16 @@ func main() {
 		})
 	}
 
-	if len(os.Args) > 2 { // for a look at some of them only
+	kept := map[string]*frame{}
+	if len(os.Args) > 2 { // only some of them anew, the others as they are in the atlas, if there is one
 		want := strings.Split(os.Args[2], ",")
+		kept = load(out)
 		jobs = slices.DeleteFunc(jobs, func(j job) bool {
-			return !slices.Contains(want, filepath.Dir(j.name)) && !slices.Contains(want, j.name)
+			fresh := slices.Contains(want, filepath.Dir(j.name)) || slices.Contains(want, j.name)
+			if fresh {
+				delete(kept, j.name)
+			}
+			return !fresh && kept[j.name] == nil
 		})
 	}
 
@@ -304,7 +296,9 @@ func main() {
 		go func() {
 			defer wg.Done()
 			for i := range next {
-				frames[i] = jobs[i].f()
+				if frames[i] = kept[jobs[i].name]; frames[i] == nil {
+					frames[i] = jobs[i].f()
+				}
 			}
 		}()
 	}
@@ -377,4 +371,42 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Printf("%d sprites, atlas %v", len(frames), r.Max)
+}
+
+// load cuts the sprites out of the atlas in dir.
+func load(dir string) map[string]*frame {
+	all := map[string]*frame{}
+	j, err := os.ReadFile(filepath.Join(dir, "atlas.json"))
+	if err != nil {
+		return all
+	}
+	meta := map[string][][6]int{}
+	if err := json.Unmarshal(j, &meta); err != nil {
+		log.Fatal(err)
+	}
+	var at [4]*image.NRGBA
+	for k, n := range []string{"albedo", "normal", "mask", "glow"} {
+		r, err := os.Open(filepath.Join(dir, n+".png"))
+		if err != nil {
+			log.Fatal(err)
+		}
+		im, err := png.Decode(r)
+		r.Close()
+		if err != nil {
+			log.Fatal(err)
+		}
+		at[k] = image.NewNRGBA(im.Bounds())
+		draw.Draw(at[k], im.Bounds(), im, image.Point{}, draw.Src)
+	}
+	for n, fs := range meta {
+		for i, m := range fs {
+			f := &frame{name: fmt.Sprintf("%s/%03d", n, i), w: m[2], h: m[3], ox: m[4], oy: m[5]}
+			f.alloc()
+			for k, dst := range []*image.NRGBA{f.alb, f.nrm, f.mask, f.glowed} {
+				draw.Draw(dst, dst.Bounds(), at[k], image.Pt(m[0], m[1]), draw.Src)
+			}
+			all[f.name] = f
+		}
+	}
+	return all
 }

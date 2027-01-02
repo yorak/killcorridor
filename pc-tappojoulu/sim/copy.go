@@ -17,7 +17,7 @@ func (w *World) Clone() *World {
 	o.queue = buckets{} // empty between two calls of solve
 	o.Drops, o.Players, o.Zombies = clones(w.Drops), clones(w.Players), clones(w.Zombies)
 	o.Bundles, o.Grenades, o.Rockets = clones(w.Bundles), clones(w.Grenades), clones(w.Rockets)
-	o.Toys = clones(w.Toys)
+	o.Toys, o.Mechas = clones(w.Toys), clones(w.Mechas)
 	o.Gifts, o.lit, o.booms = slices.Clone(w.Gifts), slices.Clone(w.lit), slices.Clone(w.booms)
 	o.Herd.Deer = slices.Clone(w.Herd.Deer)
 	if w.Herd.way != nil {
@@ -81,7 +81,7 @@ func (w *World) Hash() uint32 {
 	num(w.Sleigh.bays[:]...)
 	for _, p := range w.Players {
 		real(p.X, p.Y, p.Aim)
-		num(p.HP, p.Grenades, p.Fury, p.Carry, p.CarryN, bit(p.Snow), p.Suit, p.Armor)
+		num(p.HP, p.Grenades, p.Fury, p.Carry, p.CarryN, bit(p.Snow), bit(p.Riding), p.Slots[0][1].K, p.Slots[0][1].N, p.Slots[1][1].K, p.Slots[1][1].N)
 	}
 	for _, z := range w.Zombies {
 		real(z.X, z.Y)
@@ -90,6 +90,10 @@ func (w *World) Hash() uint32 {
 	for _, t := range w.Toys {
 		real(t.X, t.Y)
 		num(t.Kind, t.Life)
+	}
+	for _, m := range w.Mechas {
+		real(m.X, m.Y, m.Z)
+		num(m.HP, m.Fuel, m.Pilot, m.Doom)
 	}
 	num(w.Herd.Warn, w.Herd.due, w.Herd.left)
 	for _, d := range w.Herd.Deer {

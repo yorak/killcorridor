@@ -62,14 +62,14 @@ Santa joins the choir and the game. Start begins the first day. New players can 
 |---|---|---|---|---|
 | Move, aim | Sticks | WASD, mouse | Arrows | IJKL |
 | Gun. By day the shovel | R2 / RT | Space, left button | Right Ctrl, 0 | B |
-| Next gun. Hold: throw this one away | R1 / RB | 1, wheel | Insert, 8 | O |
+| Pistol or the other gun. Hold: drop the other one | R1 / RB | 1, wheel | Insert, 8 | O |
 | Melee | L2 / LT | X, right button. Bauble: Q | Home, 7. Bauble: Enter, 2 | Y. Bauble: G |
-| Next melee. Hold: throw this one away | L1 / LB | 2 | Numpad /, Pause | 8 |
+| Teeth or the other melee weapon. Hold: drop the other one | L1 / LB | 2 | Numpad /, Pause | 8 |
 | Reload | Wiggle the aim stick | R, or shake the mouse | Backslash, Numpad + | Comma |
-| Take and place, also snow. At night: throw a bauble | □ / X | E | Right Shift, 1 | H |
+| Take and place, also snow. At night: swap a weapon, throw a bauble | □ / X | E | Right Shift, 1 | H |
 | Dash, tackle | ✕ / A | Shift | End, 4 | N |
 | Rage, when the bar is full | ○ / B | F | Page Down, 5 | M |
-| Kneel (hold) | △ / Y | C | Page Up, 6 | U |
+| Kneel (hold). Get into the mecha and out | △ / Y | C | Page Up, 6 | U |
 | Ho ho ho | L3 | Z | Backspace, 3 | T |
 | Wipe your face | R3 | V | 9 | 7 |
 | Ready | Start | Tab | Delete, Enter | 6 |
@@ -78,8 +78,10 @@ By day □ also fills a pit or a hole in the ice with snow, at any stage, with t
 walk to fill a whole trench or lake. A ghost in your colour shows
 where the thing you carry would go, and the thing in the sleigh that you would get is tinted the same way.
 
-You can carry one of every gun and melee weapon. Walk over a weapon to pick it up, or to get its ammunition if you have one
-already. A thrown one lands a few steps ahead, for a friend. The panel shows what is in each hand and how many more there are.
+Besides the pistol and your teeth you can carry **one gun and one melee weapon**. Walk over a weapon to take it if that hand has
+none yet, or to get its ammunition if you have the same. Otherwise the game asks: `SQUARE: TAKE MINIGUN, LEAVE SHOTGUN`, and the old one
+stays on the ground for a friend, with the ammunition it has left. A dropped one lands a few steps ahead. The panel shows what is in each
+hand, and the other one smaller beside it.
 
 Without a second stick or a mouse you aim where you walk, and holding fire locks the aim; hammering the fire
 button reloads. Esc, P or Select/Back pauses. F10 returns to the title screen. A pad unknown to the game is read as a PS3 one.
@@ -165,7 +167,7 @@ presents and work at once, also on friends. At nightfall the shovel goes away, a
 - With empty hands, □ also takes a placed piece back.
 - Red dots show the horde's routes. A yellow cross marks a block it would rather break.
 
-**Five plans that work.** Expert bots last 30% more nights with them than with guns alone when playing solo and 34% in pairs, but no longer in teams of three or more:
+**Five plans that work.** Average bots last 60% more nights with them than with guns alone when playing solo and 20% in pairs, but no longer in teams of three or more:
 
 - **Castle:** a square of palisades round the tree with one way in, over the spikes. See below.
 - **Hedgehog:** a small closed ring, and spiked pits in front of it. They have to stand in them to chew.
@@ -198,7 +200,7 @@ no choice:
   boulders round the battlefield. When the gate itself is blocked, everybody near it loses patience much sooner. Three
   pits in a row are still a corridor.
 
-**Weapons.** You start with a pistol and three baubles, for the nights only. Everything else comes in presents. Weapons have
+**Weapons.** You start with a pistol, your teeth and three baubles, for the nights only. Everything else comes in presents. Weapons have
 five tiers, from sensible to outrageous, and the presents get sillier as the nights go by:
 
 | Tier | Gun | What it does |
@@ -209,19 +211,19 @@ five tiers, from sensible to outrageous, and the presents get sillier as the nig
 | 2 | Nail gun | Pins monsters in a pit or a corridor. Mends palisades |
 | 2 | Flamethrower | Goes with the leaf blower. Burns your walls too |
 | 2 | Freezer | Stops the queue; the frozen take triple damage. Turns water to ice, puts out fires and fuses |
-| 2 | Candy hook | Drags monsters over the spikes, friends out of trouble, and you to a wall |
 | 3 | Rockets | Anything, roughly in that direction |
 | 3 | Spark lights | Jump from monster to monster, and to Santas too close. Strongest in water |
 | 3 | Minigun | Pushes you backwards unless you kneel |
-| 3 | Saw blades | Circular saw blades cut through monsters and bounce off walls, also back at you |
+| 3 | Saw blades | Bounce on from monster to monster, never back at you, until they get stuck in a wall, a tree or a rock |
 | 4 | Candy railgun | Charges up, then goes through everybody in line, friends and palisades included. Only rock stops it |
-| 4 | Angry geese | Three a shot. They find the nearest monster themselves, or a Santa if there is none |
+| 5 | Gingerbread oven | Bakes two angry gingerbread men at a time. They run round obstacles to the nearest monster and nibble at it until they crumble |
 | 5 | Black hole globe | A snow globe that pulls everybody in for two and a half seconds, and then takes them along |
-| 5 | B.F.G. | The Big Festive Gun: a slow green star with a bolt for whoever is near, and a big bang at the end |
+| 5 | B.F.G. | The Big Festive Gun: a whole box of New Year fireworks over the horde. Harmless to walls and the tree |
 
 | Tier | Melee | What it does |
 |---|---|---|
-| 1 | Mittens | What you have without any of these. Shove a little |
+| 1 | Teeth | What you have without any of these |
+| 1 | Sock full of coal | Hits up to three and sends them flying |
 | 2 | Jackhammer | Opens pits at night too, right under their feet. Cracks ice |
 | 2 | Leaf blower | Blows monsters onto spikes, sizzling lights back, and fire onwards |
 | 3 | Chainsaw | For the mouth of the corridor; every kill refuels it. Fells trees and palisades, sets off lights |
@@ -230,21 +232,22 @@ five tiers, from sensible to outrageous, and the presents get sillier as the nig
 The best tier a present can hold is 2 on the first day, 3 on the second, 4 on the third and 5 from the fourth on. The odds are
 `tierOdds` in `sim/arsenal.go`. The name and the ring of a weapon have the colour of its tier: white, green, blue, purple, orange.
 
-**Armor** comes in presents too, in about one of four. It takes all damage until it is used up, stays on from night to night, and does
-not mend. Mornings heal only the Santa inside. You wear the best one you have found; a worse one is left for the others.
+**The Santa mecha** comes down by parachute on the day before every fifth night. There is one for all: whoever stands next to it gets in with
+△ / Y, and out again the same way.
 
-| Armor | Takes | From day |
-|---|---|---|
-| Spiked steel cap | 40 | 1 |
-| Great helm | 70 | 2 |
-| Full plate armor | 120 | 3 |
-| Santa mecha | 260 | 4 |
+| Button | In the mecha |
+|---|---|
+| Gun | Big minigun on the right arm |
+| Melee | Chainsaw on the left arm |
+| □ / X | Six seeking missiles that go off as fireworks, every three seconds or so |
+| Dash | A leap that ends in a stomp |
 
-Every Santa has armor of their own: the short one a wind-up mecha and horns, the tall one stilts and a spire, the round one a boiler, and so on, in the
-colour of the player.
+- **Fuel:** walking, shooting, sawing, missiles and leaps all use it, and it cannot be refuelled. When it runs out you climb out. Standing still costs nothing.
+- **Damage:** it takes the hits instead of the Santa inside, and nothing mends it.
+- **Empty, it is a decoy:** the horde goes for it as it does for the tree, whichever is closer.
+- **When it breaks** it throws its Santa out, and a second later it blows up with everything around it.
 
-The **Santa mecha** also has a gun on its shoulder that fires along with yours, and a steel fist instead of mittens. Its dash ends in a stomp that
-hurts and throws monsters. It walks over pits and spikes, and hardly anything pushes it. It is a little slower than a Santa on foot.
+The bars under it show what it can still take, and its fuel.
 
 Baubles have a pocket of their own. Two more every morning.
 
@@ -291,8 +294,8 @@ player never gets to be a ghost.
 
 | Santas | First night | More each night | Night 5 | Night 10 |
 |---|---|---|---|---|
-| 1 | 4 | 3 | 16 | 31 |
-| 2 | 15 | 17 | 83 | 168 |
+| 1 | 4 | 4 | 20 | 40 |
+| 2 | 15 | 20 | 95 | 195 |
 | 3 | 26 | 33 | 158 | 323 |
 | 4 | 36 | 48 | 228 | 468 |
 | 5 | 45 | 57 | 273 | 558 |
@@ -321,10 +324,10 @@ Needs Go 1.27, Python 3 and, for Linux, a C compiler and headers
 | `hud.go`, `hints.go`, `settings.go` | HUD, title, pause, advice, settings |
 | `sim/gate.go` | What radiates from the gates, and the way over the mountains |
 | `sim/herd.go` | The reindeer |
-| `sim/arsenal.go`, `sim/toys.go`, `sim/armor.go` | Weapons and their tiers, what flies about by itself, armor and the mecha |
-| `tools/arsenal/` | What each weapon and piece of armor is worth: `go run ./tools/arsenal` has bots play with it |
+| `sim/arsenal.go`, `sim/toys.go`, `sim/mecha.go` | Weapons and their tiers, what flies about by itself, and the mecha |
+| `tools/arsenal/` | What each weapon and the mecha are worth: `go run ./tools/arsenal` has bots play with it |
 | `sim/day.go` | The sleigh and the stages of the day |
-| `tools/render/` | Models all sprites as distance fields and ray-marches them into `assets/*.png`. Run `go run ./tools/render assets` after changing a model (half an hour on 4 cores). `go run ./tools/render /tmp/look sleigh,rail` renders only those, for a look |
+| `tools/render/` | Models all sprites as distance fields and ray-marches them into `assets/*.png`. Run `go run ./tools/render assets` after changing a model (half an hour on 4 cores). `go run ./tools/render assets sleigh,rail` renders only those anew and keeps the others. With an empty directory instead of `assets` one gets nothing else, for a look |
 | `assets/fonts/` | Bebas Neue and Creepster, SIL Open Font License |
 | `sim/rules.go` | The numbers of the core loop, before and after tuning |
 | `tools/playtest/` | Compares the plans and where bots get stuck |

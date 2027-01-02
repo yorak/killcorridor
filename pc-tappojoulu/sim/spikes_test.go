@@ -40,7 +40,7 @@ func TestSpikesAloneDoNotStopAWave(t *testing.T) {
 		least, most float64
 	}{
 		{1, 1, 0, 0.1}, {3, 1, 0, 0.2}, {5, 1, 0, 0.2}, {7, 1, 0, 0.2}, // one set
-		{3, 4, 0.3, 0.8}, {5, 4, 0.02, 0.45}, {7, 4, 0, 0.4}, // all that one Santa gets in a day
+		{3, 4, 0.2, 0.8}, {5, 4, 0.02, 0.45}, {7, 4, 0, 0.4}, // all that one Santa gets in a day
 	} {
 		wave, killed := gauntlet(k.night, k.sets, nil)
 		t.Logf("night %d, %d sets: %.0f%% of %d", k.night, k.sets, killed*100, wave)

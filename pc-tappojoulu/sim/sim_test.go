@@ -1216,47 +1216,34 @@ func TestShovelOnlyHits(t *testing.T) {
 	}
 }
 
-func TestOneOfEveryWeapon(t *testing.T) {
+func TestOneGunAndOneMeleeWeaponFound(t *testing.T) {
 	w := arena(1)
 	w.night()
 	p := w.Players[0]
+	*p.In(Guns) = loaded(WPistol)
 	hold := func(n int, in Input) { in.AX = 1; run(w, n, in); run(w, 1, Input{AX: 1}) }
-	lay := func(k int) { w.Drops = append(w.Drops, &Drop{X: p.X, Y: p.Y, K: k, N: weaponAmmo[k]}) }
 	for k := range NWeapons {
-		if weaponAmmo[k] == 0 || p.Has(k) {
+		if weaponAmmo[k] == 0 {
 			continue
 		}
-		lay(k)
+		w.Drops = []*Drop{{X: p.X, Y: p.Y, K: k, N: weaponAmmo[k]}}
 		run(w, 2, Input{})
 		if !p.Has(k) || len(w.Drops) != 0 {
-			t.Fatalf("no %s: holds %v, %d on the ground", WeaponNames[k], p.Slots, len(w.Drops))
+			t.Fatalf("no %s: holds %v", WeaponNames[k], p.Slots)
 		}
-	}
-	if p.Has(TMittens) {
-		t.Fatal("mittens over the tools")
-	}
-	for h, all := range [2]int{WBfg, 4} { // the pistol is not among them here
-		seen := map[int]bool{}
-		for range all {
-			seen[p.In(h).K] = true
-			hold(3, [2]Input{{Next: true}, {Next2: true}}[h]) // a tap
+		next := [2]Input{{Next: true}, {Next2: true}}[hand(k)]
+		hold(3, next) // a tap
+		if it := p.In(hand(k)).K; it != WPistol && it != TBite {
+			t.Fatalf("a tap gives %d", it)
 		}
-		if len(seen) != all {
-			t.Fatalf("taps found %v", seen)
+		hold(3, next)
+		hold(longPress+5, next)
+		if p.Has(k) || len(w.Drops) != 1 || w.Drops[0].K != k || w.Drops[0].X < p.X+15 {
+			t.Fatalf("holds %v, %v", p.Slots, w.Drops)
 		}
+		hold(longPress+5, next)
 	}
-	for p.Gun() != WRifle {
-		hold(3, Input{Next: true})
-	}
-	hold(longPress+5, Input{Next: true})
-	if p.Has(WRifle) || p.Gun() != WShotgun || len(w.Drops) != 1 || w.Drops[0].K != WRifle || w.Drops[0].X < p.X+15 {
-		t.Fatalf("holds %v, %v", p.Slots, w.Drops)
-	}
-	for range NWeapons {
-		hold(longPress+30, Input{Next: true})
-		hold(longPress+30, Input{Next2: true})
-	}
-	if p.Gun() < 0 || p.Next(Guns) >= 0 || p.Tool() != TMittens { // the last gun stays
+	if p.Gun() != WPistol || p.Tool() != TBite { // these stay
 		t.Fatalf("holds %v", p.Slots)
 	}
 	w.Phase, w.T, w.Stage = Day, 1, StageGifts
@@ -1276,7 +1263,8 @@ func TestOneOfEveryWeapon(t *testing.T) {
 
 func armed(w *World, k int) *Player {
 	p := w.Players[0]
-	*p.In(hand(k)) = loaded(k)
+	w.equip(p, loaded(k))
+	p.fireLock = false
 	return p
 }
 
@@ -1286,7 +1274,7 @@ func TestEmptyGunGivesWayToThePistol(t *testing.T) {
 	p := armed(w, WRocket)
 	p.In(Guns).N = 1
 	run(w, 2, Input{Fire: true, AX: 1})
-	if p.Gun() != WPistol || p.In(Guns).N != -1 {
+	if p.Sel[Guns] != 0 || p.Slots[Guns][1].K >= 0 {
 		t.Fatalf("holds %v", p.Slots)
 	}
 }
@@ -1308,14 +1296,14 @@ func TestPresentsHoldWeapons(t *testing.T) {
 			}
 		}
 	}
-	if len(seen) != 9 { // tiers 1 and 2, and the cap
+	if len(seen) != 8 { // tiers 1 and 2
 		t.Fatalf("%d kinds", len(seen))
 	}
 	w.NightNo = 9
 	for range 1500 {
-		seen[w.randomGift().K] = true
+		seen[loaded(w.randomWeapon()).K] = true
 	}
-	if len(seen) != NItems-3 { // all but the pistol, the mittens and the baubles
+	if len(seen) != NWeapons-3 { // all but the pistol, the teeth and the baubles
 		t.Fatalf("%d kinds", len(seen))
 	}
 }
@@ -1355,28 +1343,6 @@ func TestFrostStopsMonstersFiresAndFuses(t *testing.T) {
 	run(w, 60, Input{Fire: true, AX: 1})
 	if b.Fuse != 0 {
 		t.Fatal("still ticking")
-	}
-}
-
-func TestHookPullsOverSpikesAndSavesFriends(t *testing.T) {
-	w := arena(2)
-	w.night()
-	armed(w, WHook)
-	q := w.Players[1]
-	w.put(q, 3, 3)
-	w.Map[C(24, 15)], w.HP[C(24, 15)] = Spike, 10
-	z := zomb(t, w, 27, 15, Krampus)
-	run(w, 2, Input{Fire: true, AX: 1})
-	if !z.Dead && z.HP == z.MaxHP {
-		t.Fatal("not impaled")
-	}
-	z.Dead = true
-	w.Occ[z.Cell] = nil
-	run(w, 60)
-	w.put(q, 30, 15)
-	run(w, 40, Input{Fire: true, AX: 1})
-	if q.X > w.Players[0].X+20 || q.HP < 100 {
-		t.Fatalf("friend at %.0f with %d hp", q.X/Cell, q.HP)
 	}
 }
 
@@ -1923,19 +1889,5 @@ func TestDaysAreShort(t *testing.T) {
 	w.AddPlayer()
 	if s := w.DayLeft() / TPS; s > 130 {
 		t.Fatalf("the first day takes %d s", s)
-	}
-}
-
-func TestNewGunsWaitWhileOneIsInUse(t *testing.T) {
-	w := arena(1)
-	w.night()
-	p := w.Players[0]
-	*p.In(Guns) = loaded(WPistol)
-	for _, k := range []int{WShotgun, WRocket} {
-		w.Drops = []*Drop{{X: p.X, Y: p.Y, K: k, N: 5}}
-		run(w, 2, Input{})
-	}
-	if p.Gun() != WShotgun || !p.Has(WRocket) {
-		t.Fatalf("holds %v", p.Slots)
 	}
 }

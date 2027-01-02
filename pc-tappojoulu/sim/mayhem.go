@@ -111,7 +111,7 @@ func (w *World) burnZ(z *Zombie, by int) {
 }
 
 func (w *World) burnP(p *Player) {
-	if p.Dead || w.Map[At(p.X, p.Y)] == Water {
+	if p.Dead || p.Riding || w.Map[At(p.X, p.Y)] == Water {
 		return
 	}
 	if p.Burn == 0 {
@@ -173,7 +173,7 @@ func (w *World) toss(p *Player) {
 
 // push gives a Santa a shove; ice carries it on, pits and spikes end it.
 func (p *Player) push(vx, vy float64) {
-	if p.Mecha() { // a ton and a half of Christmas spirit
+	if p.Riding { // a ton and a half of Christmas spirit
 		vx, vy = vx*0.2, vy*0.2
 	}
 	p.VX += vx
@@ -276,7 +276,7 @@ func (w *World) bite(c int) int {
 // hazards applies the ground under a Santa.
 func (w *World) hazards(p *Player, c, was int) {
 	t := w.Map[c]
-	if p.Mecha() && (t == Pit || t == Spike) {
+	if p.Riding && (t == Pit || t == Spike) {
 		// walks right over them
 	} else if w.sharp(c) && c != was && p.spiked == 0 {
 		p.spiked = 90

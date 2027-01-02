@@ -153,3 +153,37 @@ Nights in 40 worlds per number, standard error 0.2-0.7:
 \* with one monster more in every wave than there is now.
 
 **To find out next time:** with four or more Santas building is not worth it for bots. Is it for people?
+
+**Then: simpler.**
+
+| What they said | Changed |
+|---|---|
+| Armor complicates more than it solves | Gone, all of it but the mecha |
+| The mecha should be an event | Santa drops one before every fifth night, for whoever gets in. Limited fuel, a minigun, a chainsaw and seeking missiles. The horde goes for it when it stands empty, and it blows up when it breaks |
+| Back to one extra gun and one extra melee weapon | The pistol and the teeth, and one found weapon beside each. □ swaps the one in hand for the one on the ground, and the game says for which |
+| Drop the candy hook and the geese | Gone |
+| New: a sock, an oven with gingerbread men, New Year fireworks from the B.F.G., saw blades that get stuck instead of coming back | In. The gingerbread men should help without winning the night alone |
+
+**What each is worth:** extra nights for two average bots that only shoot and get it at every dusk, in 24 worlds, standard error 0.15-0.3: mecha 5.7, B.F.G. 2.8,
+railgun 2.5, spark lights and saw blades 2.4, gingerbread oven 2.1, rifle 1.9, black hole globe 1.6, minigun 1.0, and everything else under 1. With three gingerbread
+men in a batch the oven was stronger than all other guns, so it bakes two. The mecha really comes only every fifth night. Bots cannot tell how good the shotgun, the flamethrower and the
+melee weapons are in human hands: they keep their distance.
+
+**A fault of the bots found on film:** they climbed in and out of the mecha all the time, so the first numbers were too low. With that put right a
+single expert lasted 11 nights. Waves now grow by 4 a night instead of 3 for one Santa, and by 20 instead of 17 for two.
+
+**How long they last** now, average / expert bots in 20-40 worlds, standard error 0.2-0.6:
+
+| Santas | Build | Guns only |
+|---|---|---|
+| 1 | 4.9 / 7.4 | 3.1 / 6.4 |
+| 2 | 5.8 / 7.3 | 4.8 / 7.2 |
+| 3 | 6.0 / 7.6 | 5.8 / 8.2 |
+| 4 | 4.9 / 8.2 | 5.9 / 7.7 |
+| 5 | 5.3 / 7.7 | 6.2 / 8.5 |
+| 6 | 5.1 / 7.6 | 5.8 / 8.5 |
+
+**To find out next time**
+
+- Is the swap understood without being told, and does it get in the way of throwing baubles?
+- Does the fuel of the mecha last long enough to be fun?

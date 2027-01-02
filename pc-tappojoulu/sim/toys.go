@@ -5,39 +5,46 @@ import "math"
 // The sillier half of the arsenal: what flies about on its own once it has left the gun.
 
 const (
-	ToySaw = iota
-	ToyGoose
-	ToyGlobe // flies, then pulls
-	ToyStar  // of the Big Festive Gun
+	ToySaw     = iota
+	ToyCookie  // a gingerbread man on his short legs
+	ToyGlobe   // flies, then pulls
+	ToyShell   // of the Big Festive Gun, high over everybody
+	ToyMissile // of the mecha
 )
 
 type Toy struct {
 	Kind         int
 	X, Y, VX, VY float64
-	Life         int // ticks
+	VX0, VY0     float64 // how it set out
+	Life         int     // ticks
 	By           int
-	N            int // saw: what it can still take; goose: ticks until the next peck
+	N            int  // saw: what it can still take; gingerbread: bites left; fireworks: the colour
+	Stuck        bool // a blade in a wall
+	wait, turn   int  // gingerbread: ticks until the next bite, and which way round an obstacle
 }
 
 const (
-	sawSpeed  = 3.2
-	sawTeeth  = 14
-	gooseLife = 6 * TPS
+	sawSpeed = 3.2
+	sawTeeth = 14
+	sawLife  = 200
+	sawRest  = 15 * TPS // stuck, until it falls out
+
+	cookies     = 2 // in a batch
+	cookieLife  = 9 * TPS
+	cookieSpeed = 1.15
+	cookieBites = 5
+
 	globeFly  = 28
 	globeOpen = 150
 	globePull = 60.0
-	starReach = 50.0
 
 	railCharge = 18 // ticks
-	bfgCharge  = 36
+	bfgCharge  = 30
 )
 
 func (w *World) launch(p *Player, kind int, v float64, life int) *Toy {
 	s, c := math.Sincos(p.Aim)
-	t := &Toy{Kind: kind, X: p.X, Y: p.Y, VX: c * v, VY: s * v, Life: life, By: p.Idx, N: sawTeeth}
-	if kind == ToyGoose {
-		t.N = 10
-	}
+	t := &Toy{Kind: kind, X: p.X, Y: p.Y, VX: c * v, VY: s * v, VX0: c, VY0: s, Life: life, By: p.Idx, N: sawTeeth}
 	w.Toys = append(w.Toys, t)
 	if kind == ToySaw {
 		w.ev(EvRing, p.X, p.Y, p.Idx, 1)
@@ -157,12 +164,14 @@ func (w *World) updateToys() {
 		switch t.Kind {
 		case ToySaw:
 			ok = w.spinSaw(t)
-		case ToyGoose:
-			ok = w.peck(t)
+		case ToyCookie:
+			ok = w.trot(t)
 		case ToyGlobe:
 			ok = w.swallow(t)
-		case ToyStar:
-			ok = w.shine(t)
+		case ToyShell:
+			ok = w.soar(t)
+		case ToyMissile:
+			ok = w.seek(t)
 		}
 		if ok {
 			keep = append(keep, t)
@@ -172,32 +181,19 @@ func (w *World) updateToys() {
 	w.Toys = keep
 }
 
-// spinSaw moves a blade: through monsters, off walls, into beards.
+// spinSaw moves a blade: out of one monster into the next one ahead, and into the first hard thing for good.
 func (w *World) spinSaw(t *Toy) bool {
+	if t.Stuck {
+		return t.Life > 0 && w.Map[At(t.X+t.VX, t.Y+t.VY)] >= Solid // until somebody takes the wall away
+	}
 	for range 2 {
-		hit := false
-		turn := func(x, y float64, v *float64) {
-			n := At(x, y)
-			if k := w.Map[n]; k >= Solid && w.Occ[n] == nil {
-				*v = -*v
-				if !hit && (k == Wood || k == Parcel) {
-					w.damage(n, 2*bulletDmgWall, t.By)
-				}
-				hit = true
-			}
+		x, y := t.X+t.VX/2, t.Y+t.VY/2
+		if n := At(x, y); w.Map[n] >= Solid && w.Occ[n] == nil {
+			t.Stuck, t.Life = true, sawRest
+			w.ev(EvStick, x, y, t.By, int(w.Map[n]))
+			return true
 		}
-		turn(t.X+t.VX/2, t.Y, &t.VX)
-		turn(t.X, t.Y+t.VY/2, &t.VY)
-		if hit {
-			t.N--
-			w.ev(EvRing, t.X, t.Y, t.By, 0)
-		} else {
-			t.X += t.VX / 2
-			t.Y += t.VY / 2
-		}
-		if c := At(t.X, t.Y); w.Map[c] >= Solid && w.Occ[c] == nil { // wedged into a corner
-			return false
-		}
+		t.X, t.Y = x, y
 		w.aimAt(t.VX, t.VY)
 		for _, o := range near21[:9] {
 			n := At(t.X, t.Y) + o
@@ -209,9 +205,12 @@ func (w *World) spinSaw(t *Toy) bool {
 				t.N--
 				w.cause = BySpecial
 				w.hurtZombie(z, w.trapped(z, 3), t.By, true)
+				w.ev(EvRing, t.X, t.Y, t.By, 0)
+				w.ricochet(t)
+				break
 			}
 		}
-		if t.Life < 190 {
+		if t.Life < sawLife-10 {
 			if q := w.santaAt(t.X, t.Y, nil); q != nil && q.DashT == 0 && !q.Up {
 				q.pushedBy = t.By
 				q.push(t.VX*0.4, t.VY*0.4)
@@ -223,55 +222,90 @@ func (w *World) spinSaw(t *Toy) bool {
 	return t.Life > 0 && t.N > 0
 }
 
-// peck flies a goose at the nearest monster; without one in sight any Santa will do.
-func (w *World) peck(t *Toy) bool {
-	tx, ty, bd := 0.0, 0.0, 190.0
+// ricochet turns a blade towards another monster, never by more than a third of a turn: it does not come back.
+func (w *World) ricochet(t *Toy) {
+	was := math.Atan2(t.VY, t.VX)
+	a, bd := was+(w.rng.Float64()-0.5)*0.9, 75.0
+	for _, z := range w.Zombies {
+		dx, dy := z.X-t.X, z.Y-t.Y
+		d := math.Hypot(dx, dy)
+		if z.Dead || w.Tick < z.sawn || d > bd || d < 4 {
+			continue
+		}
+		b := math.Atan2(dy, dx)
+		if math.Abs(math.Remainder(b-math.Atan2(t.VY0, t.VX0), 2*math.Pi)) < 1.2 && w.Sees(t.X, t.Y, z.X, z.Y) {
+			a, bd = b, d
+		}
+	}
+	t.VY, t.VX = math.Sincos(a)
+	t.VX, t.VY = t.VX*sawSpeed, t.VY*sawSpeed
+}
+
+// trot lets a gingerbread man run at the nearest monster, round whatever is in the way, and hang on to its leg.
+func (w *World) trot(t *Toy) bool {
+	if t.wait > 0 {
+		t.wait--
+	}
 	var z *Zombie
+	bd := 150.0
 	for _, o := range w.Zombies {
 		if d := math.Hypot(o.X-t.X, o.Y-t.Y); !o.Dead && d < bd {
-			z, tx, ty, bd = o, o.X, o.Y, d
+			z, bd = o, d
 		}
 	}
-	var q *Player
-	if z == nil {
-		for _, o := range w.Players {
-			if d := math.Hypot(o.X-t.X, o.Y-t.Y); !o.Dead && d < bd && t.Life < gooseLife-60 {
-				q, tx, ty, bd = o, o.X, o.Y, d
+	if z == nil { // nobody to play with
+		t.VX, t.VY = t.VX*0.9, t.VY*0.9
+		if t.Life > 60 {
+			t.Life -= 2
+		}
+	} else if bd > 6 {
+		a := math.Atan2(z.Y-t.Y, z.X-t.X)
+		for _, o := range w.Toys { // not all at the same leg
+			if dx, dy := t.X-o.X, t.Y-o.Y; o != t && o.Kind == ToyCookie && dx*dx+dy*dy < 20 {
+				a += 0.5 * float64(1-2*(t.N&1))
+				break
 			}
 		}
+		clear := func(a float64) bool {
+			s, c := math.Sincos(a)
+			n := At(t.X+c*6, t.Y+s*6)
+			return w.Map[n] < Solid || w.Occ[n] != nil
+		}
+		if clear(a) {
+			t.turn = 0
+		} else {
+			if t.turn == 0 {
+				t.turn = 1 - 2*w.rng.IntN(2)
+			}
+			for i := 1; i <= 7 && !clear(a); i++ {
+				a += float64(t.turn) * 0.45
+			}
+		}
+		t.VY, t.VX = math.Sincos(a)
+		k := cookieSpeed
+		if g := w.Map[At(t.X, t.Y)]; g == Water || g == Pit || g == Spike {
+			k *= 0.5
+		}
+		t.VX, t.VY = t.VX*k, t.VY*k
 	}
-	if z != nil || q != nil {
-		t.VX += (tx - t.X) / (bd + 1) * 0.14
-		t.VY += (ty - t.Y) / (bd + 1) * 0.14
-	}
-	for _, o := range w.Toys { // not all into the same hole
-		if dx, dy := t.X-o.X, t.Y-o.Y; o != t && o.Kind == ToyGoose && dx*dx+dy*dy < 36 {
-			t.VX += dx * 0.01
-			t.VY += dy * 0.01
+	if z == nil || bd > 6 {
+		if n := At(t.X+t.VX, t.Y+t.VY); w.Map[n] < Solid || w.Occ[n] != nil {
+			t.X, t.Y = t.X+t.VX, t.Y+t.VY
 		}
 	}
-	if l := math.Hypot(t.VX, t.VY); l > 1.9 {
-		t.VX, t.VY = t.VX*1.9/l, t.VY*1.9/l
-	}
-	t.X = min(max(t.X+t.VX, 4), W*Cell-4)
-	t.Y = min(max(t.Y+t.VY, 4), H*Cell-4)
-	if t.N > 0 {
+	if z != nil && bd < 8 && t.wait == 0 {
+		t.wait = 24
 		t.N--
-	}
-	if t.N == 0 && bd < 8 {
-		t.N = 19
 		w.aimAt(t.VX, t.VY)
-		w.ev(EvHonk, t.X, t.Y, t.By, 0)
-		if z != nil {
-			w.cause = BySpecial
-			w.hurtZombie(z, w.trapped(z, 2), t.By, false)
-		} else if q != nil {
-			q.pushedBy = t.By
-			w.hurtPlayer(q, 12, t.By, -1)
-		}
-		t.VX, t.VY = -t.VX, -t.VY
+		w.cause = BySpecial
+		w.ev(EvNibble, t.X, t.Y, t.By, 0)
+		w.hurtZombie(z, w.trapped(z, 1), t.By, false)
 	}
-	return t.Life > 0
+	if t.Life > 0 && t.N > 0 && w.Fire[At(t.X, t.Y)] == 0 {
+		return true
+	}
+	w.ev(EvCrumble, t.X, t.Y, t.By, 0)
+	return false
 }
 
 // swallow lets a snow globe fly, and then pull everybody in.
@@ -329,39 +363,55 @@ func (w *World) swallow(t *Toy) bool {
 	return false
 }
 
-// shine lets the green star drift over everybody's heads, with a bolt for whoever is near, and go off at the end.
-func (w *World) shine(t *Toy) bool {
-	t.X += t.VX
-	t.Y += t.VY
-	c := At(t.X, t.Y)
-	if t.Life <= 0 || w.Map[c] >= Solid && w.Occ[c] == nil {
-		w.ev(EvFirework, t.X, t.Y, t.By, 0)
-		w.booms = append(w.booms, boom{At(t.X-t.VX, t.Y-t.VY), 3, 1, t.By})
-		return false
+// newYear fires a whole box of fireworks: a fan of shells that go off one after the other, near and far.
+func (w *World) newYear(p *Player) {
+	for i := range shells {
+		t := w.launch(p, ToyShell, shellSpeed, 20+i*6)
+		a := p.Aim + (float64(i*5%shells)/(shells-1)-0.5)*0.75
+		t.VY, t.VX = math.Sincos(a)
+		t.VX, t.VY, t.N = t.VX*shellSpeed, t.VY*shellSpeed, i
 	}
-	if t.Life%6 > 0 {
+	w.ev(EvBfg, p.X, p.Y, p.Idx, 0)
+}
+
+const (
+	shells     = 9
+	shellSpeed = 2.1
+)
+
+// soar lets a shell fly over everything, and go off at the end.
+func (w *World) soar(t *Toy) bool {
+	t.X, t.Y = clampf(t.X+t.VX, 8, W*Cell-8), clampf(t.Y+t.VY, 8, H*Cell-8)
+	if t.Life > 0 {
 		return true
 	}
-	n := 0
-	bolt := func(x, y float64) {
-		w.Events = append(w.Events, Event{Kind: EvZap, X: t.X, Y: t.Y, X2: x, Y2: y, Who: t.By, N: 3})
-	}
+	w.burst(t.X, t.Y, 24, 6, t.By, t.N)
+	return false
+}
+
+// burst is a firework among the horde. It leaves walls and the tree alone, and only singes beards.
+func (w *World) burst(x, y, r float64, dmg, by, colour int) {
+	w.ev(EvFirework, x, y, by, colour+1)
 	for _, z := range append([]*Zombie(nil), w.Zombies...) {
-		if z.Dead || n == 10 || math.Hypot(z.X-t.X, z.Y-t.Y) > starReach {
-			continue
+		dx, dy := z.X-x, z.Y-y
+		if d := math.Hypot(dx, dy); !z.Dead && d < r {
+			w.aimAt(dx+0.1, dy)
+			w.cause = ByBlast
+			w.hurtZombie(z, w.trapped(z, dmg), by, true)
+			if !z.Dead {
+				w.shove(z, dx+0.1, dy, 1)
+				if w.rng.IntN(5) == 0 {
+					w.burnZ(z, by)
+				}
+			}
 		}
-		n++
-		bolt(z.X, z.Y)
-		w.aimAt(z.X-t.X+0.1, z.Y-t.Y)
-		w.cause = BySpecial
-		w.hurtZombie(z, w.trapped(z, 3), t.By, true)
 	}
 	for _, q := range w.Players {
-		if !q.Dead && t.Life < 100 && t.Life%18 == 0 && math.Hypot(q.X-t.X, q.Y-t.Y) < starReach/2 {
-			bolt(q.X, q.Y)
-			q.pushedBy = t.By
-			w.hurtPlayer(q, 20, t.By, -1)
+		dx, dy := q.X-x, q.Y-y
+		if d := math.Hypot(dx, dy); !q.Dead && d < r*0.7 {
+			q.push(dx/(d+1)*1.5, dy/(d+1)*1.5)
+			q.pushedBy = by
+			w.hurtPlayer(q, 10, by, -1)
 		}
 	}
-	return true
 }

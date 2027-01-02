@@ -74,7 +74,7 @@ func (w *World) enter(c int) int32 {
 	if w.careful && w.Naughty(c) {
 		return 400
 	}
-	if t == Yule {
+	if t == Yule || t == Hulk {
 		return 1
 	}
 	if t == Rock && w.careful && w.Phase == Day && !w.laden { // a Santa gets over it, if slowly
@@ -201,7 +201,9 @@ func (w *World) solve(f *Field, goals []int) {
 }
 
 // passable tells whether a route may go through t, digging or chewing if need be.
-func (w *World) passable(t uint8) bool { return (t != Border || w.high) && (t != Yule || w.toTree) }
+func (w *World) passable(t uint8) bool {
+	return (t != Border || w.high) && (t != Yule && t != Hulk || w.toTree)
+}
 
 func (w *World) updateFlow() {
 	w.flowAge++
@@ -239,7 +241,7 @@ func (w *World) updateFlow() {
 	} else {
 		for l := range w.lanes() {
 			back := w.toLane(l)
-			w.solve(&w.Lanes[l], YuleCells[:])
+			w.solve(&w.Lanes[l], w.bait())
 			way(&w.Lanes[l])
 			back()
 		}
@@ -254,6 +256,17 @@ func (w *World) updateFlow() {
 			}
 		}
 	}
+}
+
+// bait is what the horde is after: the tree, and a mecha that somebody has left alone.
+func (w *World) bait() []int {
+	at := YuleCells[:]
+	for c, t := range w.Map {
+		if t == Hulk {
+			at = append(at[:len(at):len(at)], c)
+		}
+	}
+	return at
 }
 
 // Trace follows a field downhill from c to its goal.

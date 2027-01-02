@@ -88,7 +88,7 @@ func (g *game) draw(screen *ebiten.Image) {
 		if p.Ready && w.Phase == sim.Day {
 			gx.writeS(screen, "READY", x+44, y-60, 30, center, cGreen, 1)
 		}
-		if p.HP < 100 && w.Phase == sim.Night {
+		if p.HP < 100 && w.Phase == sim.Night && !p.Riding {
 			fill(screen, x-23, y+20, 46, 6, rgb{}, 0.6)
 			c := cGreen
 			if p.HP <= 35 {
@@ -96,6 +96,19 @@ func (g *game) draw(screen *ebiten.Image) {
 			}
 			fill(screen, x-22, y+21, 44*math.Max(0, float64(p.HP))/100, 4, c, 0.95)
 		}
+	}
+	for _, m := range w.Mechas { // how much it can take, and how far it goes
+		if m.Z > 0 || m.Doom > 0 {
+			continue
+		}
+		x, y := m.X*4, hudH+m.Y*4+34
+		c := cIce
+		if m.HP < sim.MechaHP/3 {
+			c = cRed
+		}
+		fill(screen, x-42, y, 84, 17, rgb{}, 0.65)
+		fill(screen, x-40, y+2, 80*float64(m.HP)/sim.MechaHP, 6, c, 0.95)
+		fill(screen, x-40, y+10, 80*float64(m.Fuel)/sim.MechaFuel, 5, cGold, 0.95)
 	}
 	if w.TreeMax > 0 && w.Phase != sim.Over && (w.Phase == sim.Night || w.TreeHP < w.TreeMax) {
 		k := float64(w.TreeHP) / float64(w.TreeMax)
@@ -211,13 +224,12 @@ func (g *game) drawHUD(dst *ebiten.Image) {
 			continue
 		}
 		face := look{tint: robes[i], blood: f32(math.Max(p.Blood*0.58, p.Face))}
-		if p.Mecha() {
-			gx.icon(dst, mechaNames[i][0], 4*7+6, x+38, 104, 0.82, face)
-		} else {
+		m := w.Ride(p)
+		if m == nil {
 			gx.icon(dst, santaNames[i], 4*7+6, x+38, 102, 1.12, face)
-			if k := p.Suit - sim.ACap; k >= 0 {
-				gx.icon(dst, gearNames[i][k], 4*2, x+38, 102, 1.12, look{blood: face.blood * 0.6})
-			}
+		} else {
+			gx.icon(dst, "mecha", 4*7+6, x+38, 107, 0.66, look{})
+			gx.icon(dst, pilotNames[i], 4, x+38, 107, 0.66, face)
 		}
 		bar := func(y, h, k, lag float64, c rgb) {
 			fill(dst, x+76, y, 170, h, rgb{}, 0.6)
@@ -229,12 +241,23 @@ func (g *game) drawHUD(dst *ebiten.Image) {
 			hp = cRed
 		}
 		bar(14, 20, float64(p.HP)/100, v.hp[i]/100, hp)
-		if k := p.Protection(); k > 0 { // plate over the red
-			fill(dst, x+76, 14, 170, 9, rgb{}, 0.8)
-			fill(dst, x+76, 14, 170*k, 8, rgb{0.75, 0.85, 1}, 1)
-		}
 		gx.icon(dst, "head0", 0, x+230, 92, 0.6, look{})
 		gx.write(dst, fmt.Sprint(p.Kills), x+232, 90, 28, center, cWhite, 1)
+		if m != nil { // what is left of it, and in it
+			bar(38, 9, float64(m.HP)/sim.MechaHP, 0, cIce)
+			fuel := cGold
+			if m.Fuel < sim.MechaFuel/5 && g.frame/10%2 == 0 {
+				fuel = cRed
+			}
+			bar(58, 9, float64(m.Fuel)/sim.MechaFuel, 0, fuel)
+			gx.write(dst, fmt.Sprintf("FUEL %d%%", (100*m.Fuel+sim.MechaFuel-1)/sim.MechaFuel), x+78, 74, 28, left, fuel, 1)
+			ready := look{tint: rgb{0.3, 0.3, 0.3}, all: 1}
+			if m.Heat == 0 {
+				ready = look{}
+			}
+			gx.icon(dst, "firework", 0, x+196, 94, 1.4, ready)
+			continue
+		}
 		if !w.Armed() { // the one thing in hand
 			if p.Carry > 0 {
 				k := p.Carry - 1
@@ -276,22 +299,12 @@ func (g *game) drawHUD(dst *ebiten.Image) {
 		bar(58, 9, k, 0, rage)
 		for h := range p.Slots { // what is in each hand, and how many more there are to change to
 			sx, it := x+96+float64(h*62), *p.In(h)
-			if it.K == sim.TMittens {
-				fill(dst, sx-3, 92, 6, 6, cGrey, 0.4)
-				continue
-			}
 			gx.icon(dst, "pickup", it.K, sx, 96, 1, look{})
 			if it.N >= 0 {
 				gx.writeS(dst, fmt.Sprint(it.N), sx-6, 97, 20, center, cGold, 1)
 			}
-			more := -1
-			for _, o := range p.Slots[h] {
-				if o.K >= 0 {
-					more++
-				}
-			}
-			if more > 0 {
-				gx.writeS(dst, fmt.Sprint("+", more), sx+22, 93, 24, center, cWhite, 1)
+			if o := p.Next(h); o >= 0 { // and the other one
+				gx.icon(dst, "pickup", p.Slots[h][o].K, sx+28, 76, 0.5, look{})
 			}
 		}
 	}
@@ -408,13 +421,13 @@ func (g *game) drawHelp(dst *ebiten.Image, y float64) {
 	rows := [][6]string{
 		{"", "PAD (PS / XBOX)", "WASD (+ MOUSE)", "ARROWS / NUMPAD", "IJKL"},
 		{"MOVE / AIM", "STICKS", "WASD / MOUSE", "ARROWS", "IJKL"},
-		{"GUN, BY DAY SHOVEL   (OTHER*)", "R2   (R1)", "SPACE, LEFT   (1, WHEEL)", "R.CTRL, 0   (INS, 8)", "B   (O)"},
-		{"MELEE   (OTHER ONE*)", "L2   (L1)", "X, RIGHT   (2)", "HOME, 7   (N-/)", "Y   (8)"},
-		{"TAKE, PLACE.  NIGHT: BAUBLE", "SQUARE / X", "E", "R.SHIFT, 1", "H"},
-		{"DASH      RAGE      KNEEL", "CROSS / A   CIRCLE / B   TRIANGLE / Y", "SHIFT      F      C", "END, 4   PGDN, 5   PGUP, 6", "N      M      U"},
+		{"GUN, BY DAY SHOVEL   (PISTOL*)", "R2   (R1)", "SPACE, LEFT   (1, WHEEL)", "R.CTRL, 0   (INS, 8)", "B   (O)"},
+		{"MELEE   (TEETH*)", "L2   (L1)", "X, RIGHT   (2)", "HOME, 7   (N-/)", "Y   (8)"},
+		{"TAKE, PLACE, SWAP.  BAUBLE", "SQUARE / X", "E", "R.SHIFT, 1", "H"},
+		{"DASH    RAGE    KNEEL, MECHA", "CROSS / A   CIRCLE / B   TRIANGLE / Y", "SHIFT      F      C", "END, 4   PGDN, 5   PGUP, 6", "N      M      U"},
 		{"RELOAD WHEN EMPTY", "WIGGLE THE AIM STICK", "R, OR SHAKE THE MOUSE", "\\, N-+", "COMMA"},
 		{"HO HO HO      WIPE FACE", "L3      R3", "Z      V", "BACKSPACE, 3      9", "T      7"},
-		{"READY      * HOLD: THROW AWAY", "START", "TAB", "DEL, N-ENTER", "6"},
+		{"READY      * HOLD: DROP THE OTHER", "START", "TAB", "DEL, N-ENTER", "6"},
 		{"SAVE THE CHRISTMAS TREE. PALISADES MAKE A CORRIDOR, SPIKES GO INTO PITS, LIGHTS ON SPRUCES AND WALLS DRAW A CROWD - AND BOOM."},
 	}
 	cols := [6]float64{80, 500, 900, 1260, 1640}

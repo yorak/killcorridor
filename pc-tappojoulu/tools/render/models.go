@@ -49,10 +49,6 @@ var builds = [6]build{
 
 // santa looks along +x.
 func santa(kind int, ph float64, walking, carry bool) *model {
-	return geared(kind, 0, ph, walking, carry)
-}
-
-func geared(kind, gear int, ph float64, walking, carry bool) *model {
 	k := builds[kind]
 	m := &model{top: 18 + k.leg}
 	s, c := 0.0, 0.0
@@ -92,24 +88,10 @@ func geared(kind, gear int, ph float64, walking, carry bool) *model {
 	hz := top + k.neck
 	h := func(x, y, z float64) v3 { return b(0.7+(x-0.7)*k.head, y*k.head, hz+z*k.head) }
 	r := k.head
-	m.add(skin, 0, ball(h(0.7, 0, 0), 2.35*r))
-	m.add(beard, 0.5, ell(h(1.7, 0, -1.4), v(1.9, 2.1, 2).mul(r)))
-	m.add(beard, 0.3, limb(h(2.9, -0.9, -0.5), h(2.9, 0.9, -0.5), 0.5*r, 0.5*r))
-	m.add(nose, 0, ball(h(3.15, 0, 0.1), 0.55*r))
-	for _, sd := range []float64{-1, 1} {
-		m.add(black, 0, ball(h(2.75, sd*0.85, 0.7), 0.33*r))
-		m.add(fur, 0.1, limb(h(2.7, sd*0.4, 1.45), h(2.4, sd*1.4, 1.4), 0.25*r, 0.25*r))
-	}
-	if k.hood { // a monk
-		m.add(suit, 0.6, ell(h(-0.3, 0, 0.5), v(2.7, 2.9, 3).mul(r)))
-		m.add(suit, 0.6, limb(h(-1.2, 0, 2.2), h(-2.9, 0, 2.6), 1.5*r, 0.6*r))
+	santaHead(m, k, h, r, s, func(m *mat) *mat { return m })
+	if k.hood {
 		m.add(rope, 0, ring(b(0.2, 0, mid-1), k.belly.y*0.98, 1.04, 0.5))
 		m.add(rope, 0, limb(b(k.belly.x+0.4, 1.4, mid-1), b(k.belly.x+0.2, 1.7, mid-4), 0.4, 0.5))
-	} else {
-		m.add(fur, 0.2, ring(h(0.5, 0, 1.6), 2.15*r, 1, 0.75*r))
-		m.add(suit, 0.4, limb(h(0.4, 0, 2), h(-0.8, 0.2, 4.3), 1.95*r, 1.1*r))
-		m.add(suit, 0.4, limb(h(-0.8, 0.2, 4.3), h(-2.9, 0.5-s*0.4, 3.7), 1.0*r, 0.45*r))
-		m.add(fur, 0, ball(h(-3.4, 0.6-s*0.5, 3.1), 0.95*r))
 	}
 	for _, sd := range []float64{-1, 1} {
 		sh := b(0.4, sd*k.shoulder, top)
@@ -120,28 +102,29 @@ func geared(kind, gear int, ph float64, walking, carry bool) *model {
 		m.add(suit, 0.5, limb(sh, hand, k.sr, 1.05))
 		m.add(fur, 0.1, ball(mix(sh, hand, 0.85), 1.15))
 		m.add(leather, 0, ball(hand, 0.95))
-		if gear == 3 {
-			m.add(wornLivery[kind], 0, ell(sh.add(v(0, sd*0.5, 0.5)), v(k.sr+1.3, k.sr+1.5, k.sr+0.9)))
-			m.add(goldM, 0, ring(sh.add(v(0, sd*0.6, 0.1)), k.sr+1.2, 1.1, 0.25))
-			m.add(plateM, 0, limb(mix(sh, hand, 0.5), mix(sh, hand, 0.86), 1.5, 1.4))
-			m.add(plateM, 0, ball(hand, 1.15))
-		}
-	}
-	if gear == 3 {
-		c := b(0.2, 0, mid)
-		m.add(plateM, 0, ell(c.add(v(0, 0, 0.5)), v(k.belly.x+0.55, k.belly.y+0.5, k.belly.z+0.3)))
-		m.add(goldM, 0, limb(c.add(v(k.belly.x+0.5, 0, -1.4)), c.add(v(k.belly.x*0.75+0.5, 0, k.belly.z*0.7)), 0.3, 0.25))
-		m.add(goldM, 0, ring(c.add(v(0, 0, -0.9)), k.belly.y+0.35, 1.04, 0.32))
-		for i := range 9 { // the skirt
-			a := float64(i) * 2 * math.Pi / 9
-			q := c.add(v(math.Cos(a)*(k.belly.x+0.5), math.Sin(a)*(k.belly.y+0.3), -1.4))
-			m.add(plateM, 0, limb(q, q.add(v(math.Cos(a)*0.5, math.Sin(a)*0.5, -1.5)), 0.95, 0.75))
-		}
-	}
-	if gear > 0 {
-		headgear(m, kind, gear, h, r, k.hood)
 	}
 	return m
+}
+
+// santaHead is the head of one; h are coordinates from the middle of it, r its size, and as says what things are made of.
+func santaHead(m *model, k build, h func(x, y, z float64) v3, r, s float64, as func(*mat) *mat) {
+	m.add(as(skin), 0, ball(h(0.7, 0, 0), 2.35*r))
+	m.add(as(beard), 0.5, ell(h(1.7, 0, -1.4), v(1.9, 2.1, 2).mul(r)))
+	m.add(as(beard), 0.3, limb(h(2.9, -0.9, -0.5), h(2.9, 0.9, -0.5), 0.5*r, 0.5*r))
+	m.add(as(nose), 0, ball(h(3.15, 0, 0.1), 0.55*r))
+	for _, sd := range []float64{-1, 1} {
+		m.add(as(black), 0, ball(h(2.75, sd*0.85, 0.7), 0.33*r))
+		m.add(as(fur), 0.1, limb(h(2.7, sd*0.4, 1.45), h(2.4, sd*1.4, 1.4), 0.25*r, 0.25*r))
+	}
+	if k.hood { // a monk
+		m.add(as(suit), 0.6, ell(h(-0.3, 0, 0.5), v(2.7, 2.9, 3).mul(r)))
+		m.add(as(suit), 0.6, limb(h(-1.2, 0, 2.2), h(-2.9, 0, 2.6), 1.5*r, 0.6*r))
+	} else {
+		m.add(as(fur), 0.2, ring(h(0.5, 0, 1.6), 2.15*r, 1, 0.75*r))
+		m.add(as(suit), 0.4, limb(h(0.4, 0, 2), h(-0.8, 0.2, 4.3), 1.95*r, 1.1*r))
+		m.add(as(suit), 0.4, limb(h(-0.8, 0.2, 4.3), h(-2.9, 0.5-s*0.4, 3.7), 1.0*r, 0.45*r))
+		m.add(as(fur), 0, ball(h(-3.4, 0.6-s*0.5, 3.1), 0.95*r))
+	}
 }
 
 var (
