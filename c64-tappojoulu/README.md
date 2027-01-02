@@ -111,9 +111,20 @@ The icon beside your health bar shows what fire does right now: shovel, spikes, 
 in yellow, or your gun. The gun is blue while holstered by day and white at night. When player 3 or 4 joins, the
 status line switches to four columns, and the time and kill count move to the second line.
 
-By day the sleigh flies in from the top four times, always in this order, and waits 8–18 seconds. It
+By day the sleigh flies in from the top four times, always in this order, and waits 5–18 seconds. It
 carries two items at a time in its bed. Take one, place it and come back (you can't build where the bed stands):
-a new one appears about a second later, twice as fast with two players and four times as fast with four.
+a new one appears after a moment.
+
+The more players, the shorter the day, but the longer the wait for the first sleigh, so that there is time to agree on a plan
+while the route already shows:
+
+| | 1 player | 2 | 3 | 4 |
+|---|---|---|---|---|
+| Day | 72 s | 65 s | 57 s | 50 s |
+| First sleigh lands after | 4.8 s | 4.8 s | 5.4 s | 6 s |
+
+The sleigh brings about 9–10 walls a day for the whole team: a section of wall beside a trap, not a whole fort at once. Players
+who join before the first sleigh change the day to that of the bigger team. Later ones do so the next morning.
 
 | Load | Use |
 |---|---|
@@ -125,23 +136,22 @@ a new one appears about a second later, twice as fast with two players and four 
 - **Day:** at dawn, red dots show the route the monsters will take that night, from their caves to the
   middle of the field. A red X marks something they will break through. The route doesn't change while
   you build, so plan traps along it. Walls and traps left standing shape the next dawn's route.
-  Night falls after about 72 seconds, and anything still in your hands is lost.
+  Then night falls, and anything still in your hands is lost.
 - **Monsters** follow the route until they come within 6 cells of a player, are shot at (a near miss is
   enough) or reach the end. Then they hunt the nearest player. In a crowd some walk beside the route.
 - **Night:** guns overheat, so fire in bursts. Shooting a tree with lights sets it off at once. The lights never hurt the players.
 - **Enemies:**
   - **Krampus:** purple, horned, tongue out. The basic horde.
-  - **Elf** (from night 2, or from night 1 with two or more players): small, green, red cap. Fast and weak.
+  - **Elf** (from night 2): small, green, red cap. Fast and weak.
   - **Snowman:** top hat, red eyes, dynamite belt. Explodes when killed, so kill it at range. The blast hurts
     you and breaks walls.
   - **Troll:** a lump of blue ice. Tough and breaks walls fast.
-  - **Grand Krampus** (*Suurkrampus*, from night 5, night 4 with two players, 3 with three or 2 with four): 2×2 cells, with long horns, a
+  - **Grand Krampus** (*Suurkrampus*, from night 5, or night 4 with two or more players): 2×2 cells, with long horns, a
     chain and a stolen Santa hat. It rips out walls, trees and boulders in its way and throws the walls at you.
     Ripping one out stuns it for a moment. Step aside when you see a wall coming; it stays standing where it
     lands. Every hit makes the Grand Krampus flinch, so concentrated fire brings it down early, and so does one
     spruce with lights. It turns yellow when half dead.
-- **Dawn** gives +40 hp, grows three new spruces and brings a fallen player back with 50 hp. Monsters
-  sometimes drop a candy cane (+30 hp).
+- **Dawn** gives +40 hp, grows three new spruces and brings a fallen player back with 50 hp. Nothing else heals.
 - **Game over:** fire starts a new game with the same players. After 40 seconds the title returns.
 - **Combos:** kills in quick succession form a chain. The 3rd, 5th, 8th and 12th kill of a chain start
   1.5 s of bullet time: monsters move at quarter speed, players at half speed, guns fire at full speed and
@@ -149,8 +159,9 @@ a new one appears about a second later, twice as fast with two players and four 
   players scored in a short chain, it is JOULUDUO!. After bullet time there is a 5 s break before the next.
 - **Difficulty:** each kind of monster is equally tough, fast and strong every night. Later nights bring more
   of them, faster, with more of the nasty kinds. Each number of players has its own numbers (`dif` in
-  `main.c`). Night 1 has 18, 36, 56 and 76 monsters for one to four players, and each later night adds 9, 22, 34 or 46,
-  up to 200.
+  `main.c`). Night 1 has 17, 26, 34 and 40 monsters for one to four players, and each later night adds 7, 18, 24 or 28,
+  up to 200. The kinds arrive one night at a time: only Krampuses on night 1, elves and snowmen on night 2, trolls on
+  night 3 and the Grand Krampus on night 4 (5 alone).
 - **Boxing monsters in doesn't work:** they chew through wooden walls, and boulders never seal a cave (the
   game checks each new field and draws another if they do).
 
@@ -263,7 +274,8 @@ VICE requirements are the same as in the [base game](../c64-tappokaytava/README.
 | `python3 test/screenshots.py` | Title, sleigh, day, lights, night and present screenshots. `rally`: the rally English title |
 | `python3 test/sound.py night 3 12` then `python3 test/pitch.py snd_night.wav 3.4 12 0.16 300 1000` | Records a WAV in real time and prints the dominant pitches (needs numpy) |
 | `python3 test/demo.py` | Records the demo to `demo.wav`. Convert it with `ffmpeg -ss 2.3 -i demo.wav -af loudnorm -ac 1 -b:a 128k demo.mp3` |
-| `python3 test/bal.py <1p–4p> <build\|novice\|shoot\|nshoot\|idle\|greedy\|drunk\|pacifist> <seeds> <port> [last night] [first night] [gun 0–3]` | Bot plays until it dies. With a gun number it keeps that gun and ignores presents |
+| `python3 test/bal.py <1p–4p> <build\|novice\|shoot\|nshoot\|idle\|greedy\|drunk\|pacifist\|human> <seeds> <port> [last night] [first night] [gun 0–3]` | Bot plays until it dies. With a gun number it keeps that gun and ignores presents |
+| `python3 test/human.py <1–4> <games> [mix\|sharp\|casual\|slow] [at a time]` | Groups of human-like bots: game length, close calls, nights won after somebody fell, waiting while dead, combos, how each night hurts |
 
 The bot (`bot.h`, only in `tkbot.prg`) plays through the joystick bits alone. By day it fetches
 items one by one and builds a ring of wooden walls with one opening to the east, puts pits and
@@ -271,27 +283,29 @@ spikes on the dawn route, and lights in spruces, preferably beside the route. It
 swaps the pyssy for the first gun it finds. At night it lines up shots, backs off while firing, and
 flees when the gun is hot. `shoot` skips the building, `idle` does
 nothing, and `novice` and `nshoot` stand still half the time. `greedy` builds too, but opens every present first and
-always swaps its gun. `drunk` staggers about and fires at random. `pacifist` builds by day and only runs away at night. The `DIF` environment variable tries out
+always swaps its gun. `drunk` staggers about and fires at random. `pacifist` builds by day and only runs away at night.
+`human` builds and shoots like a person: it reacts 0.2–0.56 s late, drifts off now and then, aims or builds in the wrong
+place, side-steps into line with a monster and runs when it is badly hurt. `human.py` draws a personality for each player. The `DIF` environment variable tries out
 other difficulty numbers for that number of players. The bot build has no sound.
 
-Results as the night the last player fell. The bot starts from night 1 and opens presents:
+Groups of human-like bots with mixed personalities, 8 games each (`human.py`):
 
-| Bot | 1 player, seeds 1–6 | 2 players, seeds 1–6 | 3 players, seeds 1–3 | 4 players, seeds 1–3 |
+| | 1 player | 2 | 3 | 4 |
 |---|---|---|---|---|
-| Good builder | 6, 7, 6, 4, 7, 8 | 8, 6, 8, 7, 6, 6 | 6, 7, 8 | 9+, 7+, 5 |
-| Greedy builder (`greedy`) | 7, 5, 7, 7, 5, 6 | 6, 6, 6, 7, 6, 7 | – | – |
-| Clumsy builder (`novice`) | 4, 4, 4, 4, 5, 4 | 6, 4, 4, 5, 4, 3 | – | – |
-| Only shoots | 3, 4, 6, 5, 4, 6 | 5, 8, 4, 6, 6, 5 | 5, 10+, 4 | 10+, 8, 6 |
-| Only shoots, clumsy (`nshoot`, seeds 1–3) | 2, 2, 2 | 2, 3, 3 | 3, 3, 2 | 3, 4, 2 |
-| Pacifist (`pacifist`, seeds 1–3) | 2, 1, 1 | 2, 1, 1 | – | – |
-| Drunk (`drunk`, seeds 1–3) | 1, 1, 1 | 1, 1, 1 | – | – |
+| The last one falls on night | 3–5 | 4–5 | 4–5 | 4–5 |
+| Game length, minutes | 5–9 | 6–8 | 6–9 | 6–8 |
+| Times a player gets to 30 hp or less and still sees the dawn, per game | 0.5 | 1.2 | 1.4 | 1.1 |
+| Nights won after somebody fell, per game | – | 0.5 | 0.5 | 0.8 |
+| Share of the game spent fallen | 1% | 2% | 4% | 6% |
+| Health lost per player on nights 1, 2, 3, 4 | 2, 27, 41, 76 | 5, 67, 93, 109 | 12, 36, 86, 150 | 10, 39, 81, 146 |
 
-`+`: still alive when the test's time ran out.
+Bots that never make mistakes last longer, 1–2 games each: the good builder until night 7 alone and with two players, 5 with three
+and 7 with four. Three that only shoot fell on night 6, four on nights 6 and 8.
 
-Presents used to come from every sleigh, with a day 4 seconds shorter. The same bots on that rule (48 pairs of games with
+Presents used to come from every sleigh, with a day 4 seconds shorter. The bots on that rule (48 pairs of games with
 one and two players) lasted on average 0.4 nights less, so presents once a day do not make the game harder for them.
 
 Under the heaviest load (`stress.py`: night 8, full field, everyone moving and firing) one player gets about 49 fps with
-36 monsters, two about 49 and three about 47 with 28, and four about 37 with 36, the caps for each number of players.
+36 monsters, two about 48 with 28, three about 44 with 32 and four about 38 with 36, the caps for each number of players.
 By day four players get nearly the full 50.
 Path updates take about 2 s, 3 s with four players.

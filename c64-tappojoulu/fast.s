@@ -191,7 +191,7 @@ _drawc:
         eor #MAPH ^ TVH
         sta p1+1
         lda df
-        and #2+4+8+128+1
+        and #2+8+128+1
         bne @thing
         lda (p1),y
         clc
@@ -213,12 +213,6 @@ _drawc:
         lda (p1),y
         tax
         lda gchr,x
-        jmp @store
-:       and #4
-        beq :+
-        lda #8+1
-        sta _d_cl
-        lda #137
         jmp @store
 :       lda df
         and #8

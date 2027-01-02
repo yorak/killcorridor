@@ -185,7 +185,7 @@ def cargo(port):
             v.setpl(0, 'px', 164, 0, 88); v.joy(R); v.wait_frames(22); v.joy(0)
             check('kävely lavalle: lapio käteen', v.pl(0, 'item') == 1, v.pl(0, 'px'))
         v.setpl(0, 'px', 188, 0, 88)  # lavan keskellä kumpikin paikka on ulottuvilla
-        v.wait_frames(60)
+        v.wait_frames(100)  # seinä uusiutuu 85 ruudussa
         check('tavara %d lavalta käteen' % k, v.pl(0, 'item') == k and v.pl(1, 'item') == 0, (v.pl(0, 'item'), v.pl(1, 'item')))
         check('kaksi esillä', slots() == 2 and bed() == (True, True), (slots(), bed()))
         if k == 2:
@@ -198,13 +198,13 @@ def cargo(port):
             check('uusi ilmestyy pian', e == 0 and v.pl(0, 'item') == 2)
             v.wait_frames(100); check('varasto täyttyy kahteen', slots() == 2)
         if k == 3:  # kumpikin kärkkyy tyhjää rekeä: tavarat jakautuvat
-            v.setpl(1, 'px', 188, 0, 88); got = [0, 0]
-            for _ in range(120):
+            give(v, 0, 0); v.setpl(1, 'px', 188, 0, 88); got = [0, 0]
+            for _ in range(230):  # seiniä tulee kahdelle yksi 85 ruudussa
                 for p in (0, 1):
                     if v.pl(p, 'item'):
                         got[p] += 1; give(v, p, 0)
                 v.wait_frames(2)
-            check('kaksi noutajaa saa saman verran', min(got) >= 4 and abs(got[0] - got[1]) <= 1, got)
+            check('kaksi noutajaa saa saman verran', min(got) >= 3 and abs(got[0] - got[1]) <= 1, got)
             v.setpl(1, 'item', 0, 0); v.setpl(1, 'px', 300 & 255, 1)
     v.setpl(0, 'px', 180, 0, 108); give(v, 0, 3); v.joy(U); v.wait_frames(2); v.joy(F); v.wait_frames(4); v.joy(0)
     check('lavan paikalle ei voi rakentaa', v.pl(0, 'item') and not any(v.peek(MAP + y * 40 + 22 + x)[0] for x in range(3) for y in (9, 10, 11)))
@@ -677,11 +677,13 @@ def quad(port):
     v.joy(R, R, R, R); v.wait_frames(6); v.joy(0, 0, 0, 0)
     while v.peek('frame')[0] & 31 != 4: v.wait_frames(1)
     cu = [v.peekw(v.addr('curc') + 2 * p) for p in range(4)]
-    check('kohdemerkit pelaajien edessä', all(c == cell(v, p) + 1 and v.peek(0xC050 + c)[0] == 35 and v.peek(0xD850 + c)[0] & 15 == 5 for p, c in enumerate(cu)), (cu, [cell(v, p) for p in range(4)]))
+    check('kohdemerkit pelaajien edessä', all(c == cell(v, p) + 1 and v.peek(0xC050 + c)[0] == 39 and v.peek(0xD850 + c)[0] & 15 == 5 for p, c in enumerate(cu)), (cu, [cell(v, p) for p in range(4)]))
     v.shot(SC + 'p_nelja2.png')
+    ic = v.peek(0xC800 + 39 * 8, 32); v.wait_frames(40)
+    check('lumisade ei koske kohdemerkkeihin', v.peek(0xC800 + 39 * 8, 32) == ic and ic[:2] == [0x3C, 0x24], ic)
     for p in range(4): v.setpl(p, 'item', 0)
-    v.wait_frames(4); check('merkit pois tavaran mukana', not any(35 <= c <= 38 for c in v.peek(0xC050, 920)))
-    v.poke('sl_item', 4); v.poke('sl_t', 90, 0); v.poke('ngift', 0);  # päivän viimeinen reki
+    v.wait_frames(4); check('merkit pois tavaran mukana', not any(39 <= c <= 42 for c in v.peek(0xC050, 920)))
+    v.poke('day_t', 2180 & 255, 2180 >> 8); v.poke('sl_item', 4); v.poke('sl_t', 90, 0); v.poke('ngift', 0)  # päivän viimeinen reki; seuraava kutsu vasta 290 ruudun päästä
     v.wait_frames(25); v.shot(SC + 'p_nelja3.png')
     check('lahja lentää neljänkin aikana', v.peek('pr_n')[0] == 3 and v.peek('pr_t')[0] and v.peek(0xD015)[0] & 0xFF == 0xFF and v.peek(0xC3FF)[0] == 152, (v.peek('pr_n'), v.peek('pr_t'), v.peek(0xD015)))
     v.wait_frames(85); v.shot(SC + 'p_nelja4.png'); check('neljä lahjaa, reki lentää', v.peek('ngift')[0] == 4 and v.peek('sl_st')[0] == 3 and v.peek(0xD01C)[0] == 0xFF and v.peek(0xC3F8, 8)[4:] in ([149, 149, 151, 153], [150, 150, 151, 153]), (v.peek('ngift'), v.peek(0xC3F8, 8)))
@@ -696,7 +698,62 @@ def quad(port):
     v.quit()
 
 
-T = dict(adapter=adapter, quad=quad, giant=giant,spikes=spikes,  boxin=boxin, ports=ports, cargo=cargo, tools=tools, coop=coop, guns=guns, combo=combo, route=route)
+def crew(port):
+    """Pelaajamäärän päivä ja yöt: suunnitteluaika, päivän pituus, rajallinen lasti, uudet lajit yö kerrallaan, aamun apu, ei karkkikeppejä."""
+    v = boot(port, (16, 16, 16, 16)); v.wait_frames(3)
+    d0 = v.peekw('day_t'); check('neljän päivä on 2510 ruutua', 2480 <= d0 <= 2510, d0)
+    seen, pieces = [], {}
+    for p in range(4): v.setpl(p, 'px', 188, 0, 88)  # kaikki lavalla: jokainen uusi tavara lähtee heti
+    while v.peek('phase')[0] == 1:
+        v.wait_frames(4); st, it = v.peek('sl_st')[0], v.peek('sl_item')[0]
+        if st == 2:
+            if it not in seen: seen.append(it); check('reki %d laskeutuu' % it, abs(2510 - v.peekw('day_t') - (300, 680, 1210, 1755)[it - 1]) <= 6, 2510 - v.peekw('day_t'))
+            if it > 1:
+                for p in range(4):
+                    if v.pl(p, 'item') == it: pieces[it] = pieces.get(it, 0) + 1; give(v, p, 0)
+        if it == 4 and st == 3: break
+    check('lastit järjestyksessä', seen == [1, 2, 3, 4], seen)
+    check('piikkejä noin 11, seiniä noin 9', 10 <= pieces[2] <= 13 and 8 <= pieces[3] <= 11, pieces)
+    t = v.peekw('day_t'); check('viimeisen reen jälkeen 10 s', 480 <= t <= 500, t)
+    kinds = {}
+    for n in range(1, 5):
+        v.poke('night', n - 1); v.poke('day_t', 1, 0); v.poke('phase', 1); v.wait_frames(3)
+        check('yön %d hirviömäärä' % n, v.peek('to_spawn')[0] == 12 + 28 * n, v.peek('to_spawn'))
+        v.poke('gi_n', 0); ks = set()
+        for _ in range(60):
+            for p in range(4): v.setpl(p, 'php', 100)
+            v.poke('spawn_int', 2); v.wait_frames(12); nz = v.peek('nz')[0]
+            z = v.peek('zlist', nz) if nz else []; zt = v.peek('zt', 36); ks |= {zt[i] for i in z}
+            if nz > 20:  # tilaa uusille: kentän hirviöt pois
+                for i in range(36): v.poke(v.addr('zt') + i, 255)
+                v.poke('nz', 0); v.poke('dbg_cmd', 1)
+                for y in range(23): v.poke(OCC + y * 40, *[0] * 40)  # koko kenttä kerralla olisi monitorille liian pitkä rivi
+                v.poke('to_spawn', 100)
+        kinds[n] = ks
+    check('kaadetuista ei jää mitään poimittavaa', not any(f & 4 for f in v.peek(FL, 920)))
+    check('yönä 1 vain krampuksia', kinds[1] == {0}, kinds)
+    check('yönä 2 lisäksi tontut ja lumiukot', kinds[2] == {0, 1, 3}, kinds)
+    check('yöstä 3 myös peikot', kinds[3] == {0, 1, 2, 3}, kinds)
+    v.quit()
+    for np, day in ((1, 3590), (2, 3230), (3, 2870)):
+        v = boot(port + 100 * np, [16] * np); v.wait_frames(3)
+        d0 = v.peekw('day_t'); check('%d pelaajan päivä' % np, day - 60 <= d0 <= day, d0)
+        if np == 1:  # muut mukaan ennen ensimmäistä rekeä: päivä vaihtuu neljän päiväksi, myöhemmin ei
+            for p, d in ((1, 3230), (2, 2870), (3, 2510)):
+                e = v.peekw('day_t'); v.joy(*[16 * (q == p) for q in range(4)]); v.wait_frames(3); v.joy(0, 0, 0, 0); v.wait_frames(3)
+                check('%d. liittyi, päivä on uuden porukan' % (p + 1), abs((d + 360 - e) - (d - v.peekw('day_t'))) <= 8 and v.peek('crew')[0] == p, (e, v.peekw('day_t')))
+        if np == 2:
+            while not v.peek('sl_st')[0]: v.wait_frames(10)
+            v.joy(0, 0, 16, 0); v.wait_frames(3); check('reen jälkeen liittynyt ei vaihda päivää', v.pl(2, 'on') == 1 and v.peek('crew')[0] == 1)
+            v.joy(0, 0, 0, 0)
+        for n, h in ((3, 40), (7, 40)) if np == 3 else ():  # aamun apu on joka yö sama
+            v.poke('night', n - 1); v.poke('phase', 1); v.poke('day_t', 1, 0); v.wait_frames(3)
+            v.setpl(0, 'php', 30); v.setpl(1, 'php', 0); v.wait_frames(5); v.poke('to_spawn', 0); v.wait_frames(30)
+            check('aamu %d: +%d, kaatunut %d' % (n, h, 50), (v.pl(0, 'php'), v.pl(1, 'php')) == (30 + h, 50), (v.pl(0, 'php'), v.pl(1, 'php')))
+        v.quit()
+
+
+T = dict(crew=crew, adapter=adapter, quad=quad, giant=giant,spikes=spikes,  boxin=boxin, ports=ports, cargo=cargo, tools=tools, coop=coop, guns=guns, combo=combo, route=route)
 if __name__ == '__main__':
     if len(sys.argv) > 2 and sys.argv[1] == '-one':
         T[sys.argv[2]](6700 + list(T).index(sys.argv[2]))

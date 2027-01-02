@@ -441,14 +441,14 @@ pat('k_toe', 'r/8 itoe B5/2 r/6')
 pat('d_cr16', 'icrash C4/16')
 
 
-SONGS = [  # (nimi, tempo ruutua/askel, groove, suotimen pohja, seuraava, resonanssi+äänet, tyyppi, nopeutus, äänet)
+SONGS = [  # (nimi, tempo ruutua/askel, groove, suotimen pohja, seuraava, resonanssi+äänet, tyyppi, nopeutus (yöt neljännestä alkaen, päivät kerran jokaista lisäpelaajaa kohti), äänet)
     ('title', 6, 0, 0x30, 255, 0xa4, 0x1f, 0, title),
     ('day', 5, 1, 0x40, 255, 0xa4, 0x1f, 0, day),
     ('night', 4, 0, 0x30, 255, 0xa4, 0x1f, 1, night),
     ('dawn', 5, 0, 0x40, 1, 0xa4, 0x1f, 0, dawn),
     ('death', 8, 0, 0x20, 255, 0xa4, 0x1f, 0, death),
-    ('tree', 7, 0, 0x38, 255, 0x84, 0x1f, 0, tree),
-    ('sleeves', 8, 0, 0x28, 255, 0xc4, 0x1f, 0, sleeves),
+    ('tree', 7, 0, 0x38, 255, 0x84, 0x1f, 0.75, tree),
+    ('sleeves', 8, 0, 0x28, 255, 0xc4, 0x1f, 0.8125, sleeves),
     ('god', 3.75, 0, 0x38, 255, 0xc4, 0x1f, 0.75, god),
     ('troll', 5.5, 0, 0x18, 255, 0xd4, 0x1f, 0.75, troll),
 ]
