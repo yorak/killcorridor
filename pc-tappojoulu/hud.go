@@ -210,7 +210,15 @@ func (g *game) drawHUD(dst *ebiten.Image) {
 			gx.write(dst, fmt.Sprintf("SQUAD %d", len(w.Squad(i))), x+88, 58, 38, left, cWhite, 1)
 			continue
 		}
-		gx.icon(dst, santaNames[i], 4*7+6, x+38, 102, 1.12, look{tint: robes[i], blood: f32(math.Max(p.Blood*0.58, p.Face))})
+		face := look{tint: robes[i], blood: f32(math.Max(p.Blood*0.58, p.Face))}
+		if p.Mecha() {
+			gx.icon(dst, mechaNames[i][0], 4*7+6, x+38, 104, 0.82, face)
+		} else {
+			gx.icon(dst, santaNames[i], 4*7+6, x+38, 102, 1.12, face)
+			if k := p.Suit - sim.ACap; k >= 0 {
+				gx.icon(dst, gearNames[i][k], 4*2, x+38, 102, 1.12, look{blood: face.blood * 0.6})
+			}
+		}
 		bar := func(y, h, k, lag float64, c rgb) {
 			fill(dst, x+76, y, 170, h, rgb{}, 0.6)
 			fill(dst, x+76, y, 170*math.Max(0, math.Min(1, lag)), h, cWhite, 0.8)
@@ -221,6 +229,10 @@ func (g *game) drawHUD(dst *ebiten.Image) {
 			hp = cRed
 		}
 		bar(14, 20, float64(p.HP)/100, v.hp[i]/100, hp)
+		if k := p.Protection(); k > 0 { // plate over the red
+			fill(dst, x+76, 14, 170, 9, rgb{}, 0.8)
+			fill(dst, x+76, 14, 170*k, 8, rgb{0.75, 0.85, 1}, 1)
+		}
 		gx.icon(dst, "head0", 0, x+230, 92, 0.6, look{})
 		gx.write(dst, fmt.Sprint(p.Kills), x+232, 90, 28, center, cWhite, 1)
 		if !w.Armed() { // the one thing in hand

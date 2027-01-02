@@ -817,13 +817,13 @@ func (b *Bot) fight(w *World, p *Player, in *Input) {
 	if b.Smart && ad > 20 && t.gnaw <= w.Tick && patient && !w.Sees(p.X, p.Y, t.X, t.Y) && p.Gun() != WNailer {
 		return // no holes in our own wall
 	}
-	if b.Smart && p.Gun() == WRocket && (ad < 45 || !w.Sees(p.X, p.Y, t.X, t.Y)) {
-		return // that would be our own wall, or our own beard
-	}
-	reach := gunReach[p.Gun()]
 	if w.Tick/2%12 == p.Idx && b.bestGun(p, ad) != p.Gun() { // tap on until it comes up
 		in.Next = true
 	}
+	if b.Smart && blasts(p.Gun()) && (ad < tooClose || !w.Sees(p.X, p.Y, t.X, t.Y)) {
+		return // that would be our own wall, or our own beard
+	}
+	reach := gunReach[p.Gun()]
 	in.Fire = ad < reach && !p.fireLock && !(patient && b.spoils(w, p, math.Atan2(in.AY, in.AX))) && !(b.Tricks && p.Gun() <= WRifle && p.Heat > 85)
 	b.handy(w, p, near, in)
 	if p.Grenades > 0 && w.Tick/2%15 == p.Idx*2 {
@@ -987,14 +987,23 @@ func (b *Bot) Idle() int { return b.idle }
 
 // how far bots shoot with each gun, and how much they like each weapon
 var (
-	gunReach = [NWeapons]float64{140, 150, 55, 55, 170, 115, 50, 110, 85, 140}
+	gunReach = [NWeapons]float64{140, 150, 55, 55, 170, 115, 50, 110, 85, 140, 110, 160, 150, 95, 130}
 	taste    = [NWeapons]int{WPistol: 0, WRifle: 3, WShotgun: 3, WFlamer: 3, WRocket: 3, WNailer: 2, WFreezer: 2, WHook: 1,
-		WLights: 4, WMinigun: 4, TMittens: 0, TBaubles: 2, TChainsaw: 3, THammer: 1, TBlower: 1}
+		WLights: 4, WMinigun: 4,
+		WSaws: 5, WRail: 6, WGeese: 5, WGlobe: 7, WBfg: 8, TMittens: 0, TBaubles: 2, TChainsaw: 3, THammer: 1, TBlower: 1, TSabre: 4}
 )
+
+// blasts tells whether gun k is no good close by: nearer than tooClose it would be the end of one's own beard.
+func blasts(k int) bool { return k == WRocket || k == WGlobe || k == WBfg }
+
+const tooClose = 42
 
 // bestGun is the right tool for the distance; the one in hand if there is no better.
 func (b *Bot) bestGun(p *Player, dist float64) int {
 	worth := func(k int) float64 {
+		if b.Smart && blasts(k) && dist < tooClose {
+			return -2
+		}
 		if dist < gunReach[k] {
 			return float64(taste[k])
 		}
@@ -1014,6 +1023,9 @@ func (b *Bot) fancies(p *Player, d *Drop) bool {
 	if d.K < 0 {
 		return true
 	}
+	if IsArmor(d.K) {
+		return d.K > p.Suit || d.K == p.Suit && d.N > p.Armor
+	}
 	if it := p.slot(d.K); it != nil {
 		return it.N > 0 && it.N < weaponAmmo[d.K]
 	}
@@ -1022,7 +1034,7 @@ func (b *Bot) fancies(p *Player, d *Drop) bool {
 
 // handy is what to do with the left hand when they come close.
 func (b *Bot) handy(w *World, p *Player, near float64, in *Input) {
-	reach := [NWeapons]float64{TMittens: 13, TChainsaw: 15, THammer: 16, TBlower: 34}[p.Tool()]
+	reach := [NWeapons]float64{TMittens: 13, TChainsaw: 15, THammer: 16, TBlower: 34, TSabre: 20}[p.Tool()]
 	if near < 30 && reach == 0 && p.Next(Tools) >= 0 && w.Tick/2%12 == p.Idx {
 		in.Next2 = true
 	}

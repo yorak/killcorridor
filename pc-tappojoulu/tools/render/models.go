@@ -49,6 +49,10 @@ var builds = [6]build{
 
 // santa looks along +x.
 func santa(kind int, ph float64, walking, carry bool) *model {
+	return geared(kind, 0, ph, walking, carry)
+}
+
+func geared(kind, gear int, ph float64, walking, carry bool) *model {
 	k := builds[kind]
 	m := &model{top: 18 + k.leg}
 	s, c := 0.0, 0.0
@@ -116,6 +120,26 @@ func santa(kind int, ph float64, walking, carry bool) *model {
 		m.add(suit, 0.5, limb(sh, hand, k.sr, 1.05))
 		m.add(fur, 0.1, ball(mix(sh, hand, 0.85), 1.15))
 		m.add(leather, 0, ball(hand, 0.95))
+		if gear == 3 {
+			m.add(wornLivery[kind], 0, ell(sh.add(v(0, sd*0.5, 0.5)), v(k.sr+1.3, k.sr+1.5, k.sr+0.9)))
+			m.add(goldM, 0, ring(sh.add(v(0, sd*0.6, 0.1)), k.sr+1.2, 1.1, 0.25))
+			m.add(plateM, 0, limb(mix(sh, hand, 0.5), mix(sh, hand, 0.86), 1.5, 1.4))
+			m.add(plateM, 0, ball(hand, 1.15))
+		}
+	}
+	if gear == 3 {
+		c := b(0.2, 0, mid)
+		m.add(plateM, 0, ell(c.add(v(0, 0, 0.5)), v(k.belly.x+0.55, k.belly.y+0.5, k.belly.z+0.3)))
+		m.add(goldM, 0, limb(c.add(v(k.belly.x+0.5, 0, -1.4)), c.add(v(k.belly.x*0.75+0.5, 0, k.belly.z*0.7)), 0.3, 0.25))
+		m.add(goldM, 0, ring(c.add(v(0, 0, -0.9)), k.belly.y+0.35, 1.04, 0.32))
+		for i := range 9 { // the skirt
+			a := float64(i) * 2 * math.Pi / 9
+			q := c.add(v(math.Cos(a)*(k.belly.x+0.5), math.Sin(a)*(k.belly.y+0.3), -1.4))
+			m.add(plateM, 0, limb(q, q.add(v(math.Cos(a)*0.5, math.Sin(a)*0.5, -1.5)), 0.95, 0.75))
+		}
+	}
+	if gear > 0 {
+		headgear(m, kind, gear, h, r, k.hood)
 	}
 	return m
 }

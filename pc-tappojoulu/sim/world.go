@@ -164,6 +164,17 @@ const (
 	EvHack   // the shovel takes a body of type N off the spikes
 	EvHerd   // N 0: the ground shakes at X, 1: the reindeer are there
 	EvHoof   // a reindeer runs somebody over
+	EvCharge // N is the gun that hums
+	EvBeam   // the railgun, to X2, Y2
+	EvRing   // a saw blade off a wall
+	EvHonk   // N 1: out of the gun, 0: a peck
+	EvSuck   // a snow globe breaks open
+	EvBurst  // and closes
+	EvBfg
+	EvSlash
+	EvClank   // armor takes N damage
+	EvShatter // the last of armor N
+	EvStomp
 )
 
 // Event tells the front end about something worth drawing or hearing.
@@ -236,6 +247,7 @@ type World struct {
 	Bundles  []*Bundle
 	Grenades []*Grenade
 	Rockets  []*Rocket
+	Toys     []*Toy
 	booms    []boom
 	Sleigh   Sleigh
 	Herd     Herd
@@ -776,6 +788,7 @@ func (w *World) Update(in []Input) {
 	w.updateSleigh()
 	w.updateBundles()
 	w.updateRockets()
+	w.updateToys()
 	w.updateFire()
 	w.updateGifts()
 	w.updateDrops()

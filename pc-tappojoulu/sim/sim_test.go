@@ -1235,7 +1235,7 @@ func TestOneOfEveryWeapon(t *testing.T) {
 	if p.Has(TMittens) {
 		t.Fatal("mittens over the tools")
 	}
-	for h, all := range [2]int{WMinigun, 3} { // the pistol is not among them here
+	for h, all := range [2]int{WBfg, 4} { // the pistol is not among them here
 		seen := map[int]bool{}
 		for range all {
 			seen[p.In(h).K] = true
@@ -1308,7 +1308,14 @@ func TestPresentsHoldWeapons(t *testing.T) {
 			}
 		}
 	}
-	if len(seen) != 12 {
+	if len(seen) != 9 { // tiers 1 and 2, and the cap
+		t.Fatalf("%d kinds", len(seen))
+	}
+	w.NightNo = 9
+	for range 1500 {
+		seen[w.randomGift().K] = true
+	}
+	if len(seen) != NItems-3 { // all but the pistol, the mittens and the baubles
 		t.Fatalf("%d kinds", len(seen))
 	}
 }

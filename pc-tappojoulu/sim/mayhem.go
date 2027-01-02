@@ -173,6 +173,9 @@ func (w *World) toss(p *Player) {
 
 // push gives a Santa a shove; ice carries it on, pits and spikes end it.
 func (p *Player) push(vx, vy float64) {
+	if p.Mecha() { // a ton and a half of Christmas spirit
+		vx, vy = vx*0.2, vy*0.2
+	}
 	p.VX += vx
 	p.VY += vy
 	if l := math.Hypot(p.VX, p.VY); l > 3.6 {
@@ -273,7 +276,9 @@ func (w *World) bite(c int) int {
 // hazards applies the ground under a Santa.
 func (w *World) hazards(p *Player, c, was int) {
 	t := w.Map[c]
-	if w.sharp(c) && c != was && p.spiked == 0 {
+	if p.Mecha() && (t == Pit || t == Spike) {
+		// walks right over them
+	} else if w.sharp(c) && c != was && p.spiked == 0 {
 		p.spiked = 90
 		w.ev(EvImpale, p.X, p.Y, p.Idx, 9)
 		if w.HP[c]--; w.HP[c] <= 0 {

@@ -41,6 +41,8 @@ type Player struct {
 	Grenades int
 	Carry    int // kind + 1, 0 = empty hands
 	CarryN   int
+	Suit     int // the armor worn, a K of Drop, or 0
+	Armor    int // what it still takes
 	Ready    bool
 	Blood    float64 // 0..1, how soaked the suit is
 	Walk     float64 // distance walked, drives the leg animation
@@ -316,6 +318,9 @@ func (w *World) updatePlayer(p *Player, in Input) {
 		}
 		if p.DashT == 0 {
 			p.lastCell = -1 // landed
+			if p.Mecha() {
+				w.stomp(p)
+			}
 		}
 	} else if p.Moving {
 		v := 1.1
@@ -325,6 +330,9 @@ func (w *World) updatePlayer(p *Player, in Input) {
 		if p.Carry > 0 && !p.HasShovel() {
 			v = 0.95
 		}
+		if p.Mecha() {
+			v *= 0.9
+		}
 		if p.Burn > 0 {
 			v *= 1.25
 		}
@@ -332,7 +340,7 @@ func (w *World) updatePlayer(p *Player, in Input) {
 			v = 0
 		} else if t == Water {
 			v *= 0.5
-		} else if t == Pit || t == Spike {
+		} else if (t == Pit || t == Spike) && !p.Mecha() {
 			v *= 0.45
 		} else if t == Ice { // no grip: steering only bends the slide
 			p.VX += in.MX * 0.055
@@ -403,7 +411,9 @@ func (w *World) updatePlayer(p *Player, in Input) {
 		w.dropCarry(p)
 		p.fireLock = true
 	} else if in.Fire && p.Carry == 0 && !p.fireLock && p.fireCD == 0 && p.Gun() > WRifle {
-		w.special(p, in.Assist)
+		if !w.Dry(p) {
+			w.special(p, in.Assist)
+		}
 	} else if in.Fire && p.Carry == 0 && !p.fireLock && !p.Overheat && p.fireCD == 0 && !w.Dry(p) {
 		w.shoot(p, in.Assist)
 	}
@@ -419,6 +429,9 @@ func (w *World) updatePlayer(p *Player, in Input) {
 		w.tool(p, alt)
 	}
 
+	if in.Fire && p.Mecha() && p.Carry == 0 && !p.fireLock && w.Armed() {
+		w.turret(p, in.Assist)
+	}
 	if !in.Fire && p.Spin > 0 {
 		p.Spin--
 	}
@@ -705,8 +718,11 @@ func (w *World) hurtPlayer(p *Player, dmg, by, squad int) {
 	default:
 		w.Toll[TollHorde] += dmg
 	}
-	p.HP -= dmg
 	p.HurtT = 8
+	if dmg = w.absorb(p, dmg); dmg == 0 {
+		return
+	}
+	p.HP -= dmg
 	p.stain(0.02 * float64(dmg))
 	w.ev(EvHurt, p.X, p.Y, p.Idx, dmg)
 	if by >= 0 && by != p.Idx {

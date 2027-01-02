@@ -10,6 +10,7 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -26,6 +27,7 @@ var (
 	recLen   = flag.Int("len", 240, "with -rec: `ticks` to film")
 	recCam   = flag.String("cam", "240,120,1.125", "with -rec: where the camera looks, `x,y,zoom`, and after a semicolon where it ends")
 	recHUD   = flag.Bool("hud", false, "with -rec: film the screen as the players see it")
+	recGear  = flag.String("gear", "", "with -rec: hand out weapons and armor by `number`: 10,24;14 gives the first two to player 1")
 	recMusic = flag.Bool("music", false, "with -rec: with music")
 )
 
@@ -43,6 +45,13 @@ var reel film
 func init() { shoot = reel.shoot }
 
 func (f *film) start(g *game) {
+	for i, s := range strings.Split(*recGear, ";") {
+		for _, n := range strings.Split(s, ",") {
+			if k, err := strconv.Atoi(n); err == nil && k < sim.NItems && i < len(g.w.Players) {
+				g.w.Give(g.w.Players[i], k)
+			}
+		}
+	}
 	ends := strings.Split(*recCam, ";")
 	for i, to := range []*[3]float64{&f.a, &f.b} {
 		if _, err := fmt.Sscanf(ends[min(i, len(ends)-1)], "%f,%f,%f", &to[0], &to[1], &to[2]); err != nil {

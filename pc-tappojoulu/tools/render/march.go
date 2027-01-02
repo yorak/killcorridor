@@ -59,6 +59,7 @@ func fbm(p v3) float64 { return noise(p)*0.55 + noise(p.mul(2.1))*0.29 + noise(p
 type mat struct {
 	col  v3
 	suit bool
+	gear bool // drawn even if the model shows nothing else, see model.only
 	glow v3
 	bump float64 // surface roughness, model units
 	freq float64
@@ -76,6 +77,7 @@ type model struct {
 	snow float64 // 0..1: how much snow lies on upward faces
 	cut  func(p v3) float64
 	top  float64
+	only bool // show the gear only, minus what the rest hides of it
 }
 
 func (m *model) add(mt *mat, k float64, f func(p v3) float64) *model {
@@ -261,7 +263,7 @@ func render(name string, m *model, vw view) *frame {
 						break
 					}
 				}
-				if !hit || mt == nil {
+				if !hit || mt == nil || m.only && !mt.gear {
 					continue
 				}
 				hits++

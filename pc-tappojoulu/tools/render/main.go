@@ -120,7 +120,7 @@ func main() {
 				add(n, d*7+6, func() *model { return santa(b, 0, false, c == 1) }, view{heading: d16(d), size: 68})
 			}
 		}
-		for k := range 15 {
+		for k := range 21 {
 			add(fmt.Sprintf("gun%d", k), d, func() *model { return weapon(k) }, view{heading: d16(d), roll: 0.5 * math.Abs(math.Cos(d16(d))), size: 72, lift: 7, scale: 1.12})
 		}
 		for f := range 2 {
@@ -183,13 +183,47 @@ func main() {
 	for i := range 5 {
 		add("paper", i, func() *model { return paper(i) }, view{size: 32, heading: float64(i)})
 	}
-	for k := range 15 {
+	for k := range 21 {
 		roll := 0.6
-		if k == 10 { // it is the blade one knows it by
+		if k == 15 || k == 10 { // it is the blade one knows it by
 			roll = 1.25
 		}
 		add("pickup", k, func() *model { return weapon(k) }, view{heading: -0.35, roll: roll, size: 72, lift: 2.5, scale: 1.15})
 	}
+	for g := 1; g <= 3; g++ {
+		lift := []float64{0, -9.5, -8, -4}[g]
+		add("pickup", 20+g, func() *model { return loose(g) }, view{heading: 0.7, size: 72, lift: lift, scale: 1.25 - 0.1*float64(g)})
+	}
+	add("pickup", 24, func() *model { return mecha(0, 0, false, false) }, view{heading: 0.7, size: 72, scale: 0.75})
+	for d := range 16 {
+		for b := range builds {
+			for g := 1; g <= 3; g++ {
+				for c := range 2 {
+					add(fmt.Sprintf("gear%d_%d", b, g), d*2+c, func() *model { return gearOnly(b, g, c == 1) }, view{heading: d16(d), size: 76})
+				}
+			}
+		}
+		for b := range rigs {
+			vw := view{heading: d16(d), size: 84, scale: 1.05 * rigs[b].scale}
+			for f := range 7 {
+				add(fmt.Sprint("mecha", b), d*7+f, func() *model { return mecha(b, float64(f)/6, f < 6, false) }, vw)
+			}
+			for f := range 4 {
+				add(fmt.Sprint("mechaup", b), d*4+f, func() *model { return mecha(b, float64(f)/3, f < 3, true) }, vw)
+			}
+		}
+	}
+	for d := range 8 {
+		for f := range 4 {
+			add("goose", d*4+f, func() *model { return goose(float64(f) / 4) }, view{heading: d8(d), size: 60, lift: 3})
+		}
+	}
+	for i := range 3 {
+		add("plate", i, func() *model { return scrap(i) }, view{size: 32, heading: float64(i)})
+		add("feather", i, func() *model { return plumage(i) }, view{size: 32, heading: float64(i) * 2})
+	}
+	add("blade", 0, blade, view{size: 40})
+	add("globe", 0, func() *model { m := &model{top: 12}; globeOn(m, v(0, 0, 3), 2.9); return m }, view{size: 40})
 	add("firework", 0, firework, view{size: 44})
 	add("bauble", 0, bauble, view{size: 40})
 	add("cane", 0, cane, view{size: 44, heading: 0.3})
@@ -255,7 +289,9 @@ func main() {
 
 	if len(os.Args) > 2 { // for a look at some of them only
 		want := strings.Split(os.Args[2], ",")
-		jobs = slices.DeleteFunc(jobs, func(j job) bool { return !slices.Contains(want, filepath.Dir(j.name)) })
+		jobs = slices.DeleteFunc(jobs, func(j job) bool {
+			return !slices.Contains(want, filepath.Dir(j.name)) && !slices.Contains(want, j.name)
+		})
 	}
 
 	// render on all cores

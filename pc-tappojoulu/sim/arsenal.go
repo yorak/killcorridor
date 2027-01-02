@@ -18,29 +18,43 @@ const (
 	WHook     // pulls monsters over the spikes, friends out of trouble, you across a pit
 	WLights   // jumps from monster to monster: the tighter the queue, the better
 	WMinigun  // kicks you backwards unless you kneel
+	WSaws     // circular saw blades that bounce off walls and come back
+	WRail     // a candy cane through everybody in line, once it has charged
+	WGeese    // they find their own way
+	WGlobe    // a snow globe with a black hole in it
+	WBfg      // the Big Festive Gun
 	TMittens  // what is left without a tool: shoves
 	TBaubles  // to throw; they have a pocket of their own
 	TChainsaw // for the mouth of the corridor; runs on kills
 	THammer   // opens a pit under their feet, at night too
 	TBlower   // moves monsters, presents, flames and friends
+	TSabre    // a candy cane of light, cuts all around
 	NWeapons
 )
 
 // WeaponNames as shown to players.
 var WeaponNames = [NWeapons]string{"PISTOL", "RIFLE", "SHOTGUN", "FLAMETHROWER", "ROCKETS", "NAIL GUN",
-	"FREEZER", "CANDY HOOK", "SPARK LIGHTS", "MINIGUN", "MITTENS", "BAUBLES", "CHAINSAW", "JACKHAMMER", "LEAF BLOWER"}
+	"FREEZER", "CANDY HOOK", "SPARK LIGHTS", "MINIGUN", "SAW BLADES", "CANDY RAILGUN", "ANGRY GEESE", "BLACK HOLE GLOBE", "B.F.G. (BIG FESTIVE GUN)",
+	"MITTENS", "BAUBLES", "CHAINSAW", "JACKHAMMER", "LEAF BLOWER", "CANDY SABRE"}
+
+// Tier of each weapon, from sensible to outrageous. Presents hold better ones as the nights go by, see tierOdds.
+var Tier = [NWeapons]int{WPistol: 1, WRifle: 1, WShotgun: 1, WFlamer: 2, WNailer: 2, WFreezer: 2, WHook: 2,
+	WRocket: 3, WLights: 3, WMinigun: 3, WSaws: 3, WRail: 4, WGeese: 4, WGlobe: 5, WBfg: 5,
+	TMittens: 1, TBaubles: 1, THammer: 2, TBlower: 2, TChainsaw: 3, TSabre: 4}
+
+// Tiers is how many there are.
+const Tiers = 5
+
+// tierOdds tells how likely a weapon is of tier 1, 2... after so many nights; the last row is for all later ones.
+var tierOdds = [][Tiers]int{{70, 30}, {42, 43, 15}, {25, 38, 32, 5}, {15, 30, 35, 17, 3}, {10, 22, 33, 25, 10}, {5, 18, 30, 30, 17}, {3, 12, 25, 35, 25}}
 
 // weaponAmmo is what one holds when found. Absent: never runs out.
 var weaponAmmo = [NWeapons]int{WRifle: 170, WShotgun: 22, WFlamer: 260, WRocket: 6, WNailer: 90, WFreezer: 280, WHook: 30,
-	WLights: 40, WMinigun: 330, TChainsaw: 420, THammer: 36, TBlower: 480}
+	WLights: 40, WMinigun: 330, WSaws: 36, WRail: 24, WGeese: 8, WGlobe: 10, WBfg: 8, TChainsaw: 420, THammer: 36, TBlower: 480, TSabre: 160}
 
 // Magazine is how many rounds go in at a time. Absent: no magazine.
 var Magazine = [NWeapons]int{WPistol: 12, WRifle: 30, WShotgun: 6, WFlamer: 150, WRocket: 2, WNailer: 30, WFreezer: 150,
-	WLights: 10, WMinigun: 130}
-
-// how often a present holds it
-var giftOdds = [NWeapons]int{WRifle: 14, WShotgun: 14, WFlamer: 9, WRocket: 7, WNailer: 11, WFreezer: 9, WHook: 9, WLights: 10,
-	WMinigun: 8, TChainsaw: 12, THammer: 10, TBlower: 10}
+	WLights: 10, WMinigun: 130, WSaws: 9, WRail: 6, WGeese: 2, WGlobe: 2, WBfg: 2}
 
 // Held is a weapon in a slot; K is -1 for an empty one. N is ammunition, -1 for endless; M of it is in
 // the magazine.
@@ -48,7 +62,7 @@ type Held struct{ K, N, M int }
 
 var nothing = Held{K: -1}
 
-// Drop is a weapon lying on the ground, or with K -1 a present nobody has opened yet.
+// Drop is a weapon or a piece of armor lying on the ground, or with K -1 a present nobody has opened yet.
 type Drop struct {
 	X, Y float64
 	K, N int
@@ -267,7 +281,12 @@ func (p *Player) roomFor(h int) int {
 
 // pickUp takes d if it is new to p, or ammunition for a weapon p already has.
 func (w *World) pickUp(p *Player, d *Drop) bool {
-	if it := p.slot(d.K); it != nil {
+	if IsArmor(d.K) {
+		if !w.wear(p, d.K, d.N) {
+			return false
+		}
+		w.ev(EvWeapon, p.X, p.Y, p.Idx, d.K)
+	} else if it := p.slot(d.K); it != nil {
 		if it.N <= 0 || d.N <= 0 || it.N >= 2*weaponAmmo[d.K] {
 			return false
 		}
@@ -325,17 +344,29 @@ func (w *World) randomWeapon() int {
 	if w.Rules.Presents == 0 {
 		return WShotgun + w.rng.IntN(3)
 	}
+	t := 1 + w.draw(tierOdds[min(w.NightNo, len(tierOdds)-1)][:])
+	var of []int
+	for k := range NWeapons {
+		if Tier[k] == t && weaponAmmo[k] > 0 {
+			of = append(of, k)
+		}
+	}
+	return of[w.rng.IntN(len(of))]
+}
+
+// draw picks one of the odds.
+func (w *World) draw(odds []int) int {
 	all := 0
-	for _, o := range giftOdds {
+	for _, o := range odds {
 		all += o
 	}
 	n := w.rng.IntN(all)
-	for k, o := range giftOdds {
+	for i, o := range odds {
 		if n -= o; n < 0 {
-			return k
+			return i
 		}
 	}
-	return WRifle
+	return 0
 }
 
 func (w *World) updateDrops() {
@@ -422,7 +453,7 @@ func (w *World) openPresent(d *Drop) {
 	case GiftTwo:
 		w.addDrop(loaded(w.randomWeapon()), d.X-Cell, d.Y)
 	}
-	it := loaded(w.randomWeapon())
+	it := w.randomGift()
 	if p == nil {
 		w.addDrop(it, d.X, d.Y)
 		return
@@ -437,7 +468,12 @@ func (p *Player) Lifted() int { return p.lift.K }
 // receive puts away what p held up.
 func (w *World) receive(p *Player) {
 	k := p.lift.K
-	if it := p.slot(k); it != nil {
+	if IsArmor(k) {
+		if !w.wear(p, k, p.lift.N) { // for somebody who needs it more
+			d := w.addDrop(p.lift, p.X+2*Cell, p.Y)
+			d.X0, d.Y0, d.Fly = p.X, p.Y, throwTicks
+		}
+	} else if it := p.slot(k); it != nil {
 		it.N = min(2*weaponAmmo[k], it.N+p.lift.N)
 	} else {
 		w.equip(p, p.lift)
@@ -530,6 +566,33 @@ func (w *World) special(p *Player, assist float64) {
 			p.push(-c*0.5, -s*0.5)
 		}
 		w.ray(p, p.Aim+(w.rng.Float64()*2-1)*wild, gunRange, 1, 2, 4, 0)
+	case WSaws:
+		p.fireCD, p.ShotT = 20, 5
+		w.launch(p, ToySaw, sawSpeed, 200)
+	case WRail:
+		if cost = 0; w.charge(p, railCharge) {
+			cost, p.fireCD, p.ShotT = 1, 8, 9
+			w.rail(p)
+		}
+	case WGeese:
+		p.fireCD, p.ShotT = 50, 8
+		for i := range 3 {
+			g := w.launch(p, ToyGoose, 1.6, gooseLife)
+			a := p.Aim + float64(i-1)*0.6
+			g.VX, g.VY = 1.6*math.Cos(a), 1.6*math.Sin(a)
+		}
+		w.ev(EvHonk, p.X, p.Y, p.Idx, 1)
+	case WGlobe:
+		p.fireCD, p.ShotT = 40, 8
+		w.launch(p, ToyGlobe, 2.7, globeFly+globeOpen)
+		w.ev(EvThrow, p.X, p.Y, p.Idx, 0)
+	case WBfg:
+		if cost = 0; w.charge(p, bfgCharge) {
+			cost, p.fireCD, p.ShotT = 1, 30, 10
+			w.launch(p, ToyStar, 1.35, 120)
+			w.ev(EvBfg, p.X, p.Y, p.Idx, 0)
+			p.push(-c*2, -s*2)
+		}
 	}
 	if cost > 0 {
 		w.spend(p, Guns, cost)
@@ -744,6 +807,8 @@ func (w *World) tool(p *Player, pressed bool) {
 		w.hammer(p)
 	case TBlower:
 		w.blow(p)
+	case TSabre:
+		w.slash(p)
 	}
 }
 

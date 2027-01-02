@@ -183,11 +183,66 @@ func weapon(k int) *model {
 		}
 		m.add(blued, 0, tube(4.6, 5.3, 0, 0.8, 1.7))
 		m.add(blued, 0, tube(8.8, 9.5, 0, 0.8, 1.7))
-	case 10:
+	case 10: // saw blades
+		m.add(orangeE, 0, side(1.3, 0.35, xy{-3.6, 1.6}, xy{2.6, 1.8}, xy{3.4, 0.6}, xy{2.4, -0.8}, xy{-3.4, -0.8}))
+		m.add(rubber, 0, side(0.5, 0.25, xy{-1.6, -0.6}, xy{-0.2, -0.6}, xy{-0.8, -3}, xy{-2.2, -3}))
+		for i := range 3 { // spare ones
+			m.add(bright, 0, at(v(-2.4+float64(i)*0.9, 0, 2.3), 0, math.Pi/2, plate(0, 0.14, 0.03, gearWheel(1.9, 12)...)))
+		}
+		for _, s := range []float64{-1, 1} {
+			m.add(blued, 0, limb(v(2.4, s*1.1, 0.4), v(7, s*0.5, 0.3), 0.4, 0.3))
+		}
+		m.add(bright, 0, at(v(8, 0, 0.9), 0, 0, plate(0, 0.2, 0.04, gearWheel(3.6, 14)...)))
+		m.add(redE, 0, at(v(8, 0, 0.9), 0, 0, plate(0, 0.34, 0.1, gearWheel(1.5, 30)...)))
+	case 11: // candy railgun
+		c := candy(1.7)
+		for _, s := range []float64{-1, 1} {
+			m.add(c, 0, box(v(6.6, s*0.85, 0.9), v(6.8, 0.38, 0.7), 0.2))
+		}
+		m.add(&mat{col: v(1, 0.5, 0.7), glow: v(0.95, 0.2, 0.45)}, 0, tube(0.6, 13, 0, 0.9, 0.3))
+		for i := range 4 {
+			x := 2 + float64(i)*2.9
+			m.add(blued, 0, box(v(x, 0, 0.9), v(0.45, 1.6, 1.15), 0.2))
+			m.add(&mat{col: v(1, 0.6, 0.8), glow: v(0.8, 0.15, 0.35)}, 0, box(v(x, 0, 2), v(0.25, 0.9, 0.2), 0.05))
+		}
+		m.add(whiteE, 0, side(1.3, 0.4, xy{-4.6, 2}, xy{0.6, 2.2}, xy{0.8, -0.6}, xy{-4.4, -0.9}))
+		m.add(redE, 0, side(1.36, 0.1, xy{-3.6, 1.3}, xy{-0.4, 1.4}, xy{-0.4, 0.5}, xy{-3.6, 0.4}))
+		m.add(rubber, 0, side(0.5, 0.25, xy{-1, -0.6}, xy{0.3, -0.6}, xy{-0.3, -3}, xy{-1.6, -3}))
+	case 12: // angry geese
+		m.add(walnut, 0, side(1.9, 0.3, xy{-4.4, 2.2}, xy{1.4, 2.2}, xy{1.4, -1.2}, xy{-4.4, -1.2}))
+		for _, x := range []float64{-3.8, 0.6} {
+			m.add(brass, 0, side(2, 0.1, xy{x, 2.3}, xy{x + 0.6, 2.3}, xy{x + 0.6, -1.3}, xy{x, -1.3}))
+		}
+		m.add(blued, 0, cone(1.2, 5.4, 0, 0.6, 1.4, 2.1))
+		m.add(brass, 0, tube(5, 5.6, 0, 0.6, 2.25))
+		gooseHead(m, v(4.2, 0, 0.8), v(8.2, 0, 2.6))
+		m.add(rubber, 0, side(0.5, 0.25, xy{-1.4, -1}, xy{0, -1}, xy{-0.6, -3.2}, xy{-2, -3.2}))
+	case 13: // black hole globe
+		m.add(greenE, 0, tube(-4.4, 2.4, 0, 0.4, 1.5))
+		m.add(brass, 0, tube(-4.8, -4.2, 0, 0.4, 1.7))
+		m.add(brass, 0, cone(2, 4.4, 0, 0.6, 1.5, 2.5))
+		m.add(rubber, 0, side(0.5, 0.25, xy{-1.4, -0.8}, xy{0, -0.8}, xy{-0.6, -3.2}, xy{-2, -3.2}))
+		globeOn(m, v(7, 0, 0.9), 2.9)
+	case 14: // the Big Festive Gun
+		m.add(blued, 0, side(2.3, 0.6, xy{-5.6, 2.2}, xy{-3, 3.4}, xy{1.6, 3.2}, xy{2.6, 1.6}, xy{2.2, -1.2}, xy{-4.8, -1.4}))
+		m.add(greenE, 0, side(2.45, 0.3, xy{-4.4, 2}, xy{0.8, 2.4}, xy{0.8, 0.4}, xy{-4.2, 0}))
+		star := &mat{col: v(0.5, 1, 0.5), glow: v(0.2, 0.95, 0.25)}
+		m.add(star, 0, ball(v(5.4, 0, 1), 2.1))
+		for i := range 4 {
+			a := float64(i)*math.Pi/2 + math.Pi/4
+			y, z := math.Cos(a), math.Sin(a)
+			m.add(brass, 0, limb(v(1.8, y*2, 1+z*2), v(5.6, y*3, 1+z*3), 0.7, 0.55))
+			m.add(brass, 0, limb(v(5.6, y*3, 1+z*3), v(9.6, y*1.9, 1+z*1.9), 0.55, 0.25))
+		}
+		for i := range 3 {
+			m.add(star, 0, box(v(-3.2+float64(i)*1.5, 0, 3.2), v(0.4, 1.2, 0.4), 0.1))
+		}
+		m.add(rubber, 0, side(0.55, 0.25, xy{-2, -1}, xy{-0.4, -1}, xy{-1, -3.4}, xy{-2.6, -3.4}))
+	case 15:
 		return shovel()
-	case 11:
+	case 16:
 		return bauble()
-	case 12: // chainsaw
+	case 17: // chainsaw
 		m.add(orangeE, 0, side(1.35, 0.4, xy{-4, 1.6}, xy{-2.6, 2.4}, xy{1.8, 2.2}, xy{2.2, -1}, xy{-3.8, -1.2}))
 		m.add(rubber, 0, side(1.45, 0.1, xy{-3.2, 0.9}, xy{-1.4, 1.2}, xy{-1.4, 0.2}, xy{-3.2, 0}))
 		m.add(rubber, 0, limb(v(0.6, -1.4, 0.6), v(1, -1.2, 3.6), 0.38, 0.38))
@@ -205,7 +260,7 @@ func weapon(k int) *model {
 		}}
 		m.add(teeth, 0, func(p v3) float64 { p.y *= 0.8; return bar(0.42)(p) })
 		m.add(bright, 0, func(p v3) float64 { p.y *= 0.55; return bar(-0.1)(p) })
-	case 13: // jackhammer
+	case 18: // jackhammer
 		m.add(yellowE, 0, tube(-2.6, 3.4, 0, 0.3, 1.5))
 		m.add(blued, 0, tube(-3.3, -2.5, 0, 0.3, 1.15))
 		m.add(blued, 0, tube(0.4, 1, 0, 0.3, 1.62))
@@ -217,13 +272,25 @@ func weapon(k int) *model {
 		}
 		m.add(bright, 0, tube(5, 9.6, 0, 0.3, 0.5))
 		m.add(bright, 0, side(0.55, 0.1, xy{9.2, 0.85}, xy{9.2, -0.25}, xy{11.6, 0.2}, xy{11.6, 0.4}))
-	case 14: // leaf blower
+	case 19: // leaf blower
 		m.add(greenE, 0, side(1.6, 0.7, xy{-4, 1.4}, xy{-2.4, 2.4}, xy{0.6, 2}, xy{1.6, 0.6}, xy{0.6, -1.4}, xy{-3, -1.4}))
 		m.add(blued, 0, at(v(-1.8, 1.55, 0.4), math.Pi/2, 0, tube(-0.1, 0.25, 0, 0, 1.2)))
 		m.add(rubber, 0, side(0.4, 0.2, xy{-2.8, 2.2}, xy{-2.2, 3.8}, xy{0.6, 3.6}, xy{0.6, 3}, xy{-1.7, 3.1}, xy{-2, 2.2}))
 		m.add(blued, 0, tube(1, 6, 0, 0.2, 0.95))
 		m.add(orangeE, 0, tube(5.6, 6.2, 0, 0.2, 1.1))
 		m.add(blued, 0, cone(6.2, 10.4, 0, 0.2, 0.9, 1.5))
+	case 20: // candy sabre
+		m.add(blued, 0, tube(-3, 1, 0, 0.3, 0.75))
+		for i := range 3 {
+			m.add(brass, 0, tube(-2.5+float64(i)*1.1, -2+float64(i)*1.1, 0, 0.3, 0.92))
+		}
+		c := *candy(1.9)
+		c.glow = v(0.95, 0.22, 0.3)
+		m.add(&c, 0, limb(v(1.2, 0, 0.3), v(13, 0, 0.3), 0.72, 0.66))
+		pts := []v3{v(13, 0, 0.3), v(14.6, 0.7, 0.3), v(14.9, 2.2, 0.3), v(13.8, 3.2, 0.3), v(12.6, 2.8, 0.3)}
+		for i := range 4 {
+			m.add(&c, 0.1, limb(pts[i], pts[i+1], 0.66, 0.62))
+		}
 	}
 	return m
 }

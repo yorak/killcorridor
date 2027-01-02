@@ -125,3 +125,31 @@ Building pays for one to three Santas, and for more only if they are experts, an
 
 - Are three seconds enough to get out of the way of the reindeer, and is it clear where they will come?
 - Is building worth it with four players?
+
+**Then: more weapons, armor and a mecha.** Six new weapons, five tiers of them, four kinds of armor, and an exosuit for each Santa. Presents
+depend on the night only.
+
+- **A fault found on the way:** holding the trigger fired every gun but the pistol and the rifle until it was empty, without reloading. Now they
+  need it too.
+- **What each is worth:** `go run ./tools/arsenal` gives one to everybody at every dusk, as good as new. Extra nights for two average bots
+  that only shoot, in 32 worlds, standard error 0.4-0.6: angry geese 3.1, mecha 3.1, black hole globe 2.3, B.F.G. 1.8, spark lights 1.6, saw blades 1.5,
+  railgun and chainsaw 1.1, and everything else under 1. The geese aim for the bots, people will gain less from them.
+  Armor below the mecha gives 0-0.3: most games end with the tree, not with the Santas.
+- **The first try was wrong:** the B.F.G. and the globe cost bots a night, because they stood there with them, waiting for the monsters to get
+  far enough away. Now bots change guns in time.
+- **The waves** grow faster from night to night, by about half, for the better guns. With the old ones expert bots lasted 10-13 nights.
+
+Nights in 40 worlds per number, standard error 0.2-0.7:
+
+| Santas | Beginners build | Average build / guns only | Experts build / guns only |
+|---|---|---|---|
+| 1 | 3.2* | 5.6 / 3.5 | 9.1 / 7.0 |
+| 2 | 3.4 | 7.0 / 5.2 | 9.9 / 7.4 |
+| 3 | 3.3 | 7.2 / 6.2 | 10.0 / 9.9 |
+| 4 | 2.9 | 6.5 / 6.3 | 10.7 / 10.7 |
+| 5 | 3.0 | 6.1 / 7.2 | 11.4 / 11.0 |
+| 6 | 2.9 | 6.7 / 7.5 | 11.1 / 11.8 |
+
+\* with one monster more in every wave than there is now.
+
+**To find out next time:** with four or more Santas building is not worth it for bots. Is it for people?

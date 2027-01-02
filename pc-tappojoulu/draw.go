@@ -535,8 +535,55 @@ func (v *view) queueThings(w *sim.World, frame int) {
 		}
 		sc.put(g.frame("bauble", 0), b.X, b.Y-h, b.Y+1, l, 0.8)
 	}
+	v.queueToys(w)
 	for _, r := range w.Rockets {
 		sc.put(g.frame("firework", 0), r.X, r.Y-4, r.Y+4, look{rot: r.Dir}, 0.5)
+	}
+}
+
+// queueToys draws what flies about by itself.
+func (v *view) queueToys(w *sim.World) {
+	g, S := v.g, v.b.S
+	soft := g.frame("soft", 0)
+	for i, t := range w.Toys {
+		switch {
+		case t.Kind == sim.ToySaw:
+			sc.put(g.frame("blade", 0), t.X, t.Y-4, t.Y+2, look{rot: v.clock * 31}, 0.6)
+			sc.add.streak(soft, t.X-t.VX*5, t.Y-4-t.VY*5, t.X, t.Y-4, 5, S, rgb{1, 0.75, 0.4}, 0.35)
+		case t.Kind == sim.ToyGoose:
+			v.marker(t.X, t.Y+2, 6, "soft", rgb{0.03, 0.03, 0.08}, 0.5)
+			sc.put(g.frame("goose", sector(math.Atan2(t.VY, t.VX), 8)*4+int(v.clock*15+float64(i)*1.7)%4), t.X, t.Y-7+math.Sin(v.clock*9+float64(i)), t.Y+20, look{}, 0)
+		case t.Pulling():
+			k := math.Min(1, math.Min(float64(t.Life)/10, float64(151-t.Life)/15))
+			x, y := t.X, t.Y-4
+			sc.over.sprite(soft, x, y, S, look{tint: rgb{0.02, 0, 0.05}, alpha: 1, scale: 0.75 * k})
+			for j := range 22 { // what it swallows goes round faster and faster
+				u := math.Mod(float64(j)*0.387+v.clock*0.9, 1)
+				r, a := 46*(1-u)*k+4, float64(j)*2.4+9*u*u+v.clock*2
+				b := a - 0.35
+				c := rgb{0.55, 0.35, 1}
+				if j%3 == 0 {
+					c = rgb{0.9, 0.9, 1}
+				}
+				sc.add.streak(soft, x+(r+3)*math.Cos(b), y+(r+3)*0.8*math.Sin(b), x+r*math.Cos(a), y+r*0.8*math.Sin(a), 1.5+2*u, S, c, f32(u*k))
+			}
+			sc.add.sprite(g.frame("ring", 0), x, y, S, look{tint: rgb{0.7, 0.45, 1}, alpha: 0.8, scale: (0.34 + 0.03*math.Sin(v.clock*20)) * k})
+			sc.over.sprite(g.frame("dot", 0), x, y, S, look{tint: rgb{0, 0, 0}, alpha: 1, scale: 1.1 * k})
+		case t.Kind == sim.ToyGlobe:
+			h := float64(178-t.Life) * float64(t.Life-150) / 11
+			sc.put(g.frame("globe", 0), t.X, t.Y-h, t.Y+2, look{rot: v.clock * 8, scale: 0.9}, 0.6)
+		case t.Kind == sim.ToyStar:
+			x, y := t.X, t.Y-6
+			k := 1 + 0.12*math.Sin(v.clock*25)
+			c := rgb{0.25, 1, 0.3}
+			sc.add.sprite(soft, x, y, S, look{tint: c, alpha: 0.8, scale: 0.95 * k})
+			sc.over.sprite(soft, x, y, S, look{tint: c, alpha: 0.9, scale: 0.42 * k})
+			sc.add.sprite(soft, x, y, S, look{tint: cWhite, alpha: 1, scale: 0.28 * k})
+			for j := range 5 { // it is a star, after all
+				a := v.clock*3 + float64(j)*2*math.Pi/5
+				sc.add.streak(soft, x, y, x+17*k*math.Cos(a), y+17*k*math.Sin(a), 4, S, rgb{0.7, 1, 0.5}, 0.9)
+			}
+		}
 	}
 }
 
@@ -594,13 +641,12 @@ func (v *view) bundle(kind uint8, i int, x, y, d float64, fuse int, shade f32) {
 
 var goodsSprites = [5]string{sim.KWood: "logs", sim.KSpike: "stakes", sim.KParcel: "lights", sim.KPresent: "gift", sim.KShovel: "shovel"}
 
-// weaponColour tells guns and tools apart.
+// weaponColour tells the tiers apart, in the colours every looter knows.
 func weaponColour(k int) rgb {
-	if k >= sim.TMittens {
-		return cIce
-	}
-	return cGold
+	return tierColours[sim.ItemTier(k)-1]
 }
+
+var tierColours = [sim.Tiers]rgb{{0.85, 0.87, 0.9}, {0.35, 0.95, 0.4}, {0.35, 0.65, 1}, {0.8, 0.4, 1}, {1, 0.6, 0.12}}
 
 var bulbs = [4]rgb{{1, 0.25, 0.15}, {1, 0.75, 0.25}, {0.3, 0.6, 1}, {0.3, 1, 0.45}}
 
@@ -609,9 +655,12 @@ func (v *view) queueSanta(w *sim.World, p *sim.Player, frame int) {
 	c, body := suits[p.Idx], p.Idx%len(robes)
 	x, y := p.X, p.Y+3
 	d := sector(p.Aim, 16)
-	n := santaNames[body]
+	n, up, high := santaNames[body], 0, reachUp[body]
 	if p.Carry > 0 && !p.HasShovel() || p.LiftT > 0 {
-		n = carryNames[body]
+		n, up = carryNames[body], 1
+	}
+	if p.Mecha() {
+		n, high = mechaNames[body][up], rigs[body].high
 	}
 	f := 6
 	if p.Moving {
@@ -626,7 +675,7 @@ func (v *view) queueSanta(w *sim.World, p *sim.Player, frame int) {
 	if p.Burn > 0 {
 		l.char = 0.45
 	}
-	if t := w.Map[sim.At(p.X, p.Y)]; t == sim.Pit || t == sim.Spike {
+	if t := w.Map[sim.At(p.X, p.Y)]; (t == sim.Pit || t == sim.Spike) && !p.Mecha() {
 		l.sink = 4
 	} else if t == sim.Water {
 		l.sink = 5
@@ -651,15 +700,28 @@ func (v *view) queueSanta(w *sim.World, p *sim.Player, frame int) {
 	if p.RageT > 0 {
 		v.marker(p.X, y, 13, "soft", rgb{1, 0.1, 0.05}, 0.8)
 	}
-	sc.put(g.frame(n, d*7+f), x, y, order0, l, 1)
+	fr := d*7 + f
+	if p.Mecha() && up == 1 { // three steps do
+		fr = d*4 + (f+1)/2
+	}
+	sc.put(g.frame(n, fr), x, y, order0, l, 1)
+	if k := p.Suit - sim.ACap + 1; k > 0 && !p.Mecha() {
+		gl := l
+		gl.blood *= 0.6
+		bob := 0.0
+		if f < 6 {
+			bob = 0.4 * math.Abs(math.Cos(float64(f)/3*math.Pi))
+		}
+		sc.put(g.frame(gearNames[body][k-1], d*2+up), x, y-bob, order0+0.03, gl, 0)
+	}
 	s, co := math.Sincos(p.Aim)
 	if p.Carry > 0 && !p.HasShovel() {
-		v.bundle(uint8(p.Carry-1), p.Idx, x+co, y-11-reachUp[body]+l.sink*0.8, order0+0.2, p.CarryFuse, 0)
+		v.bundle(uint8(p.Carry-1), p.Idx, x+co, y-11-high+l.sink*0.8, order0+0.2, p.CarryFuse, 0)
 		return
 	}
 	if p.LiftT > 0 { // ta-daa
 		up := math.Min(1, float64(liftTicks-p.LiftT)/10)
-		gy := y - 8 - reachUp[body] - 12*up
+		gy := y - 8 - high - 12*up
 		sc.add.sprite(g.frame("soft", 0), x, gy, v.b.S, look{tint: cGold, alpha: 0.55, scale: 0.55})
 		for i := range 6 { // rays
 			a := v.clock*1.6 + float64(i)*math.Pi/3
@@ -696,14 +758,31 @@ func (v *view) queueSanta(w *sim.World, p *sim.Player, frame int) {
 		return
 	}
 	if t := p.Tool(); p.ToolT > 0 && t > sim.TBaubles {
-		jx, jy := rnd(-0.6, 0.6), rnd(-0.6, 0.6)
+		jx, jy, out := rnd(-0.6, 0.6), rnd(-0.6, 0.6), 4.5
+		if p.Mecha() {
+			out = rigs[body].out + 2
+			jy -= rigs[body].hand
+		}
 		if t == sim.THammer {
 			jx, jy = jx*2+co*2*math.Sin(float64(p.ToolT)*1.6), jy+s*2*math.Sin(float64(p.ToolT)*1.6)
 		}
-		sc.put(g.frame(gunNames[t], d), x+co*4.5+jx, y+s*4.5+jy, order0+order, look{sink: l.sink, blood: f32(p.Blood * 0.5)}, 0)
+		sc.put(g.frame(gunNames[t], d), x+co*out+jx, y+s*out+jy, order0+order, look{sink: l.sink, blood: f32(p.Blood * 0.5)}, 0)
 		return
 	}
+	if p.Mecha() {
+		k, gl.scale = k-3.6+rigs[body].out, 0.5+0.75*rigs[body].scale
+		y -= rigs[body].hand
+	}
 	sc.put(g.frame(gunNames[p.Gun()], d), x+co*k, y+s*k, order0+order, gl, 0)
+	if k := p.Charging(); k > 0 {
+		c := rgb{1, 0.3, 0.55}
+		if p.Gun() == sim.WBfg {
+			c = rgb{0.3, 1, 0.35}
+		}
+		gx, gy := x+co*13+rnd(-k, k), y-6+s*11+rnd(-k, k)
+		sc.add.sprite(g.frame("soft", 0), gx, gy, v.b.S, look{tint: c, alpha: f32(k), scale: 0.15 + 0.4*k})
+		sc.add.sprite(g.frame("soft", 0), gx, gy, v.b.S, look{tint: cWhite, alpha: f32(k), scale: 0.15 * k})
+	}
 }
 
 const liftTicks = 75
@@ -716,6 +795,31 @@ var (
 	reachUp    = [6]float64{0, 3.6, -1.6, 0.5, 1.4, 0}
 	robes      = [6]rgb{suits[0], suits[0], suits[0], suits[0], hex(0x8a4a22), suits[0]}
 )
+
+var mechaNames = func() (n [6][2]string) {
+	for b := range n {
+		n[b] = [2]string{fmt.Sprint("mecha", b), fmt.Sprint("mechaup", b)}
+	}
+	return
+}()
+
+// rigs tells of each exosuit how far its raised hands are over the usual, how high and far out it holds a gun, and where
+// the smoke comes out. tools/render/armor.go has the rest.
+var rigs = func() (r [6]struct{ high, hand, out, smoke, scale float64 }) {
+	for i, v := range [6][5]float64{{9.3, 2.0, 4.3, 19.0, 1}, {13.8, 6.6, 3.9, 25.0, 0.95}, {2.2, -2.2, 2.7, 11.0, 0.78}, {10.8, 2.0, 7.0, 21.0, 1.05}, {11.6, 3.2, 4.9, 21.0, 1.08}, {9.0, 1.9, 4.2, 18.0, 1}} {
+		r[i].high, r[i].hand, r[i].out, r[i].smoke, r[i].scale = v[0], v[1], v[2], v[3], v[4]
+	}
+	return
+}()
+
+var gearNames = func() (n [6][3]string) {
+	for b := range n {
+		for k := range n[b] {
+			n[b][k] = fmt.Sprintf("gear%d_%d", b, k+1)
+		}
+	}
+	return
+}()
 
 var gunNames = func() (n [sim.NWeapons]string) {
 	for k := range n {
@@ -963,7 +1067,12 @@ func (v *view) queueParticles() {
 		}
 	}
 	for _, t := range v.tracers {
-		a := f32(t.t) / 5
+		a := f32(math.Min(1, float64(t.t)/5))
+		if t.c != (rgb{}) {
+			sc.add.streak(g.frame("soft", 0), t.x, t.y, t.x2, t.y2, 4*t.w, S, t.c, a)
+			sc.over.streak(g.frame("soft", 0), t.x, t.y, t.x2, t.y2, 2*t.w, S, t.c, a)
+			continue
+		}
 		sc.add.streak(g.frame("soft", 0), t.x, t.y, t.x2, t.y2, 2.4*t.w, S, rgb{1, 0.75, 0.35}, a)
 		sc.over.streak(g.frame("soft", 0), t.x, t.y, t.x2, t.y2, 2*t.w, S, rgb{1, 0.6, 0.15}, a)
 		sc.add.sprite(g.frame("soft", 0), t.x, t.y, S, look{tint: rgb{1, 0.8, 0.45}, alpha: a, scale: 0.3 * t.w})
@@ -989,6 +1098,16 @@ func (v *view) queueLights(w *sim.World) {
 	for _, b := range w.Bundles {
 		if b.Fuse > 0 {
 			v.lit(b.X, b.Y, 50, rgb{1.4, 0.4, 0.15}.mul(flick(b.Fuse)), false, 0)
+		}
+	}
+	for _, t := range w.Toys {
+		switch {
+		case t.Kind == sim.ToyStar:
+			v.lit(t.X, t.Y, 130, rgb{0.3, 1.9, 0.45}, true, 0)
+		case t.Pulling():
+			v.lit(t.X, t.Y, 90, rgb{0.7, 0.45, 1.6}, false, 0)
+		case t.Kind == sim.ToyGoose:
+			v.lit(t.X, t.Y, 34, rgb{0.5, 0.5, 0.55}.mul(n), false, 0)
 		}
 	}
 	for _, r := range w.Rockets {

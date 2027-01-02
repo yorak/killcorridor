@@ -165,7 +165,7 @@ presents and work at once, also on friends. At nightfall the shovel goes away, a
 - With empty hands, □ also takes a placed piece back.
 - Red dots show the horde's routes. A yellow cross marks a block it would rather break.
 
-**Five plans that work.** Expert bots last 29% more nights with them than with guns alone when playing solo, 19% in pairs and 9% in fours:
+**Five plans that work.** Expert bots last 30% more nights with them than with guns alone when playing solo and 34% in pairs, but no longer in teams of three or more:
 
 - **Castle:** a square of palisades round the tree with one way in, over the spikes. See below.
 - **Hedgehog:** a small closed ring, and spiked pits in front of it. They have to stand in them to chew.
@@ -198,27 +198,53 @@ no choice:
   boulders round the battlefield. When the gate itself is blocked, everybody near it loses patience much sooner. Three
   pits in a row are still a corridor.
 
-**Weapons.** You start with a pistol and three baubles, for the nights only. Everything else comes in presents.
+**Weapons.** You start with a pistol and three baubles, for the nights only. Everything else comes in presents. Weapons have
+five tiers, from sensible to outrageous, and the presents get sillier as the nights go by:
 
-| Gun | Together with |
-|---|---|
-| Pistol | Never runs out |
-| Rifle | A queue: goes through several monsters |
-| Shotgun | Pits: shoves them in |
-| Flamethrower | Leaf blower. Burns your walls too |
-| Rockets | Anything, roughly in that direction |
-| Nail gun | Pins monsters in a pit or a corridor. Mends palisades |
-| Freezer | Stops the queue; the frozen take triple damage. Turns water to ice, puts out fires and fuses |
-| Candy hook | Drags monsters over the spikes, friends out of trouble, and you to a wall |
-| Spark lights | A tight queue: jumps from monster to monster, and to Santas too close. Strongest in water |
-| Minigun | A kneeling Santa. Otherwise it pushes you backwards |
+| Tier | Gun | What it does |
+|---|---|---|
+| 1 | Pistol | Never runs out |
+| 1 | Rifle | Goes through several monsters in a queue |
+| 1 | Shotgun | Shoves them into pits |
+| 2 | Nail gun | Pins monsters in a pit or a corridor. Mends palisades |
+| 2 | Flamethrower | Goes with the leaf blower. Burns your walls too |
+| 2 | Freezer | Stops the queue; the frozen take triple damage. Turns water to ice, puts out fires and fuses |
+| 2 | Candy hook | Drags monsters over the spikes, friends out of trouble, and you to a wall |
+| 3 | Rockets | Anything, roughly in that direction |
+| 3 | Spark lights | Jump from monster to monster, and to Santas too close. Strongest in water |
+| 3 | Minigun | Pushes you backwards unless you kneel |
+| 3 | Saw blades | Circular saw blades cut through monsters and bounce off walls, also back at you |
+| 4 | Candy railgun | Charges up, then goes through everybody in line, friends and palisades included. Only rock stops it |
+| 4 | Angry geese | Three a shot. They find the nearest monster themselves, or a Santa if there is none |
+| 5 | Black hole globe | A snow globe that pulls everybody in for two and a half seconds, and then takes them along |
+| 5 | B.F.G. | The Big Festive Gun: a slow green star with a bolt for whoever is near, and a big bang at the end |
 
-| Melee | Together with |
-|---|---|
-| Mittens | What you have without any of these. Shove a little |
-| Chainsaw | The mouth of the corridor; every kill refuels it. Fells trees and palisades, sets off lights |
-| Jackhammer | Opens pits at night too, right under their feet. Cracks ice |
-| Leaf blower | Blows monsters onto spikes, sizzling lights back, and fire onwards |
+| Tier | Melee | What it does |
+|---|---|---|
+| 1 | Mittens | What you have without any of these. Shove a little |
+| 2 | Jackhammer | Opens pits at night too, right under their feet. Cracks ice |
+| 2 | Leaf blower | Blows monsters onto spikes, sizzling lights back, and fire onwards |
+| 3 | Chainsaw | For the mouth of the corridor; every kill refuels it. Fells trees and palisades, sets off lights |
+| 4 | Candy sabre | Cuts everybody in front and beside you, and bats sizzling lights back |
+
+The best tier a present can hold is 2 on the first day, 3 on the second, 4 on the third and 5 from the fourth on. The odds are
+`tierOdds` in `sim/arsenal.go`. The name and the ring of a weapon have the colour of its tier: white, green, blue, purple, orange.
+
+**Armor** comes in presents too, in about one of four. It takes all damage until it is used up, stays on from night to night, and does
+not mend. Mornings heal only the Santa inside. You wear the best one you have found; a worse one is left for the others.
+
+| Armor | Takes | From day |
+|---|---|---|
+| Spiked steel cap | 40 | 1 |
+| Great helm | 70 | 2 |
+| Full plate armor | 120 | 3 |
+| Santa mecha | 260 | 4 |
+
+Every Santa has armor of their own: the short one a wind-up mecha and horns, the tall one stilts and a spire, the round one a boiler, and so on, in the
+colour of the player.
+
+The **Santa mecha** also has a gun on its shoulder that fires along with yours, and a steel fist instead of mittens. Its dash ends in a stomp that
+hurts and throws monsters. It walks over pits and spikes, and hardly anything pushes it. It is a little slower than a Santa on foot.
 
 Baubles have a pocket of their own. Two more every morning.
 
@@ -265,12 +291,12 @@ player never gets to be a ghost.
 
 | Santas | First night | More each night | Night 5 | Night 10 |
 |---|---|---|---|---|
-| 1 | 5 | 2 | 13 | 23 |
-| 2 | 15 | 13 | 67 | 132 |
-| 3 | 26 | 21 | 110 | 215 |
-| 4 | 36 | 30 | 156 | 306 |
-| 5 | 45 | 37 | 193 | 378 |
-| 6 | 53 | 44 | 229 | 449 |
+| 1 | 4 | 3 | 16 | 31 |
+| 2 | 15 | 17 | 83 | 168 |
+| 3 | 26 | 33 | 158 | 323 |
+| 4 | 36 | 48 | 228 | 468 |
+| 5 | 45 | 57 | 273 | 558 |
+| 6 | 53 | 66 | 317 | 647 |
 
 The numbers are `Waves` in `sim/rules.go`, chosen so that bots last about equally long in teams of any size. Two Santas get more than twice
 as many as one: somebody alone has nobody to watch their back.
@@ -295,8 +321,10 @@ Needs Go 1.27, Python 3 and, for Linux, a C compiler and headers
 | `hud.go`, `hints.go`, `settings.go` | HUD, title, pause, advice, settings |
 | `sim/gate.go` | What radiates from the gates, and the way over the mountains |
 | `sim/herd.go` | The reindeer |
+| `sim/arsenal.go`, `sim/toys.go`, `sim/armor.go` | Weapons and their tiers, what flies about by itself, armor and the mecha |
+| `tools/arsenal/` | What each weapon and piece of armor is worth: `go run ./tools/arsenal` has bots play with it |
 | `sim/day.go` | The sleigh and the stages of the day |
-| `tools/render/` | Models all sprites as distance fields and ray-marches them into `assets/*.png`. Run `go run ./tools/render assets` after changing a model (4 minutes on 4 cores). `go run ./tools/render /tmp/look sleigh,rail` renders only those, for a look |
+| `tools/render/` | Models all sprites as distance fields and ray-marches them into `assets/*.png`. Run `go run ./tools/render assets` after changing a model (half an hour on 4 cores). `go run ./tools/render /tmp/look sleigh,rail` renders only those, for a look |
 | `assets/fonts/` | Bebas Neue and Creepster, SIL Open Font License |
 | `sim/rules.go` | The numbers of the core loop, before and after tuning |
 | `tools/playtest/` | Compares the plans and where bots get stuck |

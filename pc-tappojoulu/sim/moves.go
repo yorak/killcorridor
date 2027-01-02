@@ -134,8 +134,12 @@ func (w *World) swing(p *Player, pressed bool) {
 		if _, _, ok := p.before(z.X, z.Y, 15); ok && !z.Dead {
 			w.aimAt(c, s)
 			w.cause = ByHand
-			w.hurtZombie(z, w.trapped(z, 4), p.Idx, true)
-			w.shove(z, c, s, 1)
+			d, far := 4, 1
+			if p.Mecha() { // that is no mitten
+				d, far = 9, 4
+			}
+			w.hurtZombie(z, w.trapped(z, d), p.Idx, true)
+			w.shove(z, c, s, far)
 		}
 	}
 	for _, q := range w.Players {

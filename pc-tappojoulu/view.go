@@ -84,6 +84,7 @@ type tracer struct {
 	x, y, x2, y2 float64
 	t            int
 	w            float64
+	c            rgb // black: what a bullet looks like
 }
 
 type shock struct {
@@ -227,6 +228,14 @@ func (v *view) piece(n string, x, y, dx, dy, force float64, gory bool) {
 	s := force * rnd(0.3, 1.1)
 	v.add(particle{k: pPiece, name: n, i: rand.IntN(8), x: x, y: y, z: rnd(3, 9), vx: math.Cos(a) * s, vy: math.Sin(a) * s, vz: rnd(0.9, 2.1) * math.Sqrt(force),
 		life: 400, rot: rnd(0, 6), vr: rnd(-0.35, 0.35), size: 1, gory: gory})
+}
+
+// scrapOf lets a few pieces of something light fly.
+func (v *view) scrapOf(n string, x, y float64) {
+	for range 3 {
+		v.scrap(x, y, 1)
+		v.ps[len(v.ps)-1].name = n
+	}
 }
 
 // scrap lets a piece of wrapping paper fly.
@@ -387,7 +396,7 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			if e.N > 0 {
 				wd = 0.8
 			}
-			v.tracers = append(v.tracers, tracer{x, y - 5, e.X2, e.Y2 - 4, 5, wd})
+			v.tracers = append(v.tracers, tracer{x, y - 5, e.X2, e.Y2 - 4, 5, wd, rgb{}})
 			if e.N == 0 || len(v.tracers)%4 == 0 {
 				v.lamp(x, y, 75, rgb{1.9, 1.3, 0.6}, 5)
 				v.puff(pSmoke, x, y-5, 0, 0.2, 3, rgb{0.5, 0.5, 0.55}, 18)
@@ -510,7 +519,7 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			}
 			snd("pick")
 		case sim.EvWeapon:
-			v.pop(x, y-16, 46, sim.WeaponNames[e.N]+"!", cGold)
+			v.pop(x, y-16, 46, sim.ItemName(e.N)+"!", weaponColour(e.N))
 			snd("rage")
 		case sim.EvClimb:
 			v.puff(pDust, x, y-8, 6, 0.4, 4, cSnow, 20)
@@ -550,8 +559,13 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			}
 			snd("rip")
 		case sim.EvLift:
-			v.pop(x, y-34, 54, sim.WeaponNames[e.N]+"!", cGold)
-			v.lamp(x, y, 110, rgb{1.5, 1.1, 0.5}, 40)
+			t := sim.ItemTier(e.N)
+			v.pop(x, y-34, 50+4*float64(t), sim.ItemName(e.N)+"!", weaponColour(e.N))
+			if t >= 4 {
+				v.pop(x, y-48, 36, fmt.Sprint("TIER ", t), cWhite)
+				v.sparks(x, y-10, 14, 30, 2.6, weaponColour(e.N))
+			}
+			v.lamp(x, y, 90+20*float64(t), weaponColour(e.N).mul(1.5), 40)
 			snd("tadaa")
 		case sim.EvEmpty:
 			v.pop(x, y-16, 34, "EMPTY", cGrey)
@@ -610,7 +624,7 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			}
 			snd("hot")
 		case sim.EvSwap:
-			v.pop(x, y-16, 34, sim.WeaponNames[e.N], cWhite)
+			v.pop(x, y-16, 34, sim.ItemName(e.N), cWhite)
 			snd("swap")
 		case sim.EvDash:
 			for range 7 {
@@ -676,6 +690,86 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 				v.lamp((x+e.X2)/2, (y+e.Y2)/2, 100, rgb{1.5, 0.75, 0.25}, 6)
 			}
 			snd("flame")
+		case sim.EvCharge:
+			snd("charge")
+		case sim.EvBeam:
+			pink := rgb{1, 0.25, 0.5}
+			for i := range 3 { // red, white and wide
+				v.tracers = append(v.tracers, tracer{x, y - 6, e.X2, e.Y2 - 5, 20 - 5*i, 3.2 - 1.1*float64(i), []rgb{pink, {1, 0.1, 0.15}, cWhite}[i]})
+			}
+			d := math.Hypot(e.X2-x, e.Y2-y)
+			for r := 0.0; r < d; r += 7 { // a candy-cane spiral stays in the air
+				s := 4 * math.Sin(r*0.16)
+				v.add(particle{k: pSpark, x: x + (e.X2-x)*r/d - (e.Y2-y)/d*s, y: y + (e.Y2-y)*r/d + (e.X2-x)/d*s, z: 7, vx: rnd(-.15, .15), vy: rnd(-.15, .15), vz: 0.35, life: 26 + rand.IntN(16), size: 1.3, c: []rgb{pink, cWhite}[int(r/7)%2]})
+			}
+			for t := 0.1; t < 1; t += 0.2 {
+				v.lamp(x+(e.X2-x)*t, y+(e.Y2-y)*t, 80, pink.mul(1.6), 16)
+			}
+			v.shake = math.Min(14, v.shake+6)
+			snd("rail")
+		case sim.EvRing:
+			v.sparks(x, y, 5, 5, 1.8, rgb{1, 0.8, 0.4})
+			if e.N == 1 {
+				snd("buzz")
+			} else {
+				snd("ring")
+			}
+		case sim.EvHonk:
+			if e.N == 1 {
+				v.pop(x, y-16, 46, "HONK!", cWhite)
+				snd("honk")
+			} else {
+				v.scrapOf("feather", x, y)
+				if rand.IntN(3) == 0 {
+					snd("honk")
+				}
+			}
+		case sim.EvSuck:
+			v.shocks = append(v.shocks, shock{x, y, 30, 1.6})
+			v.pop(x, y-20, 40, "CRACK", rgb{0.7, 0.55, 1})
+			snd("suck")
+		case sim.EvBurst:
+			for range 40 {
+				a, s := rnd(0, 2*math.Pi), rnd(1, 3)
+				v.add(particle{k: pSpark, x: x, y: y, z: 5, vx: math.Cos(a) * s, vy: math.Sin(a) * s, vz: rnd(0.5, 2.5), life: 30 + rand.IntN(30), size: 1.4, c: rgb{0.6, 0.4, 1}})
+			}
+			v.lamp(x, y, 200, rgb{1.2, 0.8, 2.4}, 26)
+		case sim.EvBfg:
+			v.lamp(x, y, 160, rgb{0.4, 2, 0.5}, 24)
+			v.shake = math.Min(14, v.shake+5)
+			v.pop(x, y-20, 52, "HO. HO. HO.", cGreen)
+			snd("bfg")
+		case sim.EvSlash:
+			if p := w.Players[e.Who]; true {
+				pink := rgb{1, 0.3, 0.4}
+				for i := -5; i < 5; i++ {
+					a, b := p.Aim+float64(i)*0.33, p.Aim+float64(i+1)*0.33
+					v.tracers = append(v.tracers, tracer{x + 20*math.Cos(a), y - 5 + 17*math.Sin(a), x + 20*math.Cos(b), y - 5 + 17*math.Sin(b), 9, 2.2, pink})
+				}
+				v.lamp(x, y, 70, pink.mul(1.6), 9)
+			}
+			snd("sabre")
+		case sim.EvClank:
+			v.sparks(x, y, 8, 3+e.N/3, 1.6, rgb{1, 0.9, 0.7})
+			snd("clank")
+		case sim.EvShatter:
+			for range 7 {
+				v.piece("plate", x, y, 0, 0, 1.7, false)
+			}
+			if e.N == sim.AMecha {
+				v.boom(x, y, 1)
+				snd("boom")
+			}
+			v.sparks(x, y, 8, 20, 2.4, rgb{1, 0.85, 0.5})
+			v.pop(x, y-18, 42, sim.ItemName(e.N)+" IS SCRAP", cGrey)
+			snd("shatter")
+		case sim.EvStomp:
+			v.shocks = append(v.shocks, shock{x, y, 4, 2.4})
+			for range 12 {
+				v.puff(pDust, x+rnd(-8, 8), y+rnd(-3, 5), 4, 0.9, 6, cSnow, 26)
+			}
+			v.shake = math.Min(14, v.shake+4)
+			snd("stomp")
 		case sim.EvRocket:
 			snd("rocket")
 		case sim.EvFirework:
@@ -827,6 +921,14 @@ func (v *view) step(w *sim.World) {
 		approach(&v.hp[i], float64(p.HP), 0.7)
 		if p.Dead {
 			continue
+		}
+		if p.Mecha() && w.Tick%5 == 0 { // both fires are lit
+			s, c := math.Sincos(p.Aim)
+			sd := 2.2 * float64(1-2*(w.Tick/5&1))
+			if i == 1 { // he has only one
+				sd = 0
+			}
+			v.add(particle{k: pSmoke, x: p.X - c*5 - s*sd, y: p.Y - s*5 + c*sd, z: rigs[i%6].smoke, vx: rnd(-.1, .1), vy: rnd(-.1, .1), vz: 0.35, life: 34, size: 2, grow: 0.12, rot: rnd(0, 6), c: rgb{0.3, 0.3, 0.34}, i: rand.IntN(4)})
 		}
 		if p.Walk-v.stepAt[i] > 6 {
 			v.stepAt[i] = p.Walk

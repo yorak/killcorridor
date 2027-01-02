@@ -67,7 +67,7 @@ type Rules struct {
 
 // Waves tells how many monsters come in the first night, and how many more in each later one, for 1-6 Santas.
 // That is all there is to it: how well a night went does not change the next. README.md tells how far bots get.
-var Waves = [MaxPlayers]struct{ First, More int }{{5, 2}, {15, 13}, {26, 21}, {36, 30}, {45, 37}, {53, 44}}
+var Waves = [MaxPlayers]struct{ First, More int }{{4, 3}, {15, 17}, {26, 33}, {36, 48}, {45, 57}, {53, 66}}
 
 // Baseline is the rule set before any tuning, for comparison: no tree, and about as small waves as it had.
 var Baseline = Rules{
