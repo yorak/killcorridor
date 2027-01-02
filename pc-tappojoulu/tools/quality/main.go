@@ -2,7 +2,7 @@
 //
 //	go run ./tools/quality                              the current rules
 //	go run ./tools/quality -from baseline -set default  the current rules against the old ones
-//	go run ./tools/quality -set "DawnHeal=20;DawnHeal=60"   variants, compared on the same worlds
+//	go run ./tools/quality -set "Horde=0.8;Horde=1.2"   variants, compared on the same worlds
 package main
 
 import (
@@ -101,9 +101,6 @@ func look(w *sim.World) (x state) {
 }
 
 func play(r sim.Rules, gr group, seed uint64) *session {
-	if gr.skill.Name == "veteran" {
-		r.Director = 0 // or it would hide what a better strategy is worth
-	}
 	w := sim.NewWith(seed, r)
 	s := &session{group: gr}
 	bots := make([]*sim.Bot, gr.n)
@@ -450,7 +447,7 @@ func (r *report) print(base *report) {
 		all += x
 	}
 	for i, x := range r.kills {
-		fmt.Printf("%s %.0f%%  ", [sim.NCauses]string{"rifle", "special", "blast", "spikes", "fire", "shovel", "boss"}[i], x/all*100)
+		fmt.Printf("%s %.0f%%  ", [sim.NCauses]string{"rifle", "special", "blast", "spikes", "fire", "shovel", "boss", "reindeer"}[i], x/all*100)
 	}
 	fmt.Print("\n  minutes by players: ")
 	for n, x := range r.minutes[1:] {
@@ -494,7 +491,7 @@ func main() {
 	seeds := flag.Int("n", 40, "worlds per team size")
 	first := flag.Uint64("first", 1000, "first world seed; use another range to validate")
 	metaN := flag.Int("m", 20, "worlds per strategy and team size")
-	set := flag.String("set", "", "variants to compare with the base, e.g. \"DawnHeal=20;DawnHeal=60 Dig=5\"; \"default\" is one too")
+	set := flag.String("set", "", "variants to compare with the base, e.g. \"Horde=0.8;Horde=1.2 Dig=5\"; \"default\" is one too")
 	skip := flag.Bool("skip", false, "do not play the base rules")
 	from := flag.String("from", "default", "base rules: default or baseline")
 	gens := flag.Int("evolve", 0, "tune the numbers of the base rules for this many generations of -n worlds")

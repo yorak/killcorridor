@@ -165,7 +165,7 @@ presents and work at once, also on friends. At nightfall the shovel goes away, a
 - With empty hands, □ also takes a placed piece back.
 - Red dots show the horde's routes. A yellow cross marks a block it would rather break.
 
-**Five plans that work.** With expert bots each of these lasts 28-36% more nights than guns alone:
+**Five plans that work.** Expert bots last 29% more nights with them than with guns alone when playing solo, 19% in pairs and 9% in fours:
 
 - **Castle:** a square of palisades round the tree with one way in, over the spikes. See below.
 - **Hedgehog:** a small closed ring, and spiked pits in front of it. They have to stand in them to chew.
@@ -238,6 +238,7 @@ Baubles have a pocket of their own. Two more every morning.
 | Lights | A hit or a fire lights the fuse, also when they are in your hands. Throw them |
 | Fire | Burns down trees and chars palisades: a third of one goes each time. Burning monsters run faster and spread it. Water puts a Santa out |
 | Ice | You slide. Digging or blowing it up opens a hole |
+| Reindeer | From night 2 a wild herd comes over the mountains at the top, in a wide column down the field. The ground shakes for three seconds and red arrows show where. They run round walls, rocks and the tree at full speed, leap over pits and break nothing. Being run over costs up to 18 hp and throws you aside, but monsters suffer as well. Get out of the way, dash, or stand on a rock. They cannot be shot |
 | Hell gates | The naughtiness radiating from them glows green and makes a Santa throw up and reel away, two and a half cells from the gate, day and night. Nothing can be dug or built in the glow, and what stands there when a new gate opens is gone |
 
 **It gets worse.** Elves come from night 2, snowmen from night 3, trolls from night 4. From night 3 a dark sleigh
@@ -255,8 +256,24 @@ morning.
 | Bauble | Swap the squad for the monsters closest to the cursor |
 
 Orders end 45 seconds after the last monster has spawned, so a ghost cannot stall the night. The
-dead return at dawn with 60 hp. The game ends when every Santa is dead at the same time, so a solo
-player never gets to be a ghost. The horde grows with the number of players.
+dead return at dawn. The game ends when every Santa is dead at the same time, so a solo
+player never gets to be a ghost.
+
+**Mornings** heal everybody fully, also those who were dead. Nothing else does: the horde leaves no candy canes.
+
+**How many monsters come** only depends on the night and the number of Santas, never on how well you are doing:
+
+| Santas | First night | More each night | Night 5 | Night 10 |
+|---|---|---|---|---|
+| 1 | 5 | 2 | 13 | 23 |
+| 2 | 15 | 13 | 67 | 132 |
+| 3 | 26 | 21 | 110 | 215 |
+| 4 | 36 | 30 | 156 | 306 |
+| 5 | 45 | 37 | 193 | 378 |
+| 6 | 53 | 44 | 229 | 449 |
+
+The numbers are `Waves` in `sim/rules.go`, chosen so that bots last about equally long in teams of any size. Two Santas get more than twice
+as many as one: somebody alone has nobody to watch their back.
 
 ## Build
 
@@ -277,6 +294,7 @@ Needs Go 1.27, Python 3 and, for Linux, a C compiler and headers
 | `view.go` | Turns the simulation's events into blood, sparks and sounds |
 | `hud.go`, `hints.go`, `settings.go` | HUD, title, pause, advice, settings |
 | `sim/gate.go` | What radiates from the gates, and the way over the mountains |
+| `sim/herd.go` | The reindeer |
 | `sim/day.go` | The sleigh and the stages of the day |
 | `tools/render/` | Models all sprites as distance fields and ray-marches them into `assets/*.png`. Run `go run ./tools/render assets` after changing a model (4 minutes on 4 cores). `go run ./tools/render /tmp/look sleigh,rail` renders only those, for a look |
 | `assets/fonts/` | Bebas Neue and Creepster, SIL Open Font License |
@@ -347,7 +365,7 @@ worlds the score went from 0.579 to 0.571 (within the noise), action from 0.67 t
 average instead of 13, and 7 instead of 13 for one player.
 
 **Plans**, nights that four players last, 24 other worlds per number, standard error 0.1–0.4 (`go run ./tools/playtest -brief`). These are with the short
-days, walls before spikes and any number of weapons; the tables above are older:
+days, walls before spikes and any number of weapons, but from before the waves of today ([PLAYTEST.md](PLAYTEST.md) has newer ones); the tables above are older:
 
 | Bots | Castle | Hedgehog | Ambush | Rovers | Long walls | Guns only |
 |---|---|---|---|---|---|---|

@@ -98,3 +98,30 @@ sets of a day now kill 33%, 13% and 7% of waves 3, 5 and 7. One player's nights 
 
 **Then:** the bodies stay from night to night, until a Santa next to them hacks them to pieces with the shovel, a blow for each. The bots do
 some of that while they dig. One player's nights are still the same: 2.3, 3.6 and 5.0. So are those of four: 2.2, 4.0 and 8.0 in castles.
+
+## 5. January 2027, version 1.4
+
+| What they said | Changed |
+|---|---|
+| The next wave should not depend on how the last night went | That rule is gone. The number of monsters is a fixed table by night and number of Santas, `Waves` in `sim/rules.go` |
+| Candy canes that heal are a complexity nobody needs | Gone. The morning heals everybody fully, the dead as well, instead of by 40 hp |
+| Another danger: a pack of reindeer | A stampede from night 2, two from night 7 |
+
+**How the table was chosen:** bots should last equally long in teams of any size. Nights in 40 worlds per number, over the five plans, with the
+reindeer. The standard error is 0.1-0.4:
+
+| Santas | Beginners build / guns only | Average build / guns only | Experts build / guns only |
+|---|---|---|---|
+| 1 | 2.5 / 2.2 | 5.1 / 3.5 | 6.3 / 4.8 |
+| 2 | 3.4 / 3.0 | 5.6 / 4.6 | 6.7 / 5.7 |
+| 3 | 3.4 / 3.6 | 6.3 / 5.1 | 7.8 / 6.8 |
+| 4 | 3.0 / 3.3 | 5.3 / 5.6 | 7.8 / 7.1 |
+| 5 | 2.9 / 3.2 | 5.8 / 5.9 | 8.2 / 7.5 |
+| 6 | 3.0 / 2.9 | 5.2 / 5.6 | 7.8 / 7.9 |
+
+Building pays for one to three Santas, and for more only if they are experts, and then little.
+
+**To find out next time**
+
+- Are three seconds enough to get out of the way of the reindeer, and is it clear where they will come?
+- Is building worth it with four players?

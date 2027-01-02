@@ -2,12 +2,9 @@ package sim
 
 // Rules are the numbers of the core loop that tools/quality measures and tunes.
 type Rules struct {
-	WaveBase   float64 // monsters of night n, before the crowd factor: WaveBase + WaveGrow*n
-	WaveGrow   float64
-	Crowd      float64 // how much each extra player adds, relative to the first
+	Horde      float64 // factor on all of Waves, for trials
+	Crowd      float64 // how much faster the monsters come and stronger the tree is with each extra player, relative to the first
 	SpawnGap   float64 // stretches the time between two monsters
-	DawnHeal   float64
-	ReviveHP   float64
 	DigT       float64 // seconds each stage of the day lasts at most
 	SpikeT     float64
 	WallT      float64
@@ -15,7 +12,7 @@ type Rules struct {
 	GiftT      float64
 	Day1       float64 // the first two days are this many times longer
 	Day2       float64
-	Night1     float64 // share of a full wave in the first night, and in the second
+	Night1     float64 // how fast the monsters come in the first night, relative to later ones, and in the second
 	Night2     float64
 	Crates     float64 // bundles per sleigh, on top of the ones that scale with players
 	Spikes     float64 // sets per sleigh: twice this and the number of players
@@ -40,8 +37,9 @@ type Rules struct {
 	Herd       float64 // how faithfully the horde keeps to the route marked by day, 0..1
 	CrateTough float64 // crates take this many times the C64 beating
 	CrateBlast float64 // what an explosion does to a crate of 60, before CrateTough
-	Director   float64 // how strongly the next wave answers to how last night went, 0..1
 	Thorns     float64 // what a Santa suffers on spikes, before Mishap
+	Hooves     float64 // what a Santa suffers from a reindeer running over him, before Mishap; 0: no stampedes
+	Trample    float64 // what a monster does
 	Mishap     float64 // factor on what Santas suffer from each other, fire and spikes
 	MineReach  float64 // blast radius of a parcel that was put in place, in cells; a loose one has 2
 	CrateCost  float64 // how far monsters go round a crate rather than chew through it, in cells
@@ -67,9 +65,13 @@ type Rules struct {
 	LastStand  float64 // seconds of rage for the last Santa standing, once a night
 }
 
-// Baseline is the rule set before any tuning, for comparison: no tree, no director.
+// Waves tells how many monsters come in the first night, and how many more in each later one, for 1-6 Santas.
+// That is all there is to it: how well a night went does not change the next. README.md tells how far bots get.
+var Waves = [MaxPlayers]struct{ First, More int }{{5, 2}, {15, 13}, {26, 21}, {36, 30}, {45, 37}, {53, 44}}
+
+// Baseline is the rule set before any tuning, for comparison: no tree, and about as small waves as it had.
 var Baseline = Rules{
-	WaveBase: 8, WaveGrow: 6, Crowd: 0.45, SpawnGap: 1.2, DawnHeal: 40, ReviveHP: 60,
+	Horde: 0.4, Crowd: 0.45, SpawnGap: 1.2,
 	DigT: 30, SpikeT: 30, WallT: 45, LightT: 25, GiftT: 25, Day1: 1.6, Day2: 1.3, Night1: 0.35, Night2: 0.6,
 	Crates: 3, Spikes: 1, Parcels: 3, SpikeBite: 4, BossHealth: 1,
 	PitCost: 3, PitHold: 2, PitWound: 1,
@@ -80,10 +82,10 @@ var Baseline = Rules{
 
 // Default is what New plays by; README.md tells how it was arrived at.
 var Default = Rules{
-	WaveBase: 20, WaveGrow: 2.2, Crowd: 1.9, SpawnGap: 0.8, DawnHeal: 40, ReviveHP: 60, DigT: 18, SpikeT: 14, WallT: 28, LightT: 13, GiftT: 15, Day1: 1.4, Day2: 1.2, Night1: 0.25, Night2: 0.5,
+	Horde: 1, Crowd: 1.9, SpawnGap: 0.8, DigT: 18, SpikeT: 14, WallT: 28, LightT: 13, GiftT: 15, Day1: 1.4, Day2: 1.2, Night1: 0.25, Night2: 0.5,
 	Crates: 3, Spikes: 1, Parcels: 4, SpikeBite: 3, BossHealth: 1, Punch: 1, PitCost: 4,
 	PitHold: 8, PitWound: 1, Pace: 1.4, Bite: 4, Tough: 0.08, GunHeat: 24, BurnHurt: 0.6, TreeHP: 700,
 	TreeMend: 0.1, TreeCrate: 50, GiftCost: 1, Blast: 10, Herd: 0.9, CrateTough: 80,
-	CrateBlast: 1200, Director: 0.3, Mishap: 0.25, Thorns: 25, MineReach: 4, CrateCost: 80, LastStand: 6,
+	CrateBlast: 1200, Mishap: 0.25, Thorns: 25, Hooves: 70, Trample: 3, MineReach: 4, CrateCost: 80, LastStand: 6,
 	MineBite: 4, Splinter: 1, Lure: 12, Unwrap: 4, Fan: 5, Stray: 2.5, SpikeHold: 1.5, Limp: 0.25, Stakes: 12, Damp: 5, Heap: 5, Jam: 6, Gate: 2.5, Climb: 4, RockCost: 60, Reload: 1, Presents: 1, Spruces: 1, Glow: 7,
 }

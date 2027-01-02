@@ -1140,14 +1140,36 @@ func TestLitterVanishesAtDusk(t *testing.T) {
 	}
 }
 
-func TestDirectorAnswersToHowTheNightWent(t *testing.T) {
-	easy, hard := arena(2), arena(2)
-	easy.NightNo, hard.NightNo = 3, 3
-	hard.Players[0].HP, hard.Players[1].HP = 5, 5
-	easy.startDay()
-	hard.startDay()
-	if easy.Mood <= 1 || hard.Mood >= 1 {
-		t.Fatalf("mood %.2f after an easy night, %.2f after a hard one", easy.Mood, hard.Mood)
+func TestWavesOnlyDependOnNightAndTeam(t *testing.T) {
+	for n := 1; n <= MaxPlayers; n++ {
+		easy, hard := arena(n), arena(n)
+		for night := 1; night <= 6; night++ {
+			for i, p := range hard.Players {
+				p.HP, p.Dead = 5, i > 0
+			}
+			hard.TreeHP = 1
+			for _, w := range []*World{easy, hard} {
+				w.NightNo = night - 1
+				w.startDay()
+				w.startNight()
+				if want := Waves[n-1].First + (night-1)*Waves[n-1].More; w.ToSpawn != want {
+					t.Errorf("%d players, night %d: %d monsters instead of %d", n, night, w.ToSpawn, want)
+				}
+			}
+		}
+	}
+}
+
+func TestDayHealsEverybodyFully(t *testing.T) {
+	w := arena(3)
+	w.NightNo = 3
+	w.Players[0].HP = 1
+	w.Players[1].HP, w.Players[1].Dead = 0, true
+	w.startDay()
+	for i, p := range w.Players {
+		if p.Dead || p.HP != 100 {
+			t.Errorf("player %d has %d health in the morning, dead: %t", i, p.HP, p.Dead)
+		}
 	}
 }
 

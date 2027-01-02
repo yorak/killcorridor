@@ -14,11 +14,11 @@ import (
 // (1+1)-ES tunes their numbers, within limits that keep the game what it is meant to be: friendly
 // fire that matters, a day long enough to build, a tree that can be saved and can be lost.
 var limits = map[string][2]float64{
-	"WaveBase": {20, 120}, "WaveGrow": {5, 30}, "Crowd": {0.5, 1}, "SpawnGap": {0.5, 2},
-	"DawnHeal": {20, 60}, "Night1": {0.2, 0.6}, "Night2": {0.4, 0.8}, "Spikes": {2, 6}, "Parcels": {3, 8}, "Crates": {1, 5},
+	"Horde": {0.5, 2}, "Crowd": {0.5, 1}, "SpawnGap": {0.5, 2},
+	"Night1": {0.2, 0.6}, "Night2": {0.4, 0.8}, "Spikes": {2, 6}, "Parcels": {3, 8}, "Crates": {1, 5},
 	"SpikeBite": {5, 14}, "PitHold": {2, 5}, "PitWound": {1.5, 4}, "Pace": {1, 1.8}, "Bite": {2, 6},
 	"Tough": {0, 0.15}, "GunHeat": {12, 24}, "TreeHP": {250, 900}, "TreeMend": {0.05, 0.3}, "TreeCrate": {25, 80},
-	"Blast": {7, 16}, "CrateTough": {1.5, 4}, "Director": {0.6, 2}, "Mishap": {0.3, 0.6}, "LastStand": {3, 8},
+	"Blast": {7, 16}, "CrateTough": {1.5, 4}, "Mishap": {0.3, 0.6}, "LastStand": {3, 8},
 	"BossHealth": {0.7, 1.6}, "MineBite": {1, 4}, "Splinter": {1, 3}, "Lure": {5, 14}, "Unwrap": {2, 6},
 }
 

@@ -522,7 +522,7 @@ func (b *Bot) collect(w *World, p *Player, in *Input) bool {
 func (b *Bot) wants(w *World, p *Player, reach float64) int {
 	best := -1
 	for c, k := range w.Pick {
-		if k == PickNone || k == PickCane && p.HP > 75 || k == PickBaubles && p.Grenades > 7 {
+		if k == PickNone || k == PickBaubles && p.Grenades > 7 {
 			continue
 		}
 		x, y := XY(c)
@@ -958,6 +958,7 @@ func (b *Bot) value(w *World, p *Player, x, y float64, t *Zombie) (v float64) {
 			h++
 		}
 	}
+	h += w.underHoof(x, y)
 	v -= b.Policy.Hazard * h
 	for _, q := range w.Players {
 		if d := math.Hypot(q.X-x, q.Y-y); q != p && !q.Dead && d < 20 {

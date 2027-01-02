@@ -531,6 +531,56 @@ func deer(ph float64, evil bool) *model {
 	return m
 }
 
+// wild is a reindeer without a master, at a gallop: the legs reach out and gather under it in pairs.
+func wild(ph float64) *model {
+	coat := &mat{bump: 0.5, freq: 1.2, tex: func(p v3) v3 {
+		c := mix(v(0.5, 0.37, 0.26), v(0.3, 0.19, 0.12), smooth(6.5, 9.5, p.z+0.8*noise(p.mul(0.8))))
+		return mix(c, v(0.82, 0.77, 0.68), 0.85*smooth(2.6, 4.4, p.x+0.5*noise(p))*smooth(11.5, 9, p.z)) // the mane
+	}}
+	shank := &mat{col: v(0.2, 0.13, 0.09)}
+	m := &model{top: 30}
+	s, c := swing(ph)
+	pitch := 0.13 * s // head up, head down
+	up := 1.3 * math.Max(0, c)
+	pt := func(x, y, z float64) v3 { return rotY(v(x, y, z-8.5), -pitch).add(v(0, 0, 8.5+up)) }
+	m.add(coat, 0.8, limb(pt(-4.8, 0, 8.4), pt(-0.5, 0, 8.3), 2.5, 2.4))
+	m.add(coat, 1, limb(pt(-0.5, 0, 8.3), pt(3.8, 0, 8.8), 2.4, 2.7))
+	m.add(coat, 0.8, limb(pt(4.4, 0, 9.4), pt(7.6, 0, 11.6), 2, 1.3))
+	m.add(coat, 0.5, limb(pt(7.6, 0, 11.9), pt(11, 0, 10.6), 1.5, 0.95))
+	m.add(shank, 0.2, ball(pt(11.7, 0, 10.5), 0.75))
+	m.add(fur, 0.2, ell(pt(-7.4, 0, 9.3), v(0.9, 0.8, 1.1)))
+	for i, l := range []v3{v(3.6, -1.4, 0), v(3.6, 1.4, 0), v(-4.6, -1.4, 0), v(-4.6, 1.4, 0)} {
+		a := ph*2*math.Pi + 0.45*float64(i%2)
+		if i > 1 {
+			a += 2.6
+		}
+		k := math.Sin(a) * 5
+		lift := 2.6 * math.Max(0, math.Cos(a)) // on its way forward
+		hip := pt(l.x, l.y, 7.6)
+		hoof := v(l.x+k, l.y, 0.7+lift+up*0.4)
+		bend := 1.1
+		if i > 1 {
+			bend = -1.1
+		}
+		kn := mix(hip, hoof, 0.52).add(v(bend, 0, 0.3))
+		m.add(coat, 0.5, limb(hip, kn, 1.35, 0.72))
+		m.add(shank, 0.15, limb(kn, hoof, 0.66, 0.5))
+		m.add(black, 0, limb(hoof, hoof.add(v(0.5, 0, -0.3)), 0.72, 0.66))
+	}
+	for _, sd := range []float64{-1, 1} {
+		a, b := pt(6.9, sd*0.7, 12.9), pt(3.6, sd*3.4, 16.4)
+		tip := pt(5.6, sd*5, 20)
+		m.add(horn, 0.1, limb(a, b, 0.6, 0.5))
+		m.add(horn, 0.1, limb(b, tip, 0.5, 0.2))
+		m.add(horn, 0.1, limb(mix(a, b, 0.35), pt(9, sd*1.6, 15.4), 0.42, 0.18))
+		m.add(horn, 0.1, limb(b, pt(1.4, sd*4.2, 18.4), 0.42, 0.16))
+		m.add(horn, 0.1, limb(mix(b, tip, 0.5), pt(7, sd*3.6, 18.2), 0.36, 0.15))
+		m.add(coat, 0.1, limb(pt(6.8, sd*1.2, 12.6), pt(5.6, sd*3, 12.9), 0.55, 0.2))
+		m.add(black, 0, ball(pt(8.9, sd*1.2, 12), 0.42))
+	}
+	return m
+}
+
 // boulder is a piece of the wall round the battlefield: round-shouldered, and bigger than its cell.
 func boulder(seed int) *model {
 	r := func(i int) float64 { return hash(seed, i, 23) }

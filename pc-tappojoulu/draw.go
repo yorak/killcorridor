@@ -243,6 +243,7 @@ func (v *view) drawWorld(w *sim.World, frame int) {
 	for _, z := range w.Zombies {
 		v.queueZombie(w, z)
 	}
+	v.queueHerd(w)
 	if w.Sleigh.On {
 		v.queueSleigh(w, frame)
 	}
@@ -430,12 +431,8 @@ func (v *view) queueTiles(w *sim.World, frame int) {
 		}
 		if k := w.Pick[c]; k != 0 {
 			bob := math.Sin(v.clock*3+float64(c)) * 0.8
-			n := "bauble"
-			if k == sim.PickCane {
-				n = "cane"
-			}
 			v.marker(x, y+1, 5, "ring", cGold, 0.7)
-			sc.put(g.frame(n, 0), x, y+1-bob, y+1, look{rot: 0.5 * jitter(c, 1)}, 0.8)
+			sc.put(g.frame("bauble", 0), x, y+1-bob, y+1, look{rot: 0.5 * jitter(c, 1)}, 0.8)
 		}
 	}
 }
@@ -778,6 +775,43 @@ func (v *view) queueGhost(w *sim.World, p *sim.Player, frame int) {
 	sc.put(v.g.frame("ghost", 0), p.X, p.Y-6+bob, p.Y+600, look{tint: c, alpha: 0.78}, 0)
 }
 
+// queueHerd draws the stampede, and before it comes the strip of snow that it is going to take.
+func (v *view) queueHerd(w *sim.World) {
+	h := &w.Herd
+	if h.Warn > 0 {
+		t := 1 - float64(h.Warn)/sim.HerdWarn
+		a := f32(math.Min(1, t*5)) * f32(0.6+0.25*math.Sin(v.clock*11))
+		red := rgb{1, 0.3, 0.12}
+		sc.add.streak(v.g.frame("dot", 0), h.Mid, 0, h.Mid, ph, 2*sim.HerdHalf+12, v.b.S, red, a*0.12)
+		for i := range 13 { // arrowheads running down
+			y := math.Mod(float64(i)*20+v.clock*90, 260) - 10
+			for _, x := range [3]float64{-0.62, 0, 0.62} {
+				x = h.Mid + x*sim.HerdHalf
+				for _, s := range [2]float64{-1, 1} {
+					sc.over.streak(v.g.frame("dot", 0), x+s*8, y-6, x, y, 3, v.b.S, red, a)
+					sc.add.streak(v.g.frame("dot", 0), x+s*8, y-6, x, y, 4, v.b.S, red, a*0.5)
+				}
+			}
+		}
+		for _, s := range [2]float64{-1, 1} {
+			x := h.Mid + s*(sim.HerdHalf+6)
+			sc.over.streak(v.g.frame("dot", 0), x, 0, x, ph, 2.2, v.b.S, red, a)
+			sc.add.streak(v.g.frame("dot", 0), x, 0, x, ph, 4, v.b.S, red, a*0.4)
+		}
+	}
+	for i := range h.Deer {
+		d := &h.Deer[i]
+		l := math.Hypot(d.VX, d.VY) + 1e-9
+		f := int(d.Step*8) % 8
+		y := d.Y + 3 - 8*d.Air
+		if d.Air > 0.1 {
+			v.marker(d.X, d.Y+2, 8, "soft", rgb{0.03, 0.03, 0.08}, 0.5)
+		}
+		// into the bend like a motorcycle; seen from the side that is no turn of the picture
+		sc.put(v.g.frame("wild", sector(math.Atan2(d.VY, d.VX), 16)*8+f), d.X, y, d.Y+3+8*d.Air, look{rot: -0.42 * d.Lean * d.VY / l, tint: rgb{1.75, 1.6, 1.45}, all: 1}, f32(1-d.Air))
+	}
+}
+
 // The team: pairs of reindeer in front of the sleigh, the traces of each pair reaching the one behind it.
 const (
 	pairGap  = 21.0
@@ -959,6 +993,11 @@ func (v *view) queueLights(w *sim.World) {
 	}
 	for _, r := range w.Rockets {
 		v.lit(r.X, r.Y, 70, rgb{1.3, 0.8, 0.4}, false, 0)
+	}
+	for i := range w.Herd.Deer { // one cannot be run over by what one cannot see
+		if d := &w.Herd.Deer[i]; i%8 == 2 {
+			v.lit(d.X, d.Y, 80, rgb{0.3, 0.28, 0.24}.mul(n), false, 0)
+		}
 	}
 	if w.Sleigh.On {
 		c := rgb{1.1, 0.85, 0.45}

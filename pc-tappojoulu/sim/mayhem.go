@@ -401,6 +401,7 @@ func (w *World) planNight() {
 		w.WindX, w.WindY = math.Cos(a)*f, math.Sin(a)*f*0.7
 		msg = "BLIZZARD! HOLD ON TO SOMETHING!"
 	}
+	w.planHerd()
 	w.bosses = 0
 	if n%4 == 0 {
 		w.bosses = 1 + n/12

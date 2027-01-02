@@ -18,6 +18,11 @@ func (w *World) Clone() *World {
 	o.Drops, o.Players, o.Zombies = clones(w.Drops), clones(w.Players), clones(w.Zombies)
 	o.Bundles, o.Grenades, o.Rockets = clones(w.Bundles), clones(w.Grenades), clones(w.Rockets)
 	o.Gifts, o.lit, o.booms = slices.Clone(w.Gifts), slices.Clone(w.lit), slices.Clone(w.booms)
+	o.Herd.Deer = slices.Clone(w.Herd.Deer)
+	if w.Herd.way != nil {
+		way := *w.Herd.way
+		o.Herd.way = &way
+	}
 	o.Sleigh.drops = slices.Clone(w.Sleigh.drops)
 	o.Route, o.Events = slices.Clone(w.Route), slices.Clone(w.Events)
 	o.Ways = slices.Clone(w.Ways)
@@ -80,6 +85,10 @@ func (w *World) Hash() uint32 {
 	for _, z := range w.Zombies {
 		real(z.X, z.Y)
 		num(z.ID, z.Type, z.HP, z.Cell, z.Limp)
+	}
+	num(w.Herd.Warn, w.Herd.due, w.Herd.left)
+	for _, d := range w.Herd.Deer {
+		real(d.X, d.Y, d.VX, d.VY)
 	}
 	h.Write(b)
 	return h.Sum32()

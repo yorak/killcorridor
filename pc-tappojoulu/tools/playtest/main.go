@@ -25,7 +25,7 @@ type result struct {
 
 var rules = sim.Default
 
-// tweak changes rules, e.g. "Stakes=12 WaveBase=30".
+// tweak changes rules, e.g. "Stakes=12 Horde=1.2".
 func tweak(s string) {
 	for _, kv := range strings.Fields(s) {
 		k, v, _ := strings.Cut(kv, "=")
@@ -96,12 +96,11 @@ func play(seed uint64, n int, k sim.Skill) (r result) {
 func main() {
 	worlds := flag.Int("n", 24, "worlds per team")
 	first := flag.Uint64("first", 5000, "first world")
-	set := flag.String("set", "", "rules to change, e.g. \"Stakes=12 WaveBase=30\"")
+	set := flag.String("set", "", "rules to change, e.g. \"Stakes=12 Horde=1.2\"")
 	brief := flag.Bool("brief", false, "one line, with the share of kills by spikes: four players only, unless -players says otherwise")
 	team := flag.Int("players", 0, "just teams of this size, 1-6")
 	only := flag.String("only", "", "just this plan, e.g. line")
 	flag.Parse()
-	rules.Director = 0
 	tweak(*set)
 	t := time.Now()
 	for _, sk := range sim.Skills {

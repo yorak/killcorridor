@@ -208,6 +208,11 @@ func main() {
 			add("hell", s*6+f, func() *model { return deer(float64(f)/6, true) }, view{heading: h, size: 100})
 		}
 	}
+	for d := range 16 {
+		for f := range 8 {
+			add("wild", d*8+f, func() *model { return wild(float64(f) / 8) }, view{heading: d16(d), size: 80})
+		}
+	}
 	gs := gibs()
 	for n, m := range gs {
 		for i := range 2 {

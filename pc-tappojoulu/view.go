@@ -505,11 +505,8 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			}
 			snd("place")
 		case sim.EvPick:
-			switch e.N {
-			case 1:
+			if e.N == 1 {
 				v.pop(x, y-14, 34, "+2 BAUBLES", cGold)
-			case 2:
-				v.pop(x, y-14, 34, "+30 HP", cGreen)
 			}
 			snd("pick")
 		case sim.EvWeapon:
@@ -725,6 +722,20 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 				v.pop(x, y-14, 70, "GRAND KRAMPUS!", cRed)
 			}
 			snd("roar")
+		case sim.EvHerd:
+			if e.N == 0 {
+				if !quiet {
+					v.pop(x, 46, 110, "STAMPEDE!", cRed)
+				}
+				snd("quake")
+			}
+		case sim.EvHoof:
+			v.puff(pDust, x, y, 3, 1, 6, cSnow, 20)
+			v.spray(x, y, 6, e.DX, e.DY, 1.4, 5)
+			if e.N == 0 {
+				v.shake = math.Min(14, v.shake+6)
+			}
+			snd("trample")
 		case sim.EvSlam:
 			v.shake = math.Min(20, v.shake+12)
 			v.shocks = append(v.shocks, shock{x, y, 4, 7})
@@ -752,6 +763,9 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 				g.snd.play(songDeath)
 			}
 		}
+	}
+	if n := len(w.Herd.Deer); n > 0 && !quiet && w.Tick%7 == 0 {
+		g.snd.effect([2]string{"gallop", "hoofs"}[w.Tick/7%2], w.Herd.Deer[n/2].X/pw*2-1)
 	}
 	if kills > 0 {
 		v.combo += kills
@@ -845,6 +859,7 @@ func (v *view) step(w *sim.World) {
 			v.flames(z.X, z.Y, 3)
 		}
 	}
+	v.hooves(w)
 	v.fires = 0
 	for c, f := range w.Fire {
 		if f > 0 {
@@ -988,6 +1003,36 @@ func (v *view) step(w *sim.World) {
 		}
 	}
 	v.pops = pp
+}
+
+// hooves throws up the snow that the herd runs through, most of it on the outside of a bend, and leaves its tracks.
+func (v *view) hooves(w *sim.World) {
+	h := &w.Herd
+	if h.Warn > 0 {
+		k := 1 - float64(h.Warn)/sim.HerdWarn
+		v.shake = math.Max(v.shake, 1+3*k)
+		if w.Tick%2 == 0 { // it rises behind the mountains
+			v.puff(pDust, h.Mid+rnd(-1, 1)*sim.HerdHalf, rnd(0, 10), 4, 0.8, 5+5*k, cSnow, 34)
+		}
+	}
+	if len(h.Deer) > 0 {
+		v.shake = math.Max(v.shake, math.Min(5, 1+float64(len(h.Deer))/6))
+	}
+	for i := range h.Deer {
+		d := &h.Deer[i]
+		if d.Air > 0.3 || d.Y < 0 || d.Y > ph {
+			continue
+		}
+		if (w.Tick+i)%5 == 0 {
+			v.puff(pDust, d.X-d.VX*3, d.Y-d.VY*3, 0, 0.4, 2.6, cSnow, 18)
+			v.stamp("foot", 0, d.X+rnd(-3, 3), d.Y+rnd(-2, 2), look{rot: math.Atan2(d.VY, d.VX), scale: 1.2})
+		}
+		if b := math.Abs(d.Lean); b > 0.35 && (w.Tick+i)%3 == 0 { // skids
+			s := math.Copysign(1, d.Lean)
+			v.add(particle{k: pDust, x: d.X + d.VY*s*2, y: d.Y - d.VX*s*2, z: 1, vx: d.VX*0.35 + d.VY*s*0.5*b, vy: d.VY*0.35 - d.VX*s*0.5*b, vz: rnd(0.1, 0.5),
+				life: 16 + rand.IntN(10), size: rnd(1.6, 3.4), grow: 0.1, rot: rnd(0, 6), c: cSnow, i: rand.IntN(4)})
+		}
+	}
 }
 
 func (v *view) pieceLook(p *particle) look {

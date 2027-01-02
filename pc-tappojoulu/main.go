@@ -260,6 +260,10 @@ func (g *game) feel(events []sim.Event) {
 		switch {
 		case e.Kind == sim.EvHurt && e.N > 2:
 			g.devs[e.Who].rumble(140, math.Min(1, 0.3+float64(e.N)/25), 0.5)
+		case e.Kind == sim.EvHerd:
+			for _, d := range g.devs {
+				d.rumble(900, 0.35, 0.5)
+			}
 		case e.Kind == sim.EvBoom:
 			for i, p := range g.w.Players {
 				if d := math.Hypot(p.X-e.X, p.Y-e.Y); d < 70 && !p.Dead {

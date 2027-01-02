@@ -74,6 +74,7 @@ type Player struct {
 	VX, VY    float64 // knockback and sliding
 	stuck     int
 	spiked    int // ticks of grace to climb out of the spikes
+	hoofed    int // ticks of grace after a reindeer
 	pushedBy  int
 
 	Face   float64 // blood in the eyes, 0..1
@@ -131,7 +132,6 @@ func (w *World) AddPlayer() *Player {
 			w.Sleigh.bays[p.Idx] = 0
 		}
 		w.revive(p)
-		p.HP = 100
 	} else {
 		p.Dead = true
 		p.X, p.Y = W*Cell/2, H*Cell/2
@@ -146,7 +146,7 @@ func (w *World) revive(p *Player) {
 	})
 	p.X, p.Y = XY(c)
 	p.Dead = false
-	p.HP = int(w.Rules.ReviveHP)
+	p.HP = 100
 	p.Heat, p.Overheat = 0, false
 	p.Blood = 0
 	p.Carry, p.CarryN = 0, 0
@@ -268,7 +268,7 @@ func (w *World) updatePlayer(p *Player, in Input) {
 	if !in.Use {
 		p.useLock = false
 	}
-	for _, t := range []*int{&p.fireCD, &p.actCD, &p.safe, &p.ShotT, &p.HurtT, &p.RageT, &p.stuck, &p.spiked, &p.whackT} {
+	for _, t := range []*int{&p.fireCD, &p.actCD, &p.safe, &p.ShotT, &p.HurtT, &p.RageT, &p.stuck, &p.spiked, &p.hoofed, &p.whackT} {
 		if *t > 0 {
 			*t--
 		}
@@ -376,13 +376,9 @@ func (w *World) updatePlayer(p *Player, in Input) {
 		p.Face = max(0, p.Face-0.01)
 		p.Blood = max(0, p.Blood-0.004) // the ice hole washes the suit
 	}
-	switch w.Pick[c] {
-	case PickBaubles:
+	if w.Pick[c] == PickBaubles {
 		p.Grenades = min(9, p.Grenades+2)
 		w.ev(EvPick, p.X, p.Y, p.Idx, 1)
-	case PickCane:
-		p.HP = min(100, p.HP+30)
-		w.ev(EvPick, p.X, p.Y, p.Idx, 2)
 	}
 	w.Pick[c] = PickNone
 

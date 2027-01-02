@@ -53,6 +53,7 @@ type Zombie struct {
 	lured  int   // steps it has taken towards lights nobody had touched yet
 	Limp   int   // stabs in the feet
 	over   bool  // on its way across the mountains
+	hoofed int   // tick until which the reindeer leave it alone
 	from   int32 // how far it had to go when it went up there
 }
 
@@ -707,9 +708,7 @@ func (w *World) hurtZombie(z *Zombie, dmg, by int, big bool) {
 	} else if w.Map[z.Cell] == Snow && w.Pick[z.Cell] == 0 && !w.Naughty(z.Cell) {
 		if k := w.rng.IntN(256); k < 7 {
 			w.Pick[z.Cell] = PickBaubles
-		} else if k < 13 {
-			w.Pick[z.Cell] = PickCane
-		} else if k < 17 {
+		} else if k < 11 {
 			w.addDrop(loaded(w.randomWeapon()), z.X, z.Y)
 		}
 	}

@@ -59,7 +59,6 @@ var KindTile = [3]uint8{Wood, Spike, Parcel}
 const (
 	PickNone uint8 = iota
 	PickBaubles
-	PickCane
 )
 
 // Bundle is a loose delivery lying on (or falling to) the ground.
@@ -163,6 +162,8 @@ const (
 	EvFade   // something left lying about vanishes
 	EvSick   // a Santa has come too close to a gate
 	EvHack   // the shovel takes a body of type N off the spikes
+	EvHerd   // N 0: the ground shakes at X, 1: the reindeer are there
+	EvHoof   // a reindeer runs somebody over
 )
 
 // Event tells the front end about something worth drawing or hearing.
@@ -191,6 +192,7 @@ const (
 	ByFire
 	ByHand // the shovel
 	ByOwn  // trampled by the boss
+	ByHerd // and by reindeer
 	NCauses
 )
 
@@ -203,7 +205,6 @@ type World struct {
 	cause           int // of the damage being done
 	Rules           Rules
 	Toll            [3]int
-	Mood            float64 // the director's factor on the size of a wave
 	TreeHP, TreeMax int
 	TreeHurt        int // ticks to show it
 	Map             [NC]uint8
@@ -237,6 +238,7 @@ type World struct {
 	Rockets  []*Rocket
 	booms    []boom
 	Sleigh   Sleigh
+	Herd     Herd
 
 	Phase     Phase
 	Tick      int
@@ -297,7 +299,7 @@ func New(seed uint64) *World { return NewWith(seed, Default) }
 // NewWith is New with other rules.
 func NewWith(seed uint64, r Rules) *World {
 	src := rand.NewPCG(seed, seed^0x9e3779b97f4a7c15)
-	w := &World{Mood: 1, Rules: r, rng: rand.New(src), src: src}
+	w := &World{Rules: r, rng: rand.New(src), src: src}
 	w.gen()
 	if r.TreeHP > 0 {
 		for _, c := range YuleCells {
@@ -451,7 +453,8 @@ func (w *World) startNight() {
 	w.NightNo++
 	w.setSpawners()
 	w.Route, w.Ways = nil, nil
-	w.ToSpawn = max(3, int(math.Round((w.Rules.WaveBase+w.Rules.WaveGrow*float64(w.NightNo))*w.crowd()*w.Mood*w.gentle())))
+	h := Waves[max(1, len(w.Players))-1]
+	w.ToSpawn = max(1, int(math.Round(float64(h.First+h.More*(w.NightNo-1))*w.Rules.Horde)))
 	w.spawnT = 60
 	w.lastSpawn = 0
 	w.wave, w.lastStood = w.ToSpawn, false
@@ -479,7 +482,7 @@ func (w *World) mishap() float64 {
 	return w.Rules.Mishap
 }
 
-// gentle is the share of a full wave that comes in the first nights.
+// gentle is how fast the monsters come in the first nights, relative to later ones.
 func (w *World) gentle() float64 {
 	switch w.NightNo {
 	case 0, 1:
@@ -492,26 +495,6 @@ func (w *World) gentle() float64 {
 	return 1
 }
 
-// judge compares the state of the team at dawn with a night that was just hard enough, half the
-// health gone, and corrects the next wave by it. This is what keeps three beginners and six
-// veterans equally busy.
-func (w *World) judge() {
-	left, n := 0.0, float64(len(w.Players))
-	for _, p := range w.Players {
-		if !p.Dead {
-			left += float64(p.HP) / 100 / n
-		}
-	}
-	if w.TreeMax > 0 {
-		left = min(left, float64(w.TreeHP)/float64(w.TreeMax))
-	}
-	k := 1 + w.Rules.Director*2*(left-0.5)
-	if w.NightNo < 3 { // those were meant to be easy
-		k = min(1, k)
-	}
-	w.Mood = clampf(w.Mood*k, 0.25, 4)
-}
-
 func (w *World) startDay() {
 	w.Ramp = [NC]uint8{}
 	w.beginDay()
@@ -519,7 +502,6 @@ func (w *World) startDay() {
 	w.roughen()
 	w.WindX, w.WindY = 0, 0
 	w.setSpawners()
-	w.judge()
 	w.mendTree(w.Rules.TreeMend * float64(w.TreeMax))
 	back := false
 	for _, p := range w.Players {
@@ -530,13 +512,13 @@ func (w *World) startDay() {
 			w.revive(p)
 			back = true
 		} else {
-			p.HP = min(100, p.HP+int(w.Rules.DawnHeal))
+			p.HP = 100
 		}
 	}
 	if back {
 		w.say("MORNING! THE FALLEN RETURN", 3*TPS)
 	} else {
-		w.say("MORNING! WOUNDS HEAL, +2 BAUBLES", 3*TPS)
+		w.say("MORNING! ALL WOUNDS HEAL, +2 BAUBLES", 3*TPS)
 	}
 	w.ev(EvDawn, 0, 0, 0, 0)
 }
@@ -800,6 +782,7 @@ func (w *World) Update(in []Input) {
 	w.updateBooms()
 	w.updateFlow()
 	w.updateZombies()
+	w.updateHerd()
 
 	switch w.Phase {
 	case Day:
