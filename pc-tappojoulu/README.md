@@ -242,10 +242,12 @@ The best tier a present can hold is 2 on the first day, 3 on the second, 4 on th
 | □ / X | Six seeking missiles that go off as fireworks, every three seconds or so |
 | Dash | Down on its knees, then a leap that ends in a stomp |
 
-It weighs what it looks like: a second to get up to speed, half a second to stop, and another second to turn the torso right round. The torso
-turns on the legs like a turret, and the guns fire where it points, not where the stick does. In return it is a little faster than a Santa and runs over
-whoever stands in the way: small ones die, bigger ones are thrown aside, and each costs it some speed. Spruces go down as well. Friends are only
-pushed aside. It starts up for a moment when somebody gets in, and comes to a stop before it lets them out.
+It walks, step by step. One foot stays in the snow while the other swings past it, and the body surges over the one that stands. It takes two steps a
+second, is a good deal slower than a Santa, finishes the step it has begun and then brings its feet together, in half a second or so. The legs turn
+only while a foot is in the air, so turning right round takes it three steps on the spot. The torso turns on the legs like a turret, and the guns
+fire where it points, not where the stick does. It walks backwards if it has to shoot the other way. Whoever it walks into or steps on gets hurt:
+small ones die, bigger ones are thrown aside, and each costs it some speed. Spruces go down as well. Friends are only pushed aside. It starts up for a
+moment when somebody gets in, and comes to a stop before it lets them out.
 
 - **Fuel:** walking, shooting, sawing, missiles and leaps all use it, and it cannot be refuelled. When it runs out you climb out. Standing still costs nothing.
 - **Damage:** it takes the hits instead of the Santa inside, and nothing mends it.

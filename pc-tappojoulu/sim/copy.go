@@ -92,7 +92,7 @@ func (w *World) Hash() uint32 {
 		num(t.Kind, t.Life)
 	}
 	for _, m := range w.Mechas {
-		real(m.X, m.Y, m.Z, m.VX, m.VY, m.Turn, m.Aim)
+		real(m.X, m.Y, m.Z, m.VX, m.VY, m.Turn, m.Aim, m.Hull, m.way, m.Feet[0].X, m.Feet[0].Y, m.Feet[1].X, m.Feet[1].Y)
 		num(m.HP, m.Fuel, m.Pilot, m.Doom)
 	}
 	num(w.Herd.Warn, w.Herd.due, w.Herd.left)

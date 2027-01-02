@@ -793,14 +793,15 @@ const (
 	viewZ      = 0.8
 )
 
-const mechaStride = 16.0 // px from one step to the next
-
 // torso is how far the upper part of m is from where it would be if it weighed nothing.
 func torso(m *sim.Mecha) (dx, dy float64) {
-	dx, dy = m.SX, m.SY
-	if m.Pilot >= 0 { // down on the foot that has just landed, and up again
-		if math.Hypot(m.VX, m.VY) > 0.1 {
-			dy -= 1.6 * math.Abs(math.Sin(m.Walk/mechaStride*math.Pi))
+	dx, dy = m.SX, m.SY+2.4*m.Dip
+	if m.Pilot >= 0 {
+		if m.Step > 0 { // up and over the foot that stands, and down onto the other one
+			k := math.Sin(math.Pi * float64(m.Step) / float64(m.Long))
+			s, c := math.Sincos(m.Hull)
+			side := 1.8 * k * float64(1-2*m.Side) // positive is to the right
+			dx, dy = dx-s*side, dy+c*side-2.2*k
 		}
 		if m.Crouch > 0 {
 			dy += 4.5 * math.Sin(math.Min(1, (sim.CrouchTicks-float64(m.Crouch))/8)*math.Pi/2)
@@ -818,7 +819,34 @@ func torso(m *sim.Mecha) (dx, dy float64) {
 func onMecha(m *sim.Mecha, x, y, z float64) (float64, float64, float64) {
 	s, c := math.Sincos(float64(sector(m.Aim, 32)) * math.Pi / 16)
 	dx, dy := torso(m)
-	return m.X + dx + mechaScale*(x*c-y*s), m.Y + 3 + dy + mechaScale*(x*s+y*c), mechaScale * viewZ * z
+	return m.X + dx + mechaScale*(x*c-y*s), m.Y + 3 + dy + mechaScale*(x*s+y*c), mechaScale * viewZ * (z + 2)
+}
+
+// queueLegs draws the legs of m, up px above the ground. A foot that stands is always exactly where it has been put down;
+// what the picture of the leg lacks is hidden under the torso.
+func (v *view) queueLegs(m *sim.Mecha, dx, up, order float64, l look, shade f32) {
+	hx, hy := torso(m)
+	sc.put(v.g.frame("mechahips", 0), m.X+dx+hx, m.Y+3-up+hy, order+0.01, l, shade)
+	for i, f := range m.Feet {
+		s, c := math.Sincos(float64(sector(f.A, 16)) * math.Pi / 8)
+		q := ((f.X-m.X)*c + (f.Y-m.Y)*s) / mechaScale
+		n := clamp(int(math.Round(q/2.6))+3, 0, 6)
+		q = 2.6 * float64(n-3) * mechaScale
+		h := 0.0 // how high this foot is, in px
+		if i == m.Side && m.Step > 0 {
+			h = 3.2 * math.Sin(math.Pi*math.Min(1, float64(m.Step)/float64(m.Long)/0.88))
+		}
+		k := 0
+		if h > 1.4 {
+			k, h = 7, h-3*mechaScale*viewZ
+		}
+		sd := sim.MechaHip * float64(2*i-1)
+		near := 0.0
+		if f.Y > m.Y {
+			near = 0.005
+		}
+		sc.put(v.g.frame("mechaleg", sector(f.A, 16)*28+i*14+k+n), f.X+dx-q*c+sd*s, f.Y+3-up-h-q*s-sd*c, order+near, l, shade)
+	}
 }
 
 func (v *view) queueMecha(w *sim.World, m *sim.Mecha, frame int) {
@@ -830,22 +858,13 @@ func (v *view) queueMecha(w *sim.World, m *sim.Mecha, frame int) {
 	if m.Doom > 0 && m.Doom/5%2 == 0 {
 		l.flash = 0.6
 	}
-	f := 12 // standing
-	if math.Hypot(m.VX, m.VY) > 0.1 {
-		k := m.Walk / mechaStride / 2
-		if s, c := math.Sincos(m.Hull); m.VX*c+m.VY*s < 0 { // backwards
-			k = -k
-		}
-		f = int(12*(k-math.Floor(k))) % 12
-	}
-	legs := g.frame("mechalegs", sector(m.Hull, 16)*13+f)
 	top := g.frame("mecha", d)
 	if m.Z > 0 {
 		sway := math.Sin(m.Z/9) * 3
 		v.marker(m.X, m.Y+2, 14, "soft", rgb{0.05, 0.05, 0.12}, 0.6)
 		v.marker(m.X, m.Y+2, 15, "ring", cGold, 0.9)
 		sc.put(g.frame("chute", 0), m.X+sway, y-22, order+500.1, look{scale: 1.9}, 0)
-		sc.put(legs, m.X+sway, y, order+499.9, l, 0)
+		v.queueLegs(m, sway, m.Z, order+499.9, l, 0)
 		sc.put(top, m.X+sway, y, order+500, l, 0)
 		return
 	}
@@ -867,14 +886,14 @@ func (v *view) queueMecha(w *sim.World, m *sim.Mecha, frame int) {
 			dx, dy = dx-c*(0.6+0.6*math.Sin(v.clock*90)), dy-s*(0.6+0.6*math.Sin(v.clock*90))
 		}
 		lit = lit && (m.Boot == 0 || m.Boot < 30 && m.Boot/4%2 == 0) // flickers when it starts
-		sc.put(legs, m.X, y, order, ll, 1)
+		v.queueLegs(m, 0, m.Y+3-y, order, ll, 1)
 		sc.put(top, m.X+dx, y+dy, order+0.02, l, 1)
 		sc.put(g.frame(pilotNames[p.Idx%6], d), m.X+dx, y+dy, order+0.03, look{tint: robes[p.Idx%6], blood: f32(p.Blood * 0.5)}, 0)
 	} else {
 		if lit && !m.Empty() {
 			v.marker(m.X, m.Y+3, 13+math.Sin(v.clock*4), "ring", cGold, 0.9)
 		}
-		sc.put(legs, m.X, y, order, l, 1)
+		v.queueLegs(m, 0, 0, order, l, 1)
 		sc.put(top, m.X+dx, y+dy, order+0.02, l, 1)
 	}
 	if !lit {

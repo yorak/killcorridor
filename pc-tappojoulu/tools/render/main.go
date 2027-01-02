@@ -197,9 +197,11 @@ func main() {
 			add(fmt.Sprint("pilot", b), d, func() *model { m := mecha(b); m.only = true; return m }, vw)
 		}
 	}
+	add("mechahips", 0, mechaHips, view{size: 60, scale: 1.12})
 	for d := range 16 {
-		for f := range 13 {
-			add("mechalegs", d*13+f, func() *model { return mechaLegs(float64(f)/12, f < 12) }, view{heading: d16(d), size: 84, scale: 1.12})
+		for i := range 28 { // right or left, on the ground or not, and how far ahead
+			sd, h, q := float64(i/14*2-1), 3*float64(i/7%2), 2.6*float64(i%7-3)
+			add("mechaleg", d*28+i, func() *model { return mechaLeg(sd, q, h) }, view{heading: d16(d), size: 72, scale: 1.12})
 		}
 	}
 	for d := range 8 {

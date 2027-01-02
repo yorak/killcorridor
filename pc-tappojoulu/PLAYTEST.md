@@ -22,6 +22,10 @@ The frame rate seemed fine, but the picture stuttered often. The reason is not k
 **Compared with the bots:** in teams of four with a building plan, average bots last 4.5–5 nights in 1.1 and experts a
 little over 8. Night 6 is between them, so the difficulty was left alone.
 
+**And a mecha that walks.** "It is like it floats." The body no longer slides with inertia of its own: it is carried by steps of 18 px, 26 ticks each,
+over a foot that does not move. It is slower for that (0.7 px a tick on average, a Santa does 1.1), and yet as useful to bots: one at every dusk is
+worth 4.6 nights to an average pair (24 games, ±0.3). Waves as before: average bots last 4.7 to 5.8 nights, experts 6.3 to 8.1, for 1 to 6 Santas.
+
 **To find out next time**
 
 - Are the days too short now?

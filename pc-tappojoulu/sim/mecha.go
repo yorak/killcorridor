@@ -9,18 +9,33 @@ type Mecha struct {
 	X, Y, Aim float64
 	Z         float64 // height over the ground while it comes down
 	HP, Fuel  int
-	Pilot     int // index of the Santa inside, or -1
-	By        int // who sat in it last, or -1
-	Doom      int // ticks to the explosion, once it is broken
-	Walk      float64
-	VX, VY    float64 // what it weighs it keeps
+	Pilot     int     // index of the Santa inside, or -1
+	By        int     // who sat in it last, or -1
+	Doom      int     // ticks to the explosion, once it is broken
+	VX, VY    float64 // of the body, this tick
 	Turn      float64 // of the torso, radians a tick
 	Hull      float64 // where the legs point
 	SX, SY    float64 // how far the torso swings out over the legs
-	Boot      int     // ticks until it has started up
-	Crouch    int     // ticks until it leaps
-	Out       bool    // stopping, to let the pilot out
-	Heat      int     // ticks until the next missiles
+	Dip       float64 // how deep it still is in its knees after the last step, 0-1
+
+	// The walk, see steer. A foot on the ground stays where it is, and the body goes over it.
+	Feet  [2]Foot // left and right
+	Side  int     // the one in the air, or the last one that was
+	Step  int     // ticks into this step, 0 when it stands
+	Long  int     // ticks this step takes
+	Steps int     // so far
+	from  Foot    // where that foot was
+	adv   float64 // how far the body goes in this step
+	over  float64 // how far of that is over the foot that stands
+	low   float64 // share of the speed it began this step with
+	goes  bool    // on to another step, and not to a halt
+	back  bool    // it walks backwards
+	way   float64 // 0-1, less after running into something
+
+	Boot   int  // ticks until it has started up
+	Crouch int  // ticks until it leaps
+	Out    bool // stopping, to let the pilot out
+	Heat   int  // ticks until the next missiles
 
 	cell  int // where it stands while empty
 	under uint8
@@ -43,17 +58,21 @@ const (
 	missiles    = 6
 	missileLife = 150
 
-	// How it handles. It takes a second to get up to speed, half of one to stop, and more than one to turn right round.
-	mechaSpeed  = 1.25
-	mechaPull   = 0.021 // of the engine, a tick
-	mechaBrake  = 0.036
+	// How it handles. The torso needs more than a second to turn right round, and the legs take two steps a second.
 	mechaTurn   = 0.058 // of the torso, at most
 	mechaTwist  = 0.0042
-	mechaHull   = 0.06 // of the legs
-	mechaRam    = 0.55 // the speed from which it runs over people
+	mechaHull   = 0.065 // of the legs, in the middle of a step
+	mechaStride = 18.0  // px from one step to the next
+	stepTicks   = 26
+	haltTicks   = 20  // for the one that brings the feet together
+	MechaHip    = 4.9 // px from the middle to a foot
+	mechaRam    = 0.4 // the speed from which it runs over people
 	BootTicks   = 50
 	CrouchTicks = 16
 )
+
+// Foot is where a foot of a mecha is, and where it points.
+type Foot struct{ X, Y, A float64 }
 
 // MechaNight tells whether Santa drops a mecha on the day before night n.
 func MechaNight(n int) bool { return n%MechaEvery == 0 }
@@ -107,11 +126,16 @@ func (w *World) dropMecha() {
 func (w *World) GiveMecha() { w.addMecha(C(W/2+6, H/2), 0) }
 
 // Seat puts p into a new one, for filming.
-func (w *World) Seat(p *Player) { w.board(p, w.addMecha(At(p.X, p.Y), 0)) }
+func (w *World) Seat(p *Player) {
+	if !p.Riding {
+		w.board(p, w.addMecha(At(p.X, p.Y), 0))
+	}
+}
 
 func (w *World) addMecha(c int, z float64) *Mecha {
 	m := &Mecha{Z: z, HP: MechaHP, Fuel: MechaFuel, Pilot: -1, By: -1, Aim: math.Pi / 2, Hull: math.Pi / 2, cell: -1}
 	m.X, m.Y = XY(w.openNear(c, w.parkable))
+	m.plant(m.X, m.Y)
 	w.Mechas = append(w.Mechas, m)
 	if z == 0 {
 		w.moor(m)
@@ -128,6 +152,7 @@ func (w *World) parkable(c int) bool {
 func (w *World) moor(m *Mecha) {
 	m.cell = w.openNear(At(m.X, m.Y), w.parkable)
 	m.X, m.Y = XY(m.cell)
+	m.plant(m.X, m.Y)
 	m.under = w.Map[m.cell]
 	w.Map[m.cell], w.HP[m.cell], w.Fire[m.cell], w.dirty = Hulk, 1, 0, true
 }
@@ -159,7 +184,8 @@ func (w *World) board(p *Player, m *Mecha) {
 	w.unmoor(m)
 	n := 1 + bit(m.By < 0)
 	m.Pilot, m.By, m.Boot, m.Crouch, m.Out = p.Idx, p.Idx, BootTicks, 0, false
-	m.VX, m.VY, m.Turn = 0, 0, 0
+	m.Turn = 0
+	m.plant(m.X, m.Y)
 	p.Aim = m.Aim
 	p.Riding, p.X, p.Y = true, m.X, m.Y
 	p.VX, p.VY, p.Burn, p.DashT, p.Kneel, p.Spin, p.SickT, p.stuck = 0, 0, 0, 0, false, 0, 0, 0
@@ -172,7 +198,7 @@ func (w *World) board(p *Player, m *Mecha) {
 // alight lets p climb out of m, which stays where it is.
 func (w *World) alight(p *Player, m *Mecha) {
 	m.X, m.Y, m.Aim, m.Pilot = p.X, p.Y, p.Aim, -1
-	m.VX, m.VY, m.Turn, m.Crouch, m.Out = 0, 0, 0, 0, false
+	m.Turn, m.Crouch, m.Out = 0, 0, false
 	p.Riding, p.Spin, p.DashT = false, 0, 0
 	p.fireLock = true
 	w.clearBox(p)
@@ -245,9 +271,17 @@ func (w *World) updateMechas() {
 		if m.Boot > 0 {
 			m.Boot--
 		}
-		m.SX, m.SY = m.SX*0.9, m.SY*0.9
+		m.SX, m.SY, m.Dip = m.SX*0.88, m.SY*0.88, m.Dip*0.87
 		if m.Pilot >= 0 {
 			p := w.Players[m.Pilot]
+			for i := range m.Feet { // both are off the ground in a leap, and nobody can pull its legs off
+				f := &m.Feet[i]
+				if d := math.Hypot(f.X-p.X, f.Y-p.Y); p.DashT > 0 {
+					f.X, f.Y = f.X+p.X-m.X, f.Y+p.Y-m.Y
+				} else if d > 16 {
+					f.X, f.Y = p.X+(f.X-p.X)*16/d, p.Y+(f.Y-p.Y)*16/d
+				}
+			}
 			m.X, m.Y, m.Aim = p.X, p.Y, p.Aim
 		} else if m.Z == 0 && m.Doom == 0 && w.Map[m.cell] != Hulk { // something has taken its place
 			w.moor(m)
@@ -275,7 +309,7 @@ func (w *World) drive(p *Player, m *Mecha, in, was Input) bool {
 	if in.Kneel && !was.Kneel && m.Boot == 0 {
 		m.Out = true
 	}
-	if m.Out && p.DashT == 0 && math.Hypot(m.VX, m.VY) < 0.2 {
+	if _, far := m.astray(p.X, p.Y); m.Out && p.DashT == 0 && m.Step == 0 && far < 3 {
 		w.alight(p, m)
 		return false
 	}
@@ -291,7 +325,7 @@ func (w *World) drive(p *Player, m *Mecha, in, was Input) bool {
 			p.fireCD, p.ShotT = 3, 4
 			m.Fuel -= fuelShot
 			s, c := math.Sincos(p.Aim)
-			m.kick(-c*0.03, -s*0.03)
+			m.rock(-c*0.25, -s*0.25)
 			w.cannon(p, in.Assist)
 		}
 	} else if p.Spin > 0 {
@@ -311,7 +345,7 @@ func (w *World) drive(p *Player, m *Mecha, in, was Input) bool {
 			m.Heat = MechaHeat
 			m.Fuel -= fuelSalvo
 			s, c := math.Sincos(p.Aim)
-			m.kick(-c*0.45, -s*0.45)
+			m.rock(-c*3.5, -s*3.5)
 			w.salvo(p)
 		}
 	}
@@ -325,41 +359,81 @@ func (w *World) drive(p *Player, m *Mecha, in, was Input) bool {
 	return true
 }
 
-// kick changes the speed of m. The torso gives way the other way.
-func (m *Mecha) kick(vx, vy float64) {
-	m.VX, m.VY = m.VX+vx, m.VY+vy
-	m.SX, m.SY = clampf(m.SX-vx*7, -3.5, 3.5), clampf(m.SY-vy*7, -3.5, 3.5)
+// rock pushes the torso of m, which stands on its feet.
+func (m *Mecha) rock(x, y float64) {
+	m.SX, m.SY = clampf(m.SX+x, -3.5, 3.5), clampf(m.SY+y, -3.5, 3.5)
 }
 
-// steer moves m with p in it towards where the stick points, in its own time.
+// home is where foot i belongs when m stands at x, y.
+func (m *Mecha) home(i int, x, y float64) Foot {
+	s, c := math.Sincos(m.Hull)
+	d := MechaHip * float64(2*i-1)
+	return Foot{x - s*d, y + c*d, m.Hull}
+}
+
+// plant puts both feet down where m is.
+func (m *Mecha) plant(x, y float64) {
+	m.Step, m.low, m.way, m.VX, m.VY = 0, 0, 1, 0, 0
+	m.Feet = [2]Foot{m.home(0, x, y), m.home(1, x, y)}
+}
+
+// astray is the foot that is farthest from where it belongs, and how far.
+func (m *Mecha) astray(x, y float64) (foot int, far float64) {
+	for i, f := range m.Feet {
+		h := m.home(i, x, y)
+		if d := math.Hypot(f.X-h.X, f.Y-h.Y) + 4*math.Abs(math.Remainder(f.A-h.A, 2*math.Pi)); d > far {
+			foot, far = i, d
+		}
+	}
+	return
+}
+
+// steer walks m with p in it to where the stick points. It does so step by step: one foot stands still while the other
+// swings past it, and the body falls from the one to the other, slow when both are down and fast in between. A step
+// that has begun is finished, and a last one brings the feet together. The legs turn only while a foot is in the air.
 func (w *World) steer(p *Player, m *Mecha, in Input) {
-	tx, ty := in.MX, in.MY
-	if !p.Moving || m.Out || m.Boot > 0 || m.Crouch > 0 {
-		tx, ty = 0, 0
-	}
-	top, pull := mechaSpeed, mechaPull
-	if w.Map[At(p.X, p.Y)] == Water {
-		top *= 0.55
-	}
-	if tx*m.VX+ty*m.VY <= 0 { // stopping or turning back: both feet in the snow
-		pull = mechaBrake
-	}
-	dx, dy := tx*top-m.VX, ty*top-m.VY
-	if d := math.Hypot(dx, dy); d > pull {
-		dx, dy = dx*pull/d, dy*pull/d
-	}
-	m.kick(dx, dy)
-	v := math.Hypot(m.VX, m.VY)
-	if v == 0 {
+	m.VX, m.VY = 0, 0
+	m.way = min(1, m.way+0.015)
+	walk := p.Moving && !m.Out && m.Boot == 0 && m.Crouch == 0
+	a := math.Atan2(in.MY, in.MX)
+	if m.Step == 0 && !w.lift(p, m, walk, a, p.sight(in)) {
 		return
 	}
-	if v > 0.1 { // the legs turn under it, or walk backwards
-		d := math.Remainder(math.Atan2(m.VY, m.VX)-m.Hull, 2*math.Pi)
-		if math.Abs(d) > 1.9 {
-			d = math.Remainder(d+math.Pi, 2*math.Pi)
-		}
-		m.Hull += clampf(d, -mechaHull, mechaHull)
+	if !walk && m.goes && 3*m.Step < m.Long { // thinks better of it
+		m.goes, m.adv = false, m.over
 	}
+	// turn
+	m.Step++
+	u := float64(m.Step) / float64(m.Long)
+	want := p.Aim
+	if m.goes && walk {
+		want = a
+		if m.back {
+			want += math.Pi
+		}
+	} else if m.goes || m.over > 2 {
+		want = m.Hull
+	}
+	off := math.Remainder(want-m.Hull, 2*math.Pi)
+	top := mechaHull * math.Sin(math.Pi*u)
+	m.Hull = math.Remainder(m.Hull+clampf(off, -top, top), 2*math.Pi)
+	// and forward
+	dy, dx := math.Sincos(m.Hull)
+	if m.back {
+		dx, dy = -dx, -dy
+	}
+	k := max(0, math.Cos(off)) // not before it faces the right way
+	end := 0.0
+	if m.goes {
+		end = 0.4
+	}
+	mid := 2 - m.low - end
+	s := math.Sin(math.Pi * u)
+	v := m.adv / float64(m.Long) * (m.low + (end-m.low)*u + mid*s*s) * k * m.way
+	if w.Map[At(p.X, p.Y)] == Water {
+		v *= 0.6
+	}
+	m.VX, m.VY = dx*v, dy*v
 	if v > mechaRam {
 		w.flatten(p, m, v)
 	}
@@ -370,19 +444,72 @@ func (w *World) steer(p *Player, m *Mecha, in Input) {
 	if m.VY != 0 {
 		w.slide(p, 0, m.VY)
 	}
-	if gone := math.Hypot(p.X-x, p.Y-y); gone < 0.35*v { // against a wall
-		if v > mechaRam && w.Map[At(p.X+m.VX/v*9, p.Y+m.VY/v*9)] >= Solid {
-			w.ev(EvCrash, p.X+m.VX/v*9, p.Y+m.VY/v*9, p.Idx, 0)
+	if gone := math.Hypot(p.X-x, p.Y-y); v > 0.1 && gone < 0.35*v { // against a wall
+		if m.way > 0.9 && w.Map[At(p.X+dx*9, p.Y+dy*9)] >= Solid {
+			w.ev(EvCrash, p.X+dx*9, p.Y+dy*9, p.Idx, 0)
+			m.rock(dx*3, dy*3)
 		}
-		m.kick(-m.VX*0.8, -m.VY*0.8)
-	} else {
-		if p.X == x {
-			m.VX *= 0.5
+		m.way = min(m.way, 0.3)
+	}
+	// the foot
+	const down = 0.88
+	if t := min(1, u/down); u-1/float64(m.Long) < down {
+		left := m.adv * (1 - m.low*u - (end-m.low)*u*u/2 - mid*(u/2-math.Sin(2*math.Pi*u)/(4*math.Pi)))
+		if m.goes {
+			left += mechaStride / 2
 		}
-		if p.Y == y {
-			m.VY *= 0.5
+		left *= k * m.way
+		to := m.home(m.Side, p.X+dx*left, p.Y+dy*left)
+		t = t * t * (3 - 2*t)
+		turn := math.Remainder(m.Hull-m.from.A, 2*math.Pi)
+		m.Feet[m.Side] = Foot{m.from.X + (to.X-m.from.X)*t, m.from.Y + (to.Y-m.from.Y)*t, m.from.A + turn*t}
+		if u >= down {
+			m.Dip = 1
+			m.Steps++
+			w.squash(p, m.Feet[m.Side])
 		}
-		m.Walk += gone
+	}
+	if m.Step >= m.Long {
+		m.Step, m.low = 0, end
+	}
+}
+
+// lift takes the next foot off the ground, if there is a reason to: a is where to go, and look where to aim.
+func (w *World) lift(p *Player, m *Mecha, walk bool, a, look float64) bool {
+	foot, far := m.astray(p.X, p.Y)
+	if !walk && far < 3 && (m.Boot > 0 || m.Crouch > 0 || math.Abs(math.Remainder(p.Aim-m.Hull, 2*math.Pi)) < 1) {
+		m.low = 0
+		return false
+	}
+	m.goes, m.Long = walk, haltTicks
+	if walk {
+		m.back = math.Cos(a-m.Hull) < 0 && math.Cos(a-look) < 0
+		m.Long = stepTicks
+		foot = 1 - m.Side
+	} else if h := m.home(1-m.Side, p.X, p.Y); far < 3 || math.Hypot(m.Feet[1-m.Side].X-h.X, m.Feet[1-m.Side].Y-h.Y) > 3 {
+		foot = 1 - m.Side // the one behind
+	}
+	m.Side, m.from = foot, m.Feet[foot]
+	s, c := math.Sincos(m.Hull)
+	if m.back {
+		s, c = -s, -c
+	}
+	on := m.Feet[1-foot]
+	m.over = clampf((on.X-p.X)*c+(on.Y-p.Y)*s, 0, mechaStride/2)
+	if m.adv = m.over; walk {
+		m.adv += mechaStride / 2
+	}
+	return true
+}
+
+// squash is a foot of the mecha of p that comes down, maybe on somebody.
+func (w *World) squash(p *Player, f Foot) {
+	for _, z := range append([]*Zombie(nil), w.Zombies...) {
+		if dx, dy := z.X-f.X, z.Y-f.Y; !z.Dead && dx*dx+dy*dy < 8*8 {
+			w.cause = ByHand
+			w.aimAt(dx+0.1, dy)
+			w.hurtZombie(z, w.trapped(z, 3), p.Idx, true)
+		}
 	}
 }
 
@@ -415,7 +542,7 @@ func (w *World) flatten(p *Player, m *Mecha, v float64) {
 		case Boss:
 			keep = 0
 		}
-		m.kick(m.VX*(keep-1), m.VY*(keep-1))
+		m.way *= max(0, keep)
 	}
 	for _, q := range w.Players {
 		if q != p && !q.Dead && !q.Riding && ahead(q.X, q.Y, 12) { // friends are only shown the way
@@ -426,7 +553,7 @@ func (w *World) flatten(p *Player, m *Mecha, v float64) {
 	for _, o := range [3]float64{-4, 0, 4} { // spruces go down
 		if c := At(p.X+dx*9-dy*o, p.Y+dy*9+dx*o); w.Map[c] == Tree {
 			w.destroy(c, p.Idx)
-			m.kick(-m.VX*0.25, -m.VY*0.25)
+			m.way *= 0.75
 		}
 	}
 }
@@ -524,7 +651,8 @@ func (w *World) seek(t *Toy) bool {
 func (w *World) stomp(p *Player) {
 	w.ev(EvStomp, p.X, p.Y, p.Idx, 0)
 	if m := w.Ride(p); m != nil { // and out of the knees again
-		m.VX, m.VY = p.dashX*0.5, p.dashY*0.5
+		m.plant(p.X, p.Y)
+		m.Dip = 1
 	}
 	for _, z := range append([]*Zombie(nil), w.Zombies...) {
 		if dx, dy := z.X-p.X, z.Y-p.Y; !z.Dead && dx*dx+dy*dy < 26*26 {

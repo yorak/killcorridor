@@ -25,37 +25,46 @@ var (
 )
 
 const (
-	mLeg  = 8.0 // height of the hips
+	mLeg  = 10.0 // height of the hips
 	mPad  = 4.7
+	mFoot = 4.4 // from the middle to a foot
 	mSide = 7.4 // half the width between the shoulders
 )
 
-// mechaLegs is what it walks on. The rest of it turns on top of them like a turret.
-func mechaLegs(ph float64, walking bool) *model {
+// mechaHips is what the legs hang from. The rest of it turns on top of them like a turret.
+func mechaHips() *model {
 	m := &model{top: mLeg + 4}
-	s, c := 0.0, 0.0
-	if walking {
-		s, c = swing(ph)
-	}
 	m.add(blued, 0, tubeUp(0, 0, mLeg-1.5, mLeg+1.6, 3.6))
 	m.add(brass, 0, ring(v(0, 0, mLeg+0.9), 3.7, 1, 0.5))
-	for i, sd := range []float64{-1, 1} {
-		q, lift := s, math.Max(0, c)
-		if i == 1 {
-			q, lift = -s, math.Max(0, -c)
-		}
-		foot := v(q*4.6, sd*4.1, 1.3+lift*2.4)
-		hip, knee := v(0, sd*3.2, mLeg), v(1.5+q*2.3, sd*4.1, 0.66*mLeg+lift)
-		m.add(blued, 0, limb(hip, knee, 1.9, 1.5))
-		m.add(redE, 0, box(mix(hip, knee, 0.5).add(v(0.5, sd*0.3, 0.2)), v(1.9, 1.7, 2.1), 0.7))
-		m.add(brass, 0, ball(knee.add(v(0.9, 0, 0)), 1.4))
-		m.add(bright, 0, limb(knee, foot.add(v(-0.9, 0, 0.9)), 0.8, 0.7)) // a piston
-		m.add(redE, 0, limb(knee.add(v(-0.2, 0, -0.9)), foot.add(v(-0.3, 0, 0.9)), 1.9, 2.5))
-		m.add(bright, 0, box(foot.add(v(0.9, 0, -0.1)), v(3.6, 2.6, 1.2), 0.5))
-		for _, t := range []float64{-1.6, 0, 1.6} { // claws
-			m.add(blued, 0, box(foot.add(v(4.6, t, -0.4)), v(0.9, 0.55, 0.8), 0.3))
-		}
-		m.add(fur, 0.1, ring(knee.add(v(-0.1, 0, -1.4)), 2.1, 1, 0.6))
+	m.add(blued, 0, limb(v(0, -3.2, mLeg), v(0, 3.2, mLeg), 1.7, 1.7))
+	return m
+}
+
+// mechaLeg is the left (-1) or right leg, its foot q ahead of the hip and h above the ground.
+func mechaLeg(sd, q, h float64) *model {
+	m := &model{top: mLeg + 4}
+	hip, foot := v(0, sd*3.2, mLeg), v(q, sd*mFoot, 1.3+h)
+	ankle := foot.add(v(-0.8, 0, 1.4))
+	// the knee bends forward as far as it has to
+	const bone = 5.7
+	dx, dz := ankle.x-hip.x, ankle.z-hip.z
+	d := math.Hypot(dx, dz)
+	out := math.Sqrt(math.Max(0.8, bone*bone-d*d/4))
+	knee := v(hip.x+dx/2-dz/d*out, sd*(mFoot-0.2), hip.z+dz/2+dx/d*out)
+	m.add(blued, 0, limb(hip, knee, 1.9, 1.5))
+	m.add(redE, 0, box(mix(hip, knee, 0.55).add(v(0.4, sd*0.4, 0.3)), v(1.9, 1.6, 2), 0.7))
+	m.add(brass, 0, ball(knee.add(v(0.5, 0, 0)), 1.5))
+	m.add(bright, 0, limb(mix(hip, knee, 0.7).add(v(-1.5, 0, -0.6)), ankle.add(v(-1.3, 0, 0.6)), 0.6, 0.6)) // a piston
+	m.add(redE, 0, limb(mix(knee, ankle, 0.2), ankle.add(v(0, 0, 0.4)), 1.6, 2.3))
+	m.add(fur, 0.1, ring(ankle.add(v(0, 0, 0.5)), 2.2, 1, 0.6))
+	tip := 0.0
+	if h > 0 { // the toes hang down
+		tip = -0.7
+	}
+	m.add(black, 0, box(foot.add(v(0.7, 0, -0.1)), v(3.6, 2.6, 1.2), 0.5)) // dark, to stand out on the snow
+	m.add(brass, 0, box(foot.add(v(3.2, 0, 0.1)), v(0.5, 2.7, 1.2), 0.3))
+	for _, t := range []float64{-1.6, 0, 1.6} { // claws
+		m.add(bright, 0, box(foot.add(v(4.5, t, -0.4+tip)), v(1, 0.6, 0.8), 0.3))
 	}
 	return m
 }

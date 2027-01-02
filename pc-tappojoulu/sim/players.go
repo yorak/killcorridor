@@ -218,6 +218,19 @@ func (w *World) fits(p *Player, x, y float64) bool {
 	return true
 }
 
+// sight is where p wants to aim.
+func (p *Player) sight(in Input) float64 {
+	switch {
+	case in.Pointer:
+		return math.Atan2(in.PY-p.Y, in.PX-p.X)
+	case math.Hypot(in.AX, in.AY) > 0.35:
+		return math.Atan2(in.AY, in.AX)
+	case p.Moving && (!in.Fire || p.fireLock):
+		return math.Atan2(in.MY, in.MX)
+	}
+	return p.Aim
+}
+
 func (w *World) slide(p *Player, dx, dy float64) {
 	if w.fits(p, p.X+dx, p.Y+dy) {
 		p.X += dx
@@ -366,19 +379,10 @@ func (w *World) updatePlayer(p *Player, in Input) {
 		p.Walk += v
 	}
 	w.glide(p, c)
-	aim := p.Aim
-	switch {
-	case in.Pointer:
-		p.Aim = math.Atan2(in.PY-p.Y, in.PX-p.X)
-	case math.Hypot(in.AX, in.AY) > 0.35:
-		p.Aim = math.Atan2(in.AY, in.AX)
-	case p.Moving && (!in.Fire || p.fireLock):
-		p.Aim = math.Atan2(in.MY, in.MX)
-	}
-	if ride != nil {
-		want := p.Aim
-		p.Aim = aim
+	if want := p.sight(in); ride != nil {
 		ride.swivel(p, want)
+	} else {
+		p.Aim = want
 	}
 	w.setBox(p)
 	c = At(p.X, p.Y)

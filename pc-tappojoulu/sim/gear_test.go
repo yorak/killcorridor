@@ -23,6 +23,7 @@ func pilot(w *World) (*Player, *Mecha) {
 	run(w, 1, Input{Kneel: true, AX: 1})
 	run(w, 1, Input{AX: 1})
 	m.Boot, p.Aim, m.Hull = 0, 0, 0
+	m.plant(p.X, p.Y)
 	return p, m
 }
 
@@ -253,7 +254,8 @@ func TestGlobePulls(t *testing.T) {
 }
 
 // It is a heavy thing: it does not start, stop or turn at once.
-func TestMechaHasMass(t *testing.T) {
+// It goes from foot to foot: the one on the ground does not slide.
+func TestMechaWalks(t *testing.T) {
 	w := arena(1)
 	w.night()
 	p, m := pilot(w)
@@ -262,23 +264,36 @@ func TestMechaHasMass(t *testing.T) {
 			if done() {
 				return i
 			}
+			stood, side, steps := m.Feet, m.Side, m.Steps
 			run(w, 1, in)
+			if on := 1 - m.Side; m.Side == side && m.Feet[on] != stood[on] || m.Steps == steps && m.Step > 0 && m.Side != side && m.Feet[on] != stood[on] {
+				t.Fatal("the foot slides")
+			}
 		}
 		return 300
 	}
-	v := func() float64 { return math.Hypot(m.VX, m.VY) }
-	start := ticks(Input{MX: 1, AX: 1}, func() bool { return v() > 0.95*mechaSpeed })
-	x := p.X
-	stop := ticks(Input{AX: 1}, func() bool { return v() == 0 })
+	x, n, slow, fast := p.X, 0, 9.0, 0.0
+	ticks(Input{MX: 1, AX: 1}, func() bool {
+		if n++; n > 100 { // it has got going
+			slow, fast = min(slow, m.VX), max(fast, m.VX)
+		}
+		return n > 200
+	})
+	mean := (p.X - x) / 200
+	x = p.X
+	stop := ticks(Input{AX: 1}, func() bool { _, far := m.astray(p.X, p.Y); return m.Step == 0 && far < 3 })
 	rolled := p.X - x
+	if _, far := m.astray(p.X, p.Y); far > 0.5 {
+		t.Errorf("stands with a foot %.1f px off", far)
+	}
 	turn := ticks(Input{AX: -1}, func() bool { return math.Abs(p.Aim) > 3 })
 	over := 0.0 // does it come to rest where the stick points?
 	for range 40 {
 		run(w, 1, Input{AX: -1})
 		over = math.Abs(math.Remainder(p.Aim-math.Pi, 2*math.Pi))
 	}
-	t.Logf("starts in %d ticks, stops in %d after %.0f px, turns round in %d, %.3f off", start, stop, rolled, turn, over)
-	if start < 40 || start > 80 || stop < 20 || stop > 50 || rolled < 10 || turn < 45 || turn > 90 || over > 0.01 {
+	t.Logf("walks at %.2f, %.2f-%.2f, stops in %d ticks after %.0f px, turns round in %d, %.3f off", mean, slow, fast, stop, rolled, turn, over)
+	if mean < 0.5 || mean > 0.8 || fast < 3*slow || stop < 10 || stop > 50 || rolled < 5 || rolled > 22 || turn < 45 || turn > 90 || over > 0.01 {
 		t.Error("not what it should be")
 	}
 	run(w, 70, Input{MX: -1, AX: -1})
@@ -286,7 +301,7 @@ func TestMechaHasMass(t *testing.T) {
 	if !p.Riding {
 		t.Error("jumps off a moving machine")
 	}
-	run(w, 50, Input{})
+	run(w, 70, Input{})
 	if p.Riding {
 		t.Error("cannot get out")
 	}
@@ -304,13 +319,13 @@ func TestMechaRunsThemOver(t *testing.T) {
 		w.Map[c+18+y*W] = Rock
 	}
 	crash := false
-	for range 200 {
+	for range 320 {
 		run(w, 1, Input{MX: 1, AX: 1})
 		for _, e := range w.Events {
 			crash = crash || e.Kind == EvCrash
 		}
 	}
-	if !elf.Dead || w.Map[tree] == Tree || !crash || math.Hypot(m.VX, m.VY) > 0.2 {
+	if !elf.Dead || w.Map[tree] == Tree || !crash || math.Hypot(m.VX, m.VY) > 0.4 {
 		t.Fatalf("elf dead %v, tree gone %v, crash %v, speed %.2f", elf.Dead, w.Map[tree] != Tree, crash, math.Hypot(m.VX, m.VY))
 	}
 }

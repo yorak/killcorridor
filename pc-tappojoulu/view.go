@@ -1203,20 +1203,19 @@ func (v *view) tread(w *sim.World, m *sim.Mecha, snd func(string)) {
 		return
 	}
 	speed := math.Hypot(m.VX, m.VY)
-	if n := int(m.Walk / mechaStride); n != v.trod[m.Pilot] { // a foot comes down
-		v.trod[m.Pilot] = n
-		if w.Players[m.Pilot].DashT == 0 {
-			s, c := math.Sincos(m.Hull)
-			sd := 4.6 * float64(1-2*(n&1))
-			x, y := m.X-s*sd+c*3, m.Y+2+c*sd+s*3
-			v.stamp("foot", 0, x, y, look{rot: m.Hull, scale: 2.7, alpha: 0.9})
-			for range 4 {
-				v.puff(pDust, x+rnd(-3, 3), y+rnd(-2, 2), 1, 0.7, 4, cSnow, 22)
-			}
-			v.shocks = append(v.shocks, shock{x, y, 2, 0.5 + 0.5*speed})
-			v.shake = math.Min(8, v.shake+0.8+1.4*speed)
-			snd("step")
+	if m.Steps != v.trod[m.Pilot] { // a foot comes down
+		v.trod[m.Pilot] = m.Steps
+		f := m.Feet[m.Side]
+		x, y := f.X, f.Y+3
+		for range 2 { // a deep one
+			v.stamp("foot", 0, x, y, look{rot: f.A, scale: 2.8})
 		}
+		for range 6 {
+			v.puff(pDust, x+rnd(-4, 4), y+rnd(-2, 2), 1, 0.8, 4, cSnow, 24)
+		}
+		v.shocks = append(v.shocks, shock{x, y, 2, 0.9})
+		v.shake = math.Min(8, v.shake+2.2)
+		snd("step")
 	}
 	switch {
 	case w.Tick%11 != 0:
