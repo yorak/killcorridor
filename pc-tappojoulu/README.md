@@ -240,7 +240,12 @@ The best tier a present can hold is 2 on the first day, 3 on the second, 4 on th
 | Gun | Big minigun on the right arm |
 | Melee | Chainsaw on the left arm |
 | □ / X | Six seeking missiles that go off as fireworks, every three seconds or so |
-| Dash | A leap that ends in a stomp |
+| Dash | Down on its knees, then a leap that ends in a stomp |
+
+It weighs what it looks like: a second to get up to speed, half a second to stop, and another second to turn the torso right round. The torso
+turns on the legs like a turret, and the guns fire where it points, not where the stick does. In return it is a little faster than a Santa and runs over
+whoever stands in the way: small ones die, bigger ones are thrown aside, and each costs it some speed. Spruces go down as well. Friends are only
+pushed aside. It starts up for a moment when somebody gets in, and comes to a stop before it lets them out.
 
 - **Fuel:** walking, shooting, sawing, missiles and leaps all use it, and it cannot be refuelled. When it runs out you climb out. Standing still costs nothing.
 - **Damage:** it takes the hits instead of the Santa inside, and nothing mends it.

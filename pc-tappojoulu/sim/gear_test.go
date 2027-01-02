@@ -22,6 +22,7 @@ func pilot(w *World) (*Player, *Mecha) {
 	m := w.addMecha(At(p.X, p.Y)+1, 0)
 	run(w, 1, Input{Kneel: true, AX: 1})
 	run(w, 1, Input{AX: 1})
+	m.Boot, p.Aim, m.Hull = 0, 0, 0
 	return p, m
 }
 
@@ -67,7 +68,7 @@ func TestMechaRunsOutOfFuel(t *testing.T) {
 		t.Fatalf("walking took %d, shooting %d", walk, f-m.Fuel)
 	}
 	m.Fuel = 1
-	run(w, 60, Input{MX: 1})
+	run(w, 90, Input{MX: 1})
 	if p.Riding || !m.Empty() || w.MechaNear(p) != nil {
 		t.Fatal("goes on without")
 	}
@@ -82,7 +83,7 @@ func TestMechaTakesItAndThrowsThePilotClear(t *testing.T) {
 		w.Map[c+i], w.HP[c+i] = Spike, 9
 	}
 	x := p.X
-	run(w, 50, Input{MX: 1})
+	run(w, 70, Input{MX: 1, AX: 1})
 	if m.HP != MechaHP || p.X < x+40 {
 		t.Fatalf("%d hp, moved %.0f", m.HP, p.X-x)
 	}
@@ -248,5 +249,68 @@ func TestGlobePulls(t *testing.T) {
 	run(w, 60, Input{AX: 1})
 	if e := math.Hypot(z.X-g.X, z.Y-g.Y); e > d-8 {
 		t.Fatalf("%.0f from it, then %.0f; Santa at %.0f", d, e, p.X)
+	}
+}
+
+// It is a heavy thing: it does not start, stop or turn at once.
+func TestMechaHasMass(t *testing.T) {
+	w := arena(1)
+	w.night()
+	p, m := pilot(w)
+	ticks := func(in Input, done func() bool) int {
+		for i := range 300 {
+			if done() {
+				return i
+			}
+			run(w, 1, in)
+		}
+		return 300
+	}
+	v := func() float64 { return math.Hypot(m.VX, m.VY) }
+	start := ticks(Input{MX: 1, AX: 1}, func() bool { return v() > 0.95*mechaSpeed })
+	x := p.X
+	stop := ticks(Input{AX: 1}, func() bool { return v() == 0 })
+	rolled := p.X - x
+	turn := ticks(Input{AX: -1}, func() bool { return math.Abs(p.Aim) > 3 })
+	over := 0.0 // does it come to rest where the stick points?
+	for range 40 {
+		run(w, 1, Input{AX: -1})
+		over = math.Abs(math.Remainder(p.Aim-math.Pi, 2*math.Pi))
+	}
+	t.Logf("starts in %d ticks, stops in %d after %.0f px, turns round in %d, %.3f off", start, stop, rolled, turn, over)
+	if start < 40 || start > 80 || stop < 20 || stop > 50 || rolled < 10 || turn < 45 || turn > 90 || over > 0.01 {
+		t.Error("not what it should be")
+	}
+	run(w, 70, Input{MX: -1, AX: -1})
+	run(w, 1, Input{MX: -1, AX: -1, Kneel: true})
+	if !p.Riding {
+		t.Error("jumps off a moving machine")
+	}
+	run(w, 50, Input{})
+	if p.Riding {
+		t.Error("cannot get out")
+	}
+}
+
+func TestMechaRunsThemOver(t *testing.T) {
+	w := arena(1)
+	w.night()
+	p, m := pilot(w)
+	c := At(p.X, p.Y)
+	elf, tree := zomb(t, w, c%W+7, c/W, Elf), c+11
+	elf.wait(1 << 20)
+	w.Map[tree], w.Map[c+18] = Tree, Rock
+	for y := -2; y <= 2; y++ {
+		w.Map[c+18+y*W] = Rock
+	}
+	crash := false
+	for range 200 {
+		run(w, 1, Input{MX: 1, AX: 1})
+		for _, e := range w.Events {
+			crash = crash || e.Kind == EvCrash
+		}
+	}
+	if !elf.Dead || w.Map[tree] == Tree || !crash || math.Hypot(m.VX, m.VY) > 0.2 {
+		t.Fatalf("elf dead %v, tree gone %v, crash %v, speed %.2f", elf.Dead, w.Map[tree] != Tree, crash, math.Hypot(m.VX, m.VY))
 	}
 }

@@ -228,8 +228,9 @@ func (g *game) drawHUD(dst *ebiten.Image) {
 		if m == nil {
 			gx.icon(dst, santaNames[i], 4*7+6, x+38, 102, 1.12, face)
 		} else {
-			gx.icon(dst, "mecha", 4*7+6, x+38, 107, 0.66, look{})
-			gx.icon(dst, pilotNames[i], 4, x+38, 107, 0.66, face)
+			gx.icon(dst, "mechalegs", 4*13+12, x+38, 107, 0.66, look{})
+			gx.icon(dst, "mecha", 8, x+38, 107, 0.66, look{})
+			gx.icon(dst, pilotNames[i], 8, x+38, 107, 0.66, face)
 		}
 		bar := func(y, h, k, lag float64, c rgb) {
 			fill(dst, x+76, y, 170, h, rgb{}, 0.6)

@@ -69,6 +69,9 @@ type game struct {
 // shoot draws instead of Draw when development builds film a trailer.
 var shoot func(g *game, screen *ebiten.Image) bool
 
+// direct may change what bot i is about to do, for the same purpose.
+var direct func(i int, in sim.Input) sim.Input
+
 func (g *game) saveBest() {
 	b := best{g.w.Survived, g.w.Kills}
 	g.record = b.Nights > g.best.Nights || b.Nights == g.best.Nights && b.Kills > g.best.Kills
@@ -216,6 +219,9 @@ func (g *game) Update() error {
 		}
 		if d.bot {
 			in[i] = g.bots[i].Think(g.w, g.w.Players[i])
+			if direct != nil {
+				in[i] = direct(i, in[i])
+			}
 		} else {
 			in[i] = d.read()
 		}

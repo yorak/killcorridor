@@ -31,6 +31,15 @@ func (w *World) moves(p *Player, in Input, was Input) {
 		w.shoulder(p, Tools, in.Next2)
 	}
 	p.Kneel = !p.Riding && in.Kneel && p.DashT == 0 && (p.Carry == 0 || p.HasShovel()) && !p.Up && p.stuck == 0
+	if m := w.Ride(p); m != nil { // it has to go down on its knees first
+		if in.Dash && !was.Dash && p.dashCD == 0 && m.Crouch == 0 && m.Boot == 0 && !m.Out {
+			m.Crouch = CrouchTicks
+			w.ev(EvCrouch, p.X, p.Y, p.Idx, 0)
+		}
+		leap := m.Crouch == 1
+		m.Crouch = max(0, m.Crouch-1)
+		in.Dash, was.Dash = leap, false
+	}
 	if in.Dash && !was.Dash && p.dashCD == 0 && !p.Kneel {
 		a := p.Aim
 		if p.Moving {

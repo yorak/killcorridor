@@ -136,6 +136,7 @@ type view struct {
 	banner  string
 	hp      [sim.MaxPlayers]float64 // lagging health bars
 	stepAt  [sim.MaxPlayers]float64
+	trod    [sim.MaxPlayers]int // steps of a mecha
 	slow    int
 	fires   int
 	auto    bool
@@ -394,6 +395,17 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 			wd := 1.3
 			if e.N > 0 {
 				wd = 0.8
+			}
+			if m := w.Ride(w.Players[e.Who]); m != nil { // out of the barrels of the minigun
+				gx, gy, gz := onMecha(m, 17, 8.2, 10.6)
+				v.tracers = append(v.tracers, tracer{gx, gy - gz, e.X2, e.Y2 - 4, 5, 1.7, rgb{}})
+				if w.Tick%2 == 0 {
+					s, c := math.Sincos(m.Aim)
+					v.lamp(gx+c*14, gy+s*14, 62, rgb{0.9, 0.6, 0.28}, 4)
+					v.puff(pSmoke, gx, gy, gz/viewZ, 0.3, 3, rgb{0.5, 0.5, 0.55}, 20)
+				}
+				snd("shot")
+				break
 			}
 			v.tracers = append(v.tracers, tracer{x, y - 5, e.X2, e.Y2 - 4, 5, wd, rgb{}})
 			if e.N == 0 || len(v.tracers)%4 == 0 {
@@ -752,6 +764,24 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 				v.puff(pSmoke, x, y, 6, 0.8, 5, rgb{0.7, 0.7, 0.75}, 34)
 			}
 			snd("board")
+		case sim.EvRam:
+			v.spray(x, y, 7, e.DX*2, e.DY*2, 1.6, 12)
+			v.puff(pDust, x, y, 3, 1, 6, cSnow, 20)
+			v.shake = math.Min(12, v.shake+2.5)
+			snd("ram")
+		case sim.EvCrash:
+			v.sparks(x, y, 8, 14, 2, rgb{1, 0.85, 0.5})
+			for range 8 {
+				v.puff(pDust, x+rnd(-6, 6), y+rnd(-4, 4), 5, 0.9, 7, cSnow, 28)
+			}
+			v.shocks = append(v.shocks, shock{x, y, 4, 1.6})
+			v.shake = math.Min(14, v.shake+6)
+			snd("crash")
+		case sim.EvCrouch:
+			for range 8 {
+				v.puff(pSmoke, x+rnd(-7, 7), y+2, 3, 0.9, 4, rgb{0.8, 0.8, 0.85}, 26)
+			}
+			snd("hiss")
 		case sim.EvSalvo:
 			for range 14 {
 				v.puff(pSmoke, x, y-4, 14, 0.9, 6, rgb{0.6, 0.6, 0.65}, 44)
@@ -912,6 +942,13 @@ func (v *view) show(g *game, events []sim.Event, quiet bool) {
 	}
 	if n := len(w.Herd.Deer); n > 0 && !quiet && w.Tick%7 == 0 {
 		g.snd.effect([2]string{"gallop", "hoofs"}[w.Tick/7%2], w.Herd.Deer[n/2].X/pw*2-1)
+	}
+	for _, m := range w.Mechas {
+		v.tread(w, m, func(n string) {
+			if !quiet {
+				g.snd.effect(n, m.X/pw*2-1)
+			}
+		})
 	}
 	if kills > 0 {
 		v.combo += kills
@@ -1160,12 +1197,46 @@ func (v *view) step(w *sim.World) {
 	v.pops = pp
 }
 
+// tread is what one hears and feels of a mecha on the move.
+func (v *view) tread(w *sim.World, m *sim.Mecha, snd func(string)) {
+	if m.Pilot < 0 || m.Doom > 0 {
+		return
+	}
+	speed := math.Hypot(m.VX, m.VY)
+	if n := int(m.Walk / mechaStride); n != v.trod[m.Pilot] { // a foot comes down
+		v.trod[m.Pilot] = n
+		if w.Players[m.Pilot].DashT == 0 {
+			s, c := math.Sincos(m.Hull)
+			sd := 4.6 * float64(1-2*(n&1))
+			x, y := m.X-s*sd+c*3, m.Y+2+c*sd+s*3
+			v.stamp("foot", 0, x, y, look{rot: m.Hull, scale: 2.7, alpha: 0.9})
+			for range 4 {
+				v.puff(pDust, x+rnd(-3, 3), y+rnd(-2, 2), 1, 0.7, 4, cSnow, 22)
+			}
+			v.shocks = append(v.shocks, shock{x, y, 2, 0.5 + 0.5*speed})
+			v.shake = math.Min(8, v.shake+0.8+1.4*speed)
+			snd("step")
+		}
+	}
+	switch {
+	case w.Tick%11 != 0:
+	case speed > 0.4:
+		snd("engine")
+	default:
+		snd("idle")
+	}
+	if math.Abs(m.Turn) > 0.02 && w.Tick%7 == 0 {
+		snd("servo")
+	}
+}
+
 // fumes is the smoke out of the chimneys of a mecha, and later out of everywhere.
 func (v *view) fumes(w *sim.World, m *sim.Mecha) {
 	if m.Z > 0 {
 		return
 	}
-	if m.Pilot >= 0 && w.Tick%5 == 0 {
+	hard := math.Hypot(m.SX, m.SY) > 0.8 || m.Boot > 0 // at work
+	if m.Pilot >= 0 && (w.Tick%5 == 0 || hard && w.Tick%2 == 0) {
 		x, y, z := onMecha(m, -5.7, 3*float64(1-2*(w.Tick/5&1)), 22.5)
 		v.add(particle{k: pSmoke, x: x, y: y, z: z / 0.8, vx: rnd(-.1, .1), vy: rnd(-.1, .1), vz: 0.35, life: 36, size: 2.5, grow: 0.14, rot: rnd(0, 6), c: rgb{0.3, 0.3, 0.34}, i: rand.IntN(4)})
 	}

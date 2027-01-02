@@ -30,35 +30,52 @@ const (
 	mSide = 7.4 // half the width between the shoulders
 )
 
-// mecha is the exosuit: a boiler on legs with chimneys, a wind-up key and a flag, a minigun for a right arm, a chainsaw
-// for a left one, and a rack of fireworks. Somebody has hung Christmas lights on it. The seat is empty unless there is
-// a pilot, 0-5.
-func mecha(pilot int, ph float64, walking bool) *model {
-	belly := v(5.2, 5.8, 5)
-	mid := mLeg + 0.85*belly.z
-	collar := mid + 0.84*belly.z
-	m := &model{top: collar + 17}
+// mechaLegs is what it walks on. The rest of it turns on top of them like a turret.
+func mechaLegs(ph float64, walking bool) *model {
+	m := &model{top: mLeg + 4}
 	s, c := 0.0, 0.0
 	if walking {
 		s, c = swing(ph)
 	}
-	bob := math.Abs(c) * 0.7
-	b := func(x, y, z float64) v3 { return v(x, y, z+bob) }
+	m.add(blued, 0, tubeUp(0, 0, mLeg-1.5, mLeg+1.6, 3.6))
+	m.add(brass, 0, ring(v(0, 0, mLeg+0.9), 3.7, 1, 0.5))
 	for i, sd := range []float64{-1, 1} {
 		q, lift := s, math.Max(0, c)
 		if i == 1 {
 			q, lift = -s, math.Max(0, -c)
 		}
-		foot := v(q*3.4, sd*3.6, 1.3+lift*1.7)
-		hip, knee := v(0, sd*3.1, mLeg+bob), v(1.3+q*1.7, sd*3.7, 0.66*mLeg+lift*0.6)
+		foot := v(q*4.6, sd*4.1, 1.3+lift*2.4)
+		hip, knee := v(0, sd*3.2, mLeg), v(1.5+q*2.3, sd*4.1, 0.66*mLeg+lift)
 		m.add(blued, 0, limb(hip, knee, 1.9, 1.5))
 		m.add(redE, 0, box(mix(hip, knee, 0.5).add(v(0.5, sd*0.3, 0.2)), v(1.9, 1.7, 2.1), 0.7))
 		m.add(brass, 0, ball(knee.add(v(0.9, 0, 0)), 1.4))
 		m.add(bright, 0, limb(knee, foot.add(v(-0.9, 0, 0.9)), 0.8, 0.7)) // a piston
 		m.add(redE, 0, limb(knee.add(v(-0.2, 0, -0.9)), foot.add(v(-0.3, 0, 0.9)), 1.9, 2.5))
-		m.add(bright, 0, box(foot.add(v(0.9, 0, -0.1)), v(3.2, 2.4, 1.2), 0.5))
+		m.add(bright, 0, box(foot.add(v(0.9, 0, -0.1)), v(3.6, 2.6, 1.2), 0.5))
+		for _, t := range []float64{-1.6, 0, 1.6} { // claws
+			m.add(blued, 0, box(foot.add(v(4.6, t, -0.4)), v(0.9, 0.55, 0.8), 0.3))
+		}
 		m.add(fur, 0.1, ring(knee.add(v(-0.1, 0, -1.4)), 2.1, 1, 0.6))
 	}
+	return m
+}
+
+// tubeUp stands upright at x, y.
+func tubeUp(x, y, z0, z1, r float64) func(v3) float64 {
+	return func(p v3) float64 {
+		return math.Max(math.Hypot(p.x-x, p.y-y)-r, math.Max(z0-p.z, p.z-z1))
+	}
+}
+
+// mecha is the exosuit from the hips up: a boiler with chimneys, a wind-up key and a flag, a minigun for a right arm, a
+// chainsaw for a left one, and a rack of fireworks. Somebody has hung Christmas lights on it. The seat is empty unless
+// there is a pilot, 0-5.
+func mecha(pilot int) *model {
+	belly := v(5.2, 5.8, 5)
+	mid := mLeg + 0.85*belly.z
+	collar := mid + 0.84*belly.z
+	m := &model{top: collar + 17}
+	b := func(x, y, z float64) v3 { return v(x, y, z) }
 	m.add(redE, 0, ell(b(0.4, 0, mid), belly))
 	belt := mid - 0.58*belly.z
 	m.add(leather, 0, ring(b(0.3, 0, belt), belly.y*0.83, 1.02, 0.85))
@@ -73,9 +90,9 @@ func mecha(pilot int, ph float64, walking bool) *model {
 	back := -belly.x + 0.1
 	m.add(blued, 0, box(b(back, 0, mid+1), v(2, belly.y*0.72, 0.72*belly.z), 0.6))
 	for _, y := range []float64{-3, 3} {
-		base, top := b(back-0.6, y, 0), collar+bob+5.5
+		base, top := b(back-0.6, y, 0), collar+5.5
 		m.add(&mat{tex: func(p v3) v3 { return brick.tex(p.sub(base)) }}, 0, func(p v3) float64 {
-			return math.Max(math.Hypot(p.x-base.x, p.y-base.y)-1.45, math.Max(mid+1.8+bob-p.z, p.z-top))
+			return math.Max(math.Hypot(p.x-base.x, p.y-base.y)-1.45, math.Max(mid+1.8-p.z, p.z-top))
 		})
 		m.add(black, 0, ring(v(base.x, y, top), 1.1, 1, 0.5))
 		jet := b(back-2.2, y*0.8, mid-2.4)
@@ -128,8 +145,8 @@ func mecha(pilot int, ph float64, walking bool) *model {
 		m.add(brass, 0, limb(b(-2, sd*3, collar+0.4), b(-3, sd*2.2, collar+6), 0.4, 0.4))
 	}
 	m.add(brass, 0, limb(b(-3, -2.2, collar+6), b(-3, 2.2, collar+6), 0.4, 0.4))
-	lightsOn(m, b, mid, belly, sz)
 	if pilot < 0 {
+		lightsOn(m, b, mid, belly, sz)
 		m.add(leather, 0.2, box(b(-1.9, 0, collar+1.7), v(0.7, 1.9, 2.2), 0.6)) // the seat
 		m.add(black, 0, ell(b(0.7, 0, collar+0.3), v(2.3, 2.6, 0.9)))
 	} else {

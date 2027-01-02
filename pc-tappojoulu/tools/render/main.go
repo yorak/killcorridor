@@ -190,13 +190,16 @@ func main() {
 		}
 		add("pickup", k, func() *model { return weapon(k) }, view{heading: -0.35, roll: roll, size: 72, lift: 2.5, scale: 1.15})
 	}
-	for d := range 16 {
-		vw := view{heading: d16(d), size: 124, scale: 1.12}
-		for f := range 7 {
-			add("mecha", d*7+f, func() *model { return mecha(-1, float64(f)/6, f < 6) }, vw)
-		}
+	for d := range 32 { // it turns slowly, so one sees every step
+		vw := view{heading: float64(d) * math.Pi / 16, size: 124, scale: 1.12}
+		add("mecha", d, func() *model { return mecha(-1) }, vw)
 		for b := range builds {
-			add(fmt.Sprint("pilot", b), d, func() *model { m := mecha(b, 0, false); m.only = true; return m }, vw)
+			add(fmt.Sprint("pilot", b), d, func() *model { m := mecha(b); m.only = true; return m }, vw)
+		}
+	}
+	for d := range 16 {
+		for f := range 13 {
+			add("mechalegs", d*13+f, func() *model { return mechaLegs(float64(f)/12, f < 12) }, view{heading: d16(d), size: 84, scale: 1.12})
 		}
 	}
 	for d := range 8 {

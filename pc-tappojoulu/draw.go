@@ -793,56 +793,89 @@ const (
 	viewZ      = 0.8
 )
 
+const mechaStride = 16.0 // px from one step to the next
+
+// torso is how far the upper part of m is from where it would be if it weighed nothing.
+func torso(m *sim.Mecha) (dx, dy float64) {
+	dx, dy = m.SX, m.SY
+	if m.Pilot >= 0 { // down on the foot that has just landed, and up again
+		if math.Hypot(m.VX, m.VY) > 0.1 {
+			dy -= 1.6 * math.Abs(math.Sin(m.Walk/mechaStride*math.Pi))
+		}
+		if m.Crouch > 0 {
+			dy += 4.5 * math.Sin(math.Min(1, (sim.CrouchTicks-float64(m.Crouch))/8)*math.Pi/2)
+		}
+		if k := float64(m.Boot) / sim.BootTicks; k > 0 { // it gets up
+			dy += 3 * k * k
+		}
+	} else if m.Z == 0 {
+		dy += 3
+	}
+	return
+}
+
 // onMecha is where a spot of the model of tools/render/mecha.go is in the world: x ahead, y to the side, z up.
 func onMecha(m *sim.Mecha, x, y, z float64) (float64, float64, float64) {
-	s, c := math.Sincos(float64(sector(m.Aim, 16)) * math.Pi / 8)
-	return m.X + mechaScale*(x*c-y*s), m.Y + 3 + mechaScale*(x*s+y*c), mechaScale * viewZ * z
+	s, c := math.Sincos(float64(sector(m.Aim, 32)) * math.Pi / 16)
+	dx, dy := torso(m)
+	return m.X + dx + mechaScale*(x*c-y*s), m.Y + 3 + dy + mechaScale*(x*s+y*c), mechaScale * viewZ * z
 }
 
 func (v *view) queueMecha(w *sim.World, m *sim.Mecha, frame int) {
 	g, S := v.g, v.b.S
-	d, f := sector(m.Aim, 16), 6
+	d := sector(m.Aim, 32)
 	y := m.Y + 3 - m.Z
 	order := m.Y + 3
-	broken := 1 - float64(m.HP)/sim.MechaHP
-	l := look{char: f32(0.6 * broken)}
+	l := look{char: f32(0.6 * (1 - float64(m.HP)/sim.MechaHP))}
 	if m.Doom > 0 && m.Doom/5%2 == 0 {
 		l.flash = 0.6
 	}
+	f := 12 // standing
+	if math.Hypot(m.VX, m.VY) > 0.1 {
+		k := m.Walk / mechaStride / 2
+		if s, c := math.Sincos(m.Hull); m.VX*c+m.VY*s < 0 { // backwards
+			k = -k
+		}
+		f = int(12*(k-math.Floor(k))) % 12
+	}
+	legs := g.frame("mechalegs", sector(m.Hull, 16)*13+f)
+	top := g.frame("mecha", d)
 	if m.Z > 0 {
 		sway := math.Sin(m.Z/9) * 3
 		v.marker(m.X, m.Y+2, 14, "soft", rgb{0.05, 0.05, 0.12}, 0.6)
 		v.marker(m.X, m.Y+2, 15, "ring", cGold, 0.9)
 		sc.put(g.frame("chute", 0), m.X+sway, y-22, order+500.1, look{scale: 1.9}, 0)
-		sc.put(g.frame("mecha", d*7+f), m.X+sway, y, order+500, l, 0)
+		sc.put(legs, m.X+sway, y, order+499.9, l, 0)
+		sc.put(top, m.X+sway, y, order+500, l, 0)
 		return
 	}
 	lit := m.Doom == 0
-	bob := 0.0
+	dx, dy := torso(m)
 	if m.Pilot >= 0 {
 		p := w.Players[m.Pilot]
-		if p.Moving {
-			f = int(m.Walk/3.4) % 6
-			bob = 0.7 * math.Abs(math.Cos(float64(f)/3*math.Pi)) * mechaScale * viewZ
-		}
 		if p.DashT > 0 {
 			up := 14 * math.Sin(float64(p.DashT)/11*math.Pi)
 			y, order = y-up, order+6
 		}
+		ll := l
 		if t := w.Map[sim.At(m.X, m.Y)]; t == sim.Water {
-			l.sink = 2.5
+			ll.sink = 4
+			dy += 3
 		}
 		v.marker(m.X, m.Y+3, 13, "ring", suits[p.Idx], 1)
-		if p.ShotT > 1 && m.Doom == 0 { // the recoil
-			y += 0.5 * math.Sin(v.clock*90)
+		if s, c := math.Sincos(m.Aim); p.ShotT > 1 && lit { // the recoil
+			dx, dy = dx-c*(0.6+0.6*math.Sin(v.clock*90)), dy-s*(0.6+0.6*math.Sin(v.clock*90))
 		}
-		sc.put(g.frame("mecha", d*7+f), m.X, y, order, l, 1)
-		sc.put(g.frame(pilotNames[p.Idx%6], d), m.X, y-bob, order+0.03, look{tint: robes[p.Idx%6], blood: f32(p.Blood * 0.5), sink: l.sink}, 0)
+		lit = lit && (m.Boot == 0 || m.Boot < 30 && m.Boot/4%2 == 0) // flickers when it starts
+		sc.put(legs, m.X, y, order, ll, 1)
+		sc.put(top, m.X+dx, y+dy, order+0.02, l, 1)
+		sc.put(g.frame(pilotNames[p.Idx%6], d), m.X+dx, y+dy, order+0.03, look{tint: robes[p.Idx%6], blood: f32(p.Blood * 0.5)}, 0)
 	} else {
 		if lit && !m.Empty() {
 			v.marker(m.X, m.Y+3, 13+math.Sin(v.clock*4), "ring", cGold, 0.9)
 		}
-		sc.put(g.frame("mecha", d*7+f), m.X, y, order, l, 1)
+		sc.put(legs, m.X, y, order, l, 1)
+		sc.put(top, m.X+dx, y+dy, order+0.02, l, 1)
 	}
 	if !lit {
 		return
@@ -850,7 +883,7 @@ func (v *view) queueMecha(w *sim.World, m *sim.Mecha, frame int) {
 	spot := func(i int, x, yy, z float64) { // a bulb, now and then
 		if k := math.Sin(v.clock*5 + float64(i)*2.1); k > 0 {
 			bx, by, bz := onMecha(m, x, yy, z)
-			sc.add.sprite(g.frame("soft", 0), bx, by-bz-(m.Y+3-y)-bob, S, look{tint: bulbs[i%4], alpha: f32(k) * 0.55, scale: 0.17})
+			sc.add.sprite(g.frame("soft", 0), bx, by-bz-(m.Y+3-y), S, look{tint: bulbs[i%4], alpha: f32(k) * 0.55, scale: 0.17})
 		}
 	}
 	for i := range 6 {

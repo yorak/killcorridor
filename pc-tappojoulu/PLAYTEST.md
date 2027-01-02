@@ -183,7 +183,12 @@ single expert lasted 11 nights. Waves now grow by 4 a night instead of 3 for one
 | 5 | 5.3 / 7.7 | 6.2 / 8.5 |
 | 6 | 5.1 / 7.6 | 5.8 / 8.5 |
 
+**Then: a mecha with mass.** "The immediate switches do not really do it for me." It now has inertia in legs and torso, which turn separately, and runs
+monsters over at speed. One at every dusk is now worth 4.6 nights to a pair of average bots, 5.7 before (24 games, ±0.2), so the weight costs them a
+little. The waves stay as they were: average bots last 4.7 to 5.6 nights and experts 6.9 to 8.0 for 1 to 6 Santas (20 games each, ±0.3-0.7).
+
 **To find out next time**
 
+- Is the mecha too clumsy among friends and walls?
 - Is the swap understood without being told, and does it get in the way of throwing baubles?
 - Does the fuel of the mecha last long enough to be fun?

@@ -332,6 +332,8 @@ func (w *World) updatePlayer(p *Player, in Input) {
 				w.stomp(p)
 			}
 		}
+	} else if ride != nil {
+		w.steer(p, ride, in)
 	} else if p.Moving {
 		v := 1.1
 		if p.Kneel {
@@ -340,9 +342,6 @@ func (w *World) updatePlayer(p *Player, in Input) {
 		if p.Carry > 0 && !p.HasShovel() {
 			v = 0.95
 		}
-		if p.Riding {
-			v *= 0.95
-		}
 		if p.Burn > 0 {
 			v *= 1.25
 		}
@@ -350,9 +349,9 @@ func (w *World) updatePlayer(p *Player, in Input) {
 			v = 0
 		} else if t == Water {
 			v *= 0.5
-		} else if (t == Pit || t == Spike) && !p.Riding {
+		} else if t == Pit || t == Spike {
 			v *= 0.45
-		} else if t == Ice && !p.Riding { // no grip: steering only bends the slide
+		} else if t == Ice { // no grip: steering only bends the slide
 			p.VX += in.MX * 0.055
 			p.VY += in.MY * 0.055
 			v = 0.25
@@ -367,6 +366,7 @@ func (w *World) updatePlayer(p *Player, in Input) {
 		p.Walk += v
 	}
 	w.glide(p, c)
+	aim := p.Aim
 	switch {
 	case in.Pointer:
 		p.Aim = math.Atan2(in.PY-p.Y, in.PX-p.X)
@@ -374,6 +374,11 @@ func (w *World) updatePlayer(p *Player, in Input) {
 		p.Aim = math.Atan2(in.AY, in.AX)
 	case p.Moving && (!in.Fire || p.fireLock):
 		p.Aim = math.Atan2(in.MY, in.MX)
+	}
+	if ride != nil {
+		want := p.Aim
+		p.Aim = aim
+		ride.swivel(p, want)
 	}
 	w.setBox(p)
 	c = At(p.X, p.Y)

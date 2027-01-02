@@ -54,6 +54,7 @@ type Zombie struct {
 	Limp   int   // stabs in the feet
 	over   bool  // on its way across the mountains
 	hoofed int   // tick until which the reindeer leave it alone
+	rammed int   // when a mecha may run it over again
 	sawn   int   // and the saw blade that just went through
 	from   int32 // how far it had to go when it went up there
 }

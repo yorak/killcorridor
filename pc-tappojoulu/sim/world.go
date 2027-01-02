@@ -181,6 +181,9 @@ const (
 	EvSalvo
 	EvDoom  // it is broken and about to blow up
 	EvWreck // and does
+	EvRam   // it runs over a monster of type N
+	EvCrash // into a wall
+	EvCrouch
 )
 
 // Event tells the front end about something worth drawing or hearing.
