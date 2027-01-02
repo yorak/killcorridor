@@ -32,4 +32,4 @@ Each folder has its own README with controls, build steps and tests. Ready-to-ru
 (`.prg`, `.d64`) and PC binaries are on the [releases page](https://github.com/yorak/killcorridor/releases).
 
 In-game text is Finnish, except in Tappojoulu PC, which is in English. Tappojoulu C64 also comes in
-rally English: `tappojoulu-en.d64` on its [release](https://github.com/yorak/killcorridor/releases/tag/c64-tappojoulu-v1.2).
+rally English: `tappojoulu-en.d64` on its [release](https://github.com/yorak/killcorridor/releases/tag/c64-tappojoulu-v1.3).
